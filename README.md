@@ -59,7 +59,7 @@ to them.
 ```bash
 npm install
 npm test          # unit tests, build, browser tests (screenshots in test/out/)
-npm run build     # dist/index.html — the single file that is published
+npm run build     # dist/index.html (tests) and dist/artifact.html (the file that is published)
 ```
 
 - `src/core/` — pure logic (estimates, queue order, time, backup files), unit-tested
@@ -69,6 +69,6 @@ npm run build     # dist/index.html — the single file that is published
 - `src/views/` — lit-html screens; `src/desktop/` — server-folder backup runner
 - `test/fakes/` — a fake `window.claude` with the mockup data for browser tests
 
-**Updating the live board:** run `npm test`, then have Claude republish `dist/index.html` to the same
+**Updating the live board:** run `npm test`, then have Claude republish `dist/artifact.html` to the same
 artifact URL with the capabilities in `scripts/publish.json`. The database (all tasks, jobs, history)
 is kept across republishes.

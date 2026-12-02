@@ -1,6 +1,6 @@
 {
   "title": "Lab Queue Board",
-  "file": "dist/index.html",
+  "file": "dist/artifact.html",
   "capabilities": {
     "db": {
       "rules": [

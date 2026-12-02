@@ -18,5 +18,13 @@ const js = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const template = readFileSync(path.join(root, 'template/index.html'), 'utf8');
 if (!template.includes('<!--BUNDLE-->')) throw new Error('template is missing <!--BUNDLE-->');
 mkdirSync(path.join(root, 'dist'), { recursive: true });
-writeFileSync(path.join(root, 'dist/index.html'), template.replace('<!--BUNDLE-->', () => `<script>${js}</script>`));
+const page = template.replace('<!--BUNDLE-->', () => `<script>${js}</script>`);
+writeFileSync(path.join(root, 'dist/index.html'), page);
+// The artifact host wraps the page in its own doctype/html/head/body skeleton, so the published copy
+// is the head's content (minus charset/viewport, which the skeleton sets) followed by the body's.
+const head = /<head>([\s\S]*?)<\/head>/.exec(page)[1]
+  .replace(/<meta charset[^>]*>\s*/, '')
+  .replace(/<meta name="viewport"[^>]*>\s*/, '');
+const body = /<body>([\s\S]*)<\/body>/.exec(page)[1];
+writeFileSync(path.join(root, 'dist/artifact.html'), `${head.trim()}\n${body.trim()}\n`);
 console.log(`dist/index.html ${(js.length / 1024).toFixed(0)} KB of script`);
