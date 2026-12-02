@@ -122,3 +122,20 @@ test('a subscription error marks the connection lost', async () => {
   assert.equal(admin.state.connection.ok, false);
   assert.equal(admin.state.connection.error, 'unavailable');
 });
+
+import { historyRecords } from '../../src/app/app.js';
+
+test('historyRecords includes finished tasks not yet folded', async () => {
+  const { admin, now } = await setup();
+  await admin.saveJob(gear);
+  const id = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: null });
+  await admin.setStatus(id, 'in_progress');
+  now.advance(80);
+  await admin.setStatus(id, 'done');
+  const recs = historyRecords(admin.state);
+  assert.equal(recs.length, 1);
+  assert.equal(recs[0].actualMin, 80);
+  assert.equal(recs[0].weekId, null);
+  await admin.setTaskExcluded(id, true);
+  assert.equal(historyRecords(admin.state)[0].excluded, true);
+});

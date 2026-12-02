@@ -5,6 +5,9 @@ import { roleFor } from './app/role.js';
 import { foldFinished } from './app/fold.js';
 import { tvView, fitTvColumns } from './views/tv.js';
 import { adminView } from './views/admin.js';
+import { jobsView } from './views/jobs.js';
+import { historyView } from './views/history.js';
+import { peopleView } from './views/people.js';
 
 const LOADING_LIMIT_MS = 10000;
 const FOLD_EVERY_MS = 5 * 60000;
@@ -25,7 +28,12 @@ async function boot() {
   const store = createArtifactDbAdapter(db);
   const app = createApp({ store, me: { userId }, role });
   const ui = { timedOut: false, view: role === 'admin' && location.hash === '#tv' ? 'tv' : role, tab: 'board', add: null, toast: null, confirmDelete: null, drag: null };
-  const ctx = { app, ui, store, user, draw: () => draw(), run: null };
+  let downloadsApi;
+  const ctx = {
+    app, ui, store, user, draw: () => draw(), run: null,
+    tabs: { jobs: jobsView, history: historyView, people: peopleView },
+    downloads: async () => (downloadsApi ??= await api.use('downloads')),
+  };
   ctx.run = (promise) => Promise.resolve(promise).then(
     () => { if (ui.toast) { ui.toast = null; draw(); } },
     (e) => { ui.toast = `Couldn't save — ${(e && (e.code || e.message)) || 'unknown error'}. Try again.`; draw(); },

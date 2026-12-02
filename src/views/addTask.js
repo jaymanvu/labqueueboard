@@ -4,6 +4,7 @@ import { fmtMinutes } from '../core/format.js';
 import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor } from '../core/jobs.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
 import { closeIcon } from './icons.js';
+import { historyRecords } from '../app/app.js';
 
 const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
 
@@ -47,7 +48,7 @@ export function deriveAddForm(state, f) {
   if (f.reason === OTHER_REASON && !f.reasonOther.trim()) errors.push(['reasonOther', 'Describe the reason.']);
 
   const parts = q.parts || 0;
-  const stats = job && jobNumber ? historyStats(state.history, jobNumber, group, job) : { n: 0, ratio: null };
+  const stats = job && jobNumber ? historyStats(historyRecords(state), jobNumber, group, job) : { n: 0, ratio: null };
   const okTimes = job && timesFor(job, f.machine);
   const entered = okTimes && parts ? enteredMinutes(job, f.machine, parts) : null;
   const override = wholePositive(f.override) ? Number(f.override) : null;

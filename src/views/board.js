@@ -3,8 +3,8 @@ import { MACHINES, STATUSES, STATUS_LABEL } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
 import { orderQueue, isDone } from '../core/tasks.js';
 import { groupFor } from '../core/jobs.js';
-import { estimateFor, historyStats } from '../core/estimate.js';
-import { estimateFn } from '../app/app.js';
+import { estimateFor } from '../core/estimate.js';
+import { estimateFn, statsFor } from '../app/app.js';
 import { liveTasks, nameOf, hours, titleOf, reasonText } from './shared.js';
 import { upIcon, downIcon } from './icons.js';
 
@@ -12,7 +12,7 @@ function sourceOf(state, t) {
   const job = state.jobs.get(t.jobNumber);
   if (!job) return 'entered';
   const g = groupFor(t.machine, job);
-  return estimateFor(t, job, historyStats(state.history, t.jobNumber, g, job)).source;
+  return estimateFor(t, job, statsFor(state, t.jobNumber, g)).source;
 }
 
 function card(ctx, t, est) {

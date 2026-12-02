@@ -1,7 +1,7 @@
 import { DEFAULT_REASONS } from '../core/constants.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
 import { estimateFor, historyStats } from '../core/estimate.js';
-import { rankAtEnd, rankForMove, rankBefore } from '../core/tasks.js';
+import { rankAtEnd, rankForMove, rankBefore, isDone, toHistoryRecord } from '../core/tasks.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -170,6 +170,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setExcluded(weekId, taskId, excluded) {
       await store.updateDoc(`history/${weekId}`, { records: { [taskId]: { excluded } } });
     },
+    async setTaskExcluded(id, excluded) {
+      task(id);
+      await store.updateDoc(`tasks/${id}`, { excludeFromHistory: excluded });
+    },
     async addPerson({ userId, label }) {
       await store.setDoc(`people/${userId}`, { label, active: true });
     },
@@ -200,15 +204,40 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   return app;
 }
 
+/**
+ * Every finished task: folded history records plus finished tasks still on the board
+ * (weekId null), so today's work counts in History and in estimates straight away.
+ */
+export function historyRecords(state) {
+  const live = [];
+  for (const t of state.tasks) {
+    const info = isDone(t, state.completions);
+    if (!info.done) continue;
+    const job = state.jobs.get(t.jobNumber);
+    if (!job) continue;
+    live.push({ ...toHistoryRecord(t, job, info, null), weekId: null });
+  }
+  return [...live, ...state.history];
+}
+
+const statsCache = new WeakMap();
+/** History stats for one job and machine group in this state (cached per state object). */
+export function statsFor(state, jobNumber, group) {
+  let cache = statsCache.get(state);
+  if (!cache) { cache = { records: historyRecords(state), byKey: new Map() }; statsCache.set(state, cache); }
+  const key = `${jobNumber}|${group}`;
+  if (!cache.byKey.has(key)) {
+    const job = state.jobs.get(jobNumber);
+    cache.byKey.set(key, job ? historyStats(cache.records, jobNumber, group, job) : { n: 0, ratio: null });
+  }
+  return cache.byKey.get(key);
+}
+
 /** Estimate in minutes for any task in this state (entered, history or override). */
 export function estimateFn(state) {
-  const cache = new Map();
   return (task) => {
     const job = state.jobs.get(task.jobNumber);
     if (!job) return null;
-    const group = groupFor(task.machine, job);
-    const key = `${task.jobNumber}|${group}`;
-    if (!cache.has(key)) cache.set(key, historyStats(state.history, task.jobNumber, group, job));
-    return estimateFor(task, job, cache.get(key)).minutes;
+    return estimateFor(task, job, statsFor(state, task.jobNumber, groupFor(task.machine, job))).minutes;
   };
 }
