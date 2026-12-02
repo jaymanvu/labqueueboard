@@ -188,6 +188,23 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       else await store.setDoc('settings/app', patch);
     },
 
+    /** Replace the whole board with a backup snapshot (admin "Import backup"). */
+    async importSnapshot(snap) {
+      const s = state;
+      for (const j of s.jobs.values()) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
+      for (const t of s.tasks) await store.deleteDoc(`tasks/${t.id}`);
+      for (const p of s.people) await store.deleteDoc(`people/${p.id}`);
+      for (const uid of Object.keys(s.completions)) await store.deleteDoc(`completions/${uid}`);
+      for (const w of s.historyWeeks) await store.deleteDoc(`history/${w}`);
+      for (const j of snap.jobs) await store.setDoc(`jobs/${jobDocId(j.jobNumber)}`, j);
+      for (const { id, ...t } of snap.tasks) await store.setDoc(`tasks/${id}`, t);
+      for (const { id, ...p } of snap.people) await store.setDoc(`people/${id}`, p);
+      for (const [uid, tasks] of Object.entries(snap.completions)) await store.setDoc(`completions/${uid}`, { tasks });
+      for (const [w, doc] of Object.entries(snap.history)) await store.setDoc(`history/${w}`, doc);
+      await store.setDoc('settings/reasons', { list: snap.reasons });
+      await store.setDoc('settings/app', snap.settings || {});
+    },
+
     // ---- team ----
     async completeOwn(id) {
       const t = task(id);

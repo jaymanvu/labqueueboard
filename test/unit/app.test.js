@@ -139,3 +139,21 @@ test('historyRecords includes finished tasks not yet folded', async () => {
   await admin.setTaskExcluded(id, true);
   assert.equal(historyRecords(admin.state)[0].excluded, true);
 });
+
+test('importSnapshot replaces the board with the snapshot', async () => {
+  const { admin } = await setup();
+  await admin.saveJob(gear);
+  await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: null });
+  await admin.importSnapshot({
+    version: 1, jobs: [{ jobNumber: '1513', partName: 'Lever', cavities: 8, partsPerShot: 8, atos: { minPerPart: 3 }, estimateFrom: {} }],
+    tasks: [{ id: 'k1', machine: 'Atos Q', jobNumber: '1513', parts: 8, status: 'waiting', rank: 1, statusLog: [] }],
+    completions: {}, people: [{ id: 'alex', label: 'Alex', active: true }], reasons: ['Tool change'], settings: { folder: 'X' },
+    history: { '2026-W49': { records: { h1: { taskId: 'h1', jobNumber: '1513', machine: 'Atos Q', parts: 8, actualMin: 30, excluded: false } } } },
+  });
+  const s = admin.state;
+  assert.deepEqual([...s.jobs.keys()], ['1513']);
+  assert.deepEqual(s.tasks.map((t) => t.id), ['k1']);
+  assert.deepEqual(s.reasons, ['Tool change']);
+  assert.equal(s.history.length, 1);
+  assert.equal(s.people[0].label, 'Alex');
+});

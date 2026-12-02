@@ -10,7 +10,8 @@ const mem = createMemoryAdapter();
 if (q.get('seed') !== 'empty') seedMockup(mem, { extraCmm: Number(q.get('extraCmm') || 0) });
 
 let denyPrefix = null;
-const db = fakeClaudeDb(mem, { deny: (op, path) => (op === 'write' && denyPrefix && path.startsWith(denyPrefix) ? 'permission_denied' : null) });
+let denyCode = 'permission_denied';
+const db = fakeClaudeDb(mem, { deny: (op, path) => (op === 'write' && denyPrefix && path.startsWith(denyPrefix) ? denyCode : null) });
 const downloads = [];
 const files = new Map();
 
@@ -27,6 +28,7 @@ const user = {
 const desktop = q.get('desktop') === '1'
   ? {
     install: { state: async () => 'installed' },
+    permissions: { state: async () => 'granted', request: async () => ({ 'full-access': 'granted' }) },
     fs: {
       async writeFile(path, data) { if (window.__fake.fsFail) throw new Error('EACCES: denied'); files.set(path, data); },
       async readFile(path) { if (!files.has(path)) throw new Error('ENOENT: missing'); return files.get(path); },
@@ -48,6 +50,6 @@ window.claude = { use: async (name) => caps[name] ?? null };
 window.__fake = {
   mem, db, downloads, files, role, userId,
   fail: (code) => db.fail(code),
-  denyWrites: (prefix) => { denyPrefix = prefix; },
+  denyWrites: (prefix, code = 'permission_denied') => { denyPrefix = prefix; denyCode = code; },
   fsFail: false,
 };

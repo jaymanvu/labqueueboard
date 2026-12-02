@@ -23,6 +23,8 @@ export function adminView(ctx) {
           <button class="btn primary" data-add @click=${() => { ui.add = newAddForm(state); draw(); }}>${plusIcon} Add task</button>
         </div>
       </header>
+      ${ui.quota ? html`<div class="toast" role="alert" data-quota>The board's database is full, so changes can't be saved. Archive the oldest history weeks to the server folder to make room.
+        <button class="btn small" data-archive-now @click=${ctx.archiveNow}>Archive oldest weeks now</button></div>` : nothing}
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${body}
     </div>

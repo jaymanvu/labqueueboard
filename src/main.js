@@ -9,6 +9,8 @@ import { jobsView } from './views/jobs.js';
 import { historyView } from './views/history.js';
 import { peopleView } from './views/people.js';
 import { teamView } from './views/team.js';
+import { settingsView, backupStatus } from './views/settings.js';
+import { startBackupRunner } from './desktop/backupRunner.js';
 
 const LOADING_LIMIT_MS = 10000;
 const FOLD_EVERY_MS = 5 * 60000;
@@ -17,7 +19,7 @@ async function boot() {
   const root = document.getElementById('app');
   root.textContent = ''; // lit-html renders after existing children; drop the loading note
   const api = globalThis.claude;
-  const [db, user] = api ? await Promise.all([api.use('db'), api.use('user')]) : [null, null];
+  const [db, user, desktop] = api ? await Promise.all([api.use('db'), api.use('user'), api.use('desktop')]) : [null, null, null];
   if (!db) {
     render(html`<p style="padding:24px" data-ready>Sign in to claude.ai with your lab account to see the board.</p>`, root);
     return;
@@ -32,17 +34,40 @@ async function boot() {
   let downloadsApi;
   const ctx = {
     app, ui, store, user, draw: () => draw(), run: null,
-    tabs: { jobs: jobsView, history: historyView, people: peopleView },
+    tabs: { jobs: jobsView, history: historyView, people: peopleView, settings: settingsView },
+    desktop, runner: null, needsPermission: false, backup: null,
     downloads: async () => (downloadsApi ??= await api.use('downloads')),
   };
   ctx.run = (promise) => Promise.resolve(promise).then(
     () => { if (ui.toast) { ui.toast = null; draw(); } },
-    (e) => { ui.toast = `Couldn't save — try again. (${(e && (e.code || e.message)) || 'unknown error'})`; draw(); },
+    (e) => {
+      const code = (e && (e.code || e.message)) || 'unknown error';
+      if (code === 'quota_exceeded' || code === 'resource_exhausted') ui.quota = true;
+      else ui.toast = `Couldn't save — try again. (${code})`;
+      draw();
+    },
   );
+  ctx.archiveNow = async () => {
+    if (!ctx.runner) { ui.toast = 'Open the installed desktop app on the admin PC to archive old history to the server folder.'; draw(); return; }
+    try { await ctx.runner.archiveOldest(); ui.quota = false; } catch (e) { ui.toast = `Couldn't archive — ${e.message}`; }
+    draw();
+  };
+  let runnerStatus = null;
+  const startRunner = () => {
+    if (ctx.runner) return;
+    ctx.runner = startBackupRunner({ app, store, desktop, onStatus: (st) => { runnerStatus = st; draw(); } });
+  };
+  ctx.allowFolderAccess = async () => {
+    const r = await desktop.permissions.request(['full-access']).catch(() => null);
+    ctx.needsPermission = !(r && r['full-access'] === 'granted');
+    if (!ctx.needsPermission) startRunner();
+    draw();
+  };
   window.addEventListener('hashchange', () => { if (role === 'admin') { ui.view = location.hash === '#tv' ? 'tv' : 'admin'; draw(); } });
 
   function draw() {
     const now = new Date();
+    ctx.backup = backupStatus(app.state, runnerStatus, Boolean(desktop && desktop.fs), now);
     const view = ui.view === 'admin' ? adminView(ctx) : ui.view === 'team' ? teamView(ctx) : tvView(app.state, { now, timedOut: ui.timedOut });
     render(html`<div data-ready>${view}</div>`, root);
     if (ui.view === 'tv') fitTvColumns(root);
@@ -61,6 +86,11 @@ async function boot() {
     const fold = () => foldFinished(app, store, holder, { finishedBefore: startOfToday() }).catch(() => {});
     fold();
     setInterval(fold, FOLD_EVERY_MS);
+    if (desktop && desktop.fs) {
+      const perm = await desktop.permissions.state('full-access').catch(() => 'unavailable');
+      if (perm === 'granted') startRunner();
+      else { ctx.needsPermission = true; draw(); }
+    }
   }
 }
 
