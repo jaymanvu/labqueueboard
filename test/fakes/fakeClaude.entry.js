@@ -5,7 +5,7 @@ import { seedMockup, PEOPLE } from './seed.js';
 
 const q = new URLSearchParams(location.search);
 const role = q.get('role') || 'admin';
-const userId = q.get('user') || (role === 'admin' ? 'lead' : 'alex');
+const userId = q.get('user') || ({ admin: 'lead', team: 'alex', tv: 'lab-tv' })[role];
 const mem = createMemoryAdapter();
 if (q.get('seed') !== 'empty') seedMockup(mem, { extraCmm: Number(q.get('extraCmm') || 0) });
 
@@ -18,7 +18,8 @@ const files = new Map();
 const user = {
   isOwner: async () => role === 'admin',
   canEdit: async () => role === 'admin',
-  can: async () => role !== 'tv',
+  // Real rules put root writes at admin, so only admins hold data.write.
+  can: async (name) => (name === 'data.write' ? role === 'admin' : false),
   id: async () => userId,
   profiles: async (ids) => Object.fromEntries([].concat(ids).map((id) => [id, { id, name: PEOPLE.find((p) => p.id === id)?.label || '' }])),
   search: async (text) => PEOPLE.concat([{ id: 'kim', label: 'Kim' }])
@@ -35,6 +36,7 @@ const desktop = q.get('desktop') === '1'
       async readdir(path) { return [...files.keys()].filter((p) => p.startsWith(path + '/')).map((p) => ({ name: p.slice(path.length + 1), isFile: true, isDirectory: false, isSymbolicLink: false })); },
       async mkdir() {},
       async exists(path) { return files.has(path); },
+      async rename(from, to) { files.set(to, files.get(from)); files.delete(from); },
     },
     shell: { async trashItem(path) { files.delete(path); } },
   }

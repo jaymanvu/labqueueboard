@@ -30,31 +30,47 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     settings: {},
     history: [],
     historyWeeks: [],
-    connection: { ok: true, lastUpdate: null, error: null },
+    connection: { ok: true, lastUpdate: null, error: null, confirmed: false, offline: false },
   };
-  const set = (patch) => {
-    state = { ...state, ...patch, connection: { ...state.connection, lastUpdate: now() } };
-    for (const l of listeners) l(state);
+  const emit = () => { for (const l of listeners) l(state); };
+  const live = new Set(); // subscriptions that have delivered a confirmed (not cached) snapshot
+  let total = 0;
+  let confirmedResolve;
+  const confirmed = new Promise((r) => { confirmedResolve = r; });
+  const set = (key, patch, meta) => {
+    const fresh = !(meta && meta.fromCache);
+    if (fresh) live.add(key);
+    const allLive = live.size === total;
+    state = {
+      ...state,
+      ...patch,
+      connection: { ...state.connection, confirmed: allLive, lastUpdate: fresh ? now() : state.connection.lastUpdate },
+    };
+    if (allLive) confirmedResolve();
+    emit();
   };
   const lost = (e) => {
     state = { ...state, connection: { ...state.connection, ok: false, error: (e && e.code) || 'unavailable' } };
-    for (const l of listeners) l(state);
+    emit();
   };
 
   const pending = [];
   const first = () => { let done; pending.push(new Promise((r) => { done = r; })); return () => done(); };
   const subs = [];
   const watchCol = (path, toPatch) => {
+    total += 1;
     const ready = first();
-    subs.push(store.watchCollection(path, (docs) => { set(toPatch(docs)); ready(); }, (e) => { lost(e); ready(); }));
+    subs.push(store.watchCollection(path, (docs, meta) => { set(path, toPatch(docs), meta); ready(); }, (e) => { lost(e); ready(); }));
   };
   const watchDoc = (path, toPatch) => {
+    total += 1;
     const ready = first();
-    subs.push(store.watchDoc(path, (data) => { set(toPatch(data)); ready(); }, (e) => { lost(e); ready(); }));
+    subs.push(store.watchDoc(path, (data, meta) => { set(path, toPatch(data), meta); ready(); }, (e) => { lost(e); ready(); }));
   };
+  const cleanTasks = (t) => Object.fromEntries(Object.entries(t || {}).filter(([, v]) => Boolean(v)));
   watchCol('jobs', (docs) => ({ jobs: new Map(docs.map((d) => [d.data.jobNumber, d.data])) }));
   watchCol('tasks', (docs) => ({ tasks: docs.map((d) => ({ ...d.data, id: d.id })) }));
-  watchCol('completions', (docs) => ({ completions: Object.fromEntries(docs.map((d) => [d.id, d.data.tasks || {}])) }));
+  watchCol('completions', (docs) => ({ completions: Object.fromEntries(docs.map((d) => [d.id, cleanTasks(d.data.tasks)])) }));
   watchCol('people', (docs) => ({ people: docs.map((d) => ({ ...d.data, id: d.id })) }));
   watchCol('history', (docs) => ({ history: flattenHistory(docs), historyWeeks: docs.map((d) => d.id).sort() }));
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
@@ -68,19 +84,26 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   };
   const logEntry = (status) => ({ status, at: iso(), by: me.userId });
 
+  // Completion entries are merged one key at a time (null clears one), never rewritten whole,
+  // so an admin's reopen and a team member's completion at the same moment both survive.
   async function removeCompletion(t) {
     if (!t.assignee) return;
     const mine = state.completions[t.assignee];
     if (!mine || !mine[t.id]) return;
-    const rest = { ...mine };
-    delete rest[t.id];
-    await store.setDoc(`completions/${t.assignee}`, { tasks: rest });
+    await store.updateDoc(`completions/${t.assignee}`, { tasks: { [t.id]: null } });
   }
 
   const app = {
     get state() { return state; },
     ready: Promise.resolve().then(() => Promise.all(pending)),
+    /** Resolves once every subscription has delivered a live (not cached) snapshot. */
+    confirmed,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    setOffline(offline) {
+      if (state.connection.offline === offline) return;
+      state = { ...state, connection: { ...state.connection, offline } };
+      emit();
+    },
     close() { subs.forEach((u) => u()); listeners.clear(); },
 
     // ---- admin ----
@@ -188,14 +211,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       else await store.setDoc('settings/app', patch);
     },
 
-    /** Replace the whole board with a backup snapshot (admin "Import backup"). */
+    /**
+     * Replace the whole board with a (validated) backup snapshot. Writes everything in the snapshot
+     * first and only then removes what the snapshot doesn't have, so a failure part-way leaves the
+     * old board plus part of the new one — never an empty board.
+     */
     async importSnapshot(snap) {
       const s = state;
-      for (const j of s.jobs.values()) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
-      for (const t of s.tasks) await store.deleteDoc(`tasks/${t.id}`);
-      for (const p of s.people) await store.deleteDoc(`people/${p.id}`);
-      for (const uid of Object.keys(s.completions)) await store.deleteDoc(`completions/${uid}`);
-      for (const w of s.historyWeeks) await store.deleteDoc(`history/${w}`);
+      const keepJobs = new Set(snap.jobs.map((j) => jobDocId(j.jobNumber)));
+      const keepTasks = new Set(snap.tasks.map((t) => t.id));
+      const keepPeople = new Set(snap.people.map((p) => p.id));
+      const keepComp = new Set(Object.keys(snap.completions));
+      const keepWeeks = new Set(Object.keys(snap.history));
       for (const j of snap.jobs) await store.setDoc(`jobs/${jobDocId(j.jobNumber)}`, j);
       for (const { id, ...t } of snap.tasks) await store.setDoc(`tasks/${id}`, t);
       for (const { id, ...p } of snap.people) await store.setDoc(`people/${id}`, p);
@@ -203,14 +230,24 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       for (const [w, doc] of Object.entries(snap.history)) await store.setDoc(`history/${w}`, doc);
       await store.setDoc('settings/reasons', { list: snap.reasons });
       await store.setDoc('settings/app', snap.settings || {});
+      for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
+      for (const t of s.tasks) if (!keepTasks.has(t.id)) await store.deleteDoc(`tasks/${t.id}`);
+      for (const p of s.people) if (!keepPeople.has(p.id)) await store.deleteDoc(`people/${p.id}`);
+      for (const uid of Object.keys(s.completions)) if (!keepComp.has(uid)) await store.deleteDoc(`completions/${uid}`);
+      for (const w of s.historyWeeks) if (!keepWeeks.has(w)) await store.deleteDoc(`history/${w}`);
     },
 
     // ---- team ----
     async completeOwn(id) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
-      const mine = state.completions[me.userId] || {};
-      await store.setDoc(`completions/${me.userId}`, { tasks: { ...mine, [id]: iso() } });
+      const entry = { tasks: { [id]: iso() } };
+      try {
+        await store.updateDoc(`completions/${me.userId}`, entry);
+      } catch (e) {
+        if (e && e.code && e.code !== 'invalid_argument') throw e;
+        await store.setDoc(`completions/${me.userId}`, entry); // first completion: the document doesn't exist yet
+      }
     },
     async undoOwn(id) {
       const t = task(id);

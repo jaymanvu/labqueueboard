@@ -24,11 +24,16 @@ function harness({ failWrites = false } = {}) {
   };
   const files = new Map();
   const writes = [];
-  const state = { failWrites };
+  const state = { failWrites, readErrors: new Map() };
   const desktop = {
     fs: {
       async writeFile(path, data) { if (state.failWrites) throw new Error('EACCES: denied'); writes.push(path); files.set(path, data); },
-      async readFile(path) { if (!files.has(path)) throw new Error('ENOENT'); return files.get(path); },
+      async readFile(path) {
+        if (state.readErrors.has(path)) throw state.readErrors.get(path);
+        if (!files.has(path)) throw new Error('ENOENT: no such file');
+        return files.get(path);
+      },
+      async rename(from, to) { if (state.failWrites) throw new Error('EACCES: denied'); files.set(to, files.get(from)); files.delete(from); },
       async readdir(dir) { return [...files.keys()].filter((p) => p.startsWith(`${dir}/`) && !p.slice(dir.length + 1).includes('/')).map((p) => ({ name: p.slice(dir.length + 1), isFile: true })); },
       async mkdir() {},
       async exists(p) { return files.has(p); },
@@ -124,4 +129,54 @@ test('no folder set: nothing written, status says so', async () => {
   await runner.ready;
   assert.equal(h.writes.length, 0);
   assert.match(statuses.at(-1).lastError, /folder/i);
+});
+
+
+const oldRec = { taskId: 'old1', machine: 'CMM', jobNumber: '2238', parts: 4, finishedAt: '2025-11-25T10:00:00Z', actualMin: 70, excluded: false };
+const earlier = JSON.stringify({ version: 1, weeks: { '2025-W02': { records: { e1: { taskId: 'e1' } } } } });
+
+test('archiving keeps weeks already in the yearly file', async () => {
+  const h = harness();
+  h.files.set('S:/Queue/archive/2025.json', earlier);
+  await start(h, (s) => s.setDoc('history/2025-W48', { records: { old1: oldRec } }));
+  assert.deepEqual(Object.keys(JSON.parse(h.files.get('S:/Queue/archive/2025.json')).weeks).sort(), ['2025-W02', '2025-W48']);
+  assert.equal(h.files.has('S:/Queue/archive/2025.json.tmp'), false);
+});
+
+test('a yearly archive that cannot be read is never overwritten, and the weeks stay in the database', async () => {
+  const h = harness();
+  h.files.set('S:/Queue/archive/2025.json', earlier);
+  h.state.readErrors.set('S:/Queue/archive/2025.json', Object.assign(new Error('EIO: i/o error'), { code: 'EIO' }));
+  const { store, statuses } = await start(h, (s) => s.setDoc('history/2025-W48', { records: { old1: oldRec } }));
+  assert.equal(h.files.get('S:/Queue/archive/2025.json'), earlier);
+  assert.ok(await store.getDoc('history/2025-W48'));
+  assert.match(statuses.at(-1).lastError, /EIO/);
+});
+
+test('a damaged yearly archive is never overwritten', async () => {
+  const h = harness();
+  h.files.set('S:/Queue/archive/2025.json', '{"version":1,"wee');
+  const { store } = await start(h, (s) => s.setDoc('history/2025-W48', { records: { old1: oldRec } }));
+  assert.equal(h.files.get('S:/Queue/archive/2025.json'), '{"version":1,"wee');
+  assert.ok(await store.getDoc('history/2025-W48'));
+});
+
+test('today\'s dated copy is not rewritten after a restart', async () => {
+  const h = harness();
+  h.files.set('S:/Queue/backups/queue-board-2026-12-02.json', 'morning copy');
+  await start(h);
+  assert.equal(h.files.get('S:/Queue/backups/queue-board-2026-12-02.json'), 'morning copy');
+});
+
+test('no backup while the board is not confirmed live, or while paused', async () => {
+  const h = harness();
+  const { runner, app } = await start(h);
+  const before = mainWrites(h);
+  runner.pause();
+  await app.setReasons(['Changed while paused']);
+  await runner.runNow({ force: true });
+  assert.equal(mainWrites(h), before);
+  runner.resume();
+  await runner.runNow({ force: true });
+  assert.equal(mainWrites(h), before + 1);
 });

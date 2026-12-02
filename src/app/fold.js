@@ -12,12 +12,19 @@ const LEASE_MS = 60000;
  * finishedBefore: only fold tasks finished before this time (the board keeps "Done today").
  */
 export async function foldFinished(app, store, holder, { finishedBefore } = {}) {
-  if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) return 0;
   const state = app.state;
+  if (state.connection && state.connection.confirmed === false) return 0; // never fold from a cached copy
+  if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) return 0;
   const estimate = estimateFn(state);
   let folded = 0;
-  for (const task of state.tasks) {
-    const info = isDone(task, state.completions);
+  for (const seen of state.tasks) {
+    if (!isDone(seen, state.completions).done) continue;
+    // Re-read the task and its completion entry: the copy in memory may be out of date.
+    const doc = await store.getDoc(`tasks/${seen.id}`);
+    if (!doc) continue;
+    const task = { ...doc, id: seen.id };
+    const comp = task.assignee ? await store.getDoc(`completions/${task.assignee}`) : null;
+    const info = isDone(task, task.assignee ? { [task.assignee]: (comp && comp.tasks) || {} } : {});
     if (!info.done) continue;
     if (finishedBefore && new Date(info.at) >= finishedBefore) continue;
     const job = state.jobs.get(task.jobNumber);
@@ -25,12 +32,7 @@ export async function foldFinished(app, store, holder, { finishedBefore } = {}) 
     const path = `history/${isoWeekId(new Date(info.at))}`;
     if (await store.getDoc(path)) await store.updateDoc(path, { records: { [task.id]: record } });
     else await store.setDoc(path, { records: { [task.id]: record } });
-    const mine = task.assignee && (await store.getDoc(`completions/${task.assignee}`));
-    if (mine && mine.tasks && mine.tasks[task.id]) {
-      const rest = { ...mine.tasks };
-      delete rest[task.id];
-      await store.setDoc(`completions/${task.assignee}`, { tasks: rest });
-    }
+    if (comp && comp.tasks && comp.tasks[task.id]) await store.updateDoc(`completions/${task.assignee}`, { tasks: { [task.id]: null } });
     await store.deleteDoc(`tasks/${task.id}`);
     folded += 1;
   }

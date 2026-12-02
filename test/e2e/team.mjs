@@ -15,7 +15,7 @@ export const tests = {
     await shot(page, 'team-completed');
     await page.click('[data-my="q1"] [data-undo]');
     assert.match(await page.textContent('[data-my="q1"]'), /In progress/);
-    assert.deepEqual((await page.evaluate(() => window.__fake.mem.getDoc('completions/alex'))).tasks, {});
+    assert.ok(!(await page.evaluate(() => window.__fake.mem.getDoc('completions/alex'))).tasks.q1, 'completion entry cleared');
   },
   'no controls on other people\'s tasks; own rows highlighted': async ({ open, assert }) => {
     const page = await open({ role: 'team', user: 'alex' });

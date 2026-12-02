@@ -53,3 +53,13 @@ test('csvForHistory quotes commas and quotes', () => {
   assert.equal(head, 'Finished,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted');
   assert.equal(row, '2026-12-02T10:05:00Z,2238,Gear,CMM,4,"Other: Gauge ""A"", recheck",Alex,68,81,yes');
 });
+
+test('parseSnapshot checks every entry before anything is imported', () => {
+  const ok = JSON.parse(JSON.stringify(buildSnapshot(state, new Date('2026-12-02T10:40:00Z'))));
+  const bad = (mutate) => { const s = structuredClone(ok); mutate(s); return parseSnapshot(JSON.stringify(s)); };
+  assert.ok(bad((s) => { s.jobs.push({ partName: 'No number' }); }).error);
+  assert.ok(bad((s) => { s.tasks.push({ id: 'bad/id', machine: 'CMM' }); }).error);
+  assert.ok(bad((s) => { s.tasks.push({ id: 't2', machine: 'Laser' }); }).error);
+  assert.ok(bad((s) => { s.people.push({ label: 'No id' }); }).error);
+  assert.ok(bad((s) => { s.history['week 1'] = { records: {} }; }).error);
+});

@@ -27,10 +27,26 @@ async function boot() {
   const [userId, isOwner, canEdit, canWrite] = user
     ? await Promise.all([user.id(), user.isOwner(), user.canEdit(), user.can('data.write')])
     : [null, false, false, false];
-  const role = roleFor({ isOwner, canEdit, canWrite });
+  const role = roleFor({ isOwner, canEdit, canWrite, isPerson: false });
   const store = createArtifactDbAdapter(db);
   const app = createApp({ store, me: { userId }, role });
-  const ui = { timedOut: false, view: role === 'admin' && location.hash === '#tv' ? 'tv' : role, tab: 'board', add: null, toast: null, confirmDelete: null, drag: null };
+  // Contributors and the TV's Viewer account look the same to can("data.write") when the root rule
+  // is admin-only, so a non-admin is a team member exactly when they're on the People list.
+  const viewFor = () => {
+    if (role === 'admin') return location.hash === '#tv' ? 'tv' : 'admin';
+    const isPerson = app.state.people.some((p) => p.id === userId && p.active !== false);
+    return roleFor({ isOwner: false, canEdit: false, canWrite, isPerson });
+  };
+  const syncOnline = () => app.setOffline(navigator.onLine === false);
+  window.addEventListener('online', syncOnline);
+  window.addEventListener('offline', syncOnline);
+  syncOnline();
+  let reloadScheduled = false;
+  app.subscribe((st) => {
+    // A dead subscription never recovers by itself; reload a minute later so an unattended TV comes back.
+    if (!st.connection.ok && !reloadScheduled) { reloadScheduled = true; setTimeout(() => location.reload(), 60000); }
+  });
+  const ui = { timedOut: false, view: viewFor(), tab: 'board', add: null, toast: null, confirmDelete: null, drag: null };
   let downloadsApi;
   const ctx = {
     app, ui, store, user, draw: () => draw(), run: null,
@@ -63,10 +79,11 @@ async function boot() {
     if (!ctx.needsPermission) startRunner();
     draw();
   };
-  window.addEventListener('hashchange', () => { if (role === 'admin') { ui.view = location.hash === '#tv' ? 'tv' : 'admin'; draw(); } });
+  window.addEventListener('hashchange', () => draw());
 
   function draw() {
     const now = new Date();
+    ui.view = viewFor();
     ctx.backup = backupStatus(app.state, runnerStatus, Boolean(desktop && desktop.fs), now);
     const view = ui.view === 'admin' ? adminView(ctx) : ui.view === 'team' ? teamView(ctx) : tvView(app.state, { now, timedOut: ui.timedOut });
     render(html`<div data-ready>${view}</div>`, root);
@@ -79,11 +96,11 @@ async function boot() {
   draw();
 
   if (role === 'admin') {
-    await app.ready;
+    await app.confirmed; // never fold or back up from a cached copy of the board
     app.ensureDefaults().catch(() => {});
     const holder = `tab-${Math.random().toString(36).slice(2)}`;
     const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-    const fold = () => foldFinished(app, store, holder, { finishedBefore: startOfToday() }).catch(() => {});
+    const fold = () => (ctx.importing ? Promise.resolve(0) : foldFinished(app, store, holder, { finishedBefore: startOfToday() }).catch(() => {}));
     fold();
     setInterval(fold, FOLD_EVERY_MS);
     if (desktop && desktop.fs) {

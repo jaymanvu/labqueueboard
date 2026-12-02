@@ -38,8 +38,15 @@ export function settingsView(ctx) {
   async function confirmImport() {
     const snap = s.pending;
     s.pending = null;
+    ctx.importing = true; // hold folding and backups so a half-done import is never saved over a good backup
+    if (ctx.runner) ctx.runner.pause();
     draw();
-    await run(app.importSnapshot(snap));
+    try {
+      await run(app.importSnapshot(snap));
+    } finally {
+      ctx.importing = false;
+      if (ctx.runner) ctx.runner.resume();
+    }
   }
   const install = ctx.desktop && ctx.desktop.install;
   return html`<div class="two-panels">

@@ -157,3 +157,60 @@ test('importSnapshot replaces the board with the snapshot', async () => {
   assert.equal(s.history.length, 1);
   assert.equal(s.people[0].label, 'Alex');
 });
+
+/** Memory adapter whose writes land a tick later, so two quick edits can overlap like on the network. */
+function laggyStore() {
+  const mem = createMemoryAdapter();
+  const later = (fn) => (...args) => new Promise((r) => setTimeout(() => r(fn(...args)), 0));
+  return { ...mem, setDoc: later(mem.setDoc), updateDoc: later(mem.updateDoc), deleteDoc: later(mem.deleteDoc) };
+}
+
+test('a completion is not lost when an admin reopens another task at the same moment', async () => {
+  const store = laggyStore();
+  const now = clock();
+  const admin = createApp({ store, me: lead, role: 'admin', now });
+  await admin.ready;
+  await admin.saveJob(gear);
+  const t1 = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
+  const t2 = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: 'alex' });
+  const team = createApp({ store, me: alex, role: 'team', now });
+  await team.ready;
+  await team.completeOwn(t1);
+  await Promise.all([team.completeOwn(t2), admin.reopen(t1)]);
+  await new Promise((r) => setTimeout(r, 5));
+  const s = admin.state;
+  assert.equal(isDone(s.tasks.find((t) => t.id === t2), s.completions).done, true);
+  assert.equal(isDone(s.tasks.find((t) => t.id === t1), s.completions).done, false);
+});
+
+test('connection: cached snapshots do not count as live; offline is reported', async () => {
+  const mem = createMemoryAdapter();
+  const cached = {
+    ...mem,
+    watchCollection: (p, onDocs, onErr) => mem.watchCollection(p, (d) => onDocs(d, { fromCache: true }), onErr),
+    watchDoc: (p, onDoc, onErr) => mem.watchDoc(p, (d) => onDoc(d, { fromCache: true }), onErr),
+  };
+  const app = createApp({ store: cached, me: lead, role: 'admin', now: clock() });
+  await app.ready;
+  assert.equal(app.state.connection.confirmed, false);
+  assert.equal(app.state.connection.lastUpdate, null);
+  const live = createApp({ store: mem, me: lead, role: 'admin', now: clock() });
+  await live.ready;
+  assert.equal(live.state.connection.confirmed, true);
+  live.setOffline(true);
+  assert.equal(live.state.connection.offline, true);
+});
+
+test('import writes the snapshot before removing anything, so a failed import never empties the board', async () => {
+  const mem = createMemoryAdapter();
+  const flaky = { ...mem, setDoc: async (p, d) => { if (p === 'tasks/k1') throw Object.assign(new Error('unavailable'), { code: 'unavailable' }); return mem.setDoc(p, d); } };
+  const admin = createApp({ store: flaky, me: lead, role: 'admin', now: clock() });
+  await admin.ready;
+  await admin.saveJob(gear);
+  const keep = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: null });
+  await assert.rejects(() => admin.importSnapshot({
+    version: 1, jobs: [], completions: {}, people: [], reasons: ['x'], settings: {}, history: {},
+    tasks: [{ id: 'k1', machine: 'Atos Q', jobNumber: '1513', parts: 8, status: 'waiting', rank: 1, statusLog: [] }],
+  }));
+  assert.ok(await mem.getDoc(`tasks/${keep}`));
+});

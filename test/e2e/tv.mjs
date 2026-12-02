@@ -25,3 +25,17 @@ export const tests = {
     await shot(page, 'tv-overflow');
   },
 };
+tests['going offline shows the connection banner'] = async ({ open, assert }) => {
+  const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+  assert.equal(await page.locator('[data-banner]').count(), 0);
+  await page.context().setOffline(true);
+  await page.waitForSelector('[data-banner]');
+  assert.match((await page.textContent('[data-banner]')).trim(), /^Connection lost — last update \d\d:\d\d$/);
+  await page.context().setOffline(false);
+  await page.waitForSelector('[data-banner]', { state: 'detached' });
+};
+tests['the TV account (not on the People list) gets the TV view'] = async ({ open, assert }) => {
+  const page = await open({ role: 'tv' });
+  assert.equal(await page.locator('[data-col] h2').count(), 3);
+  assert.equal(await page.locator('[data-my], [data-complete]').count(), 0);
+};

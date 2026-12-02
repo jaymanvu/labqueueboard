@@ -31,22 +31,47 @@ export function startBackupRunner({ app, store, desktop, now = () => new Date(),
   let pending = null;
   let hourly = null;
   let stopped = false;
+  let paused = false;
   const report = () => onStatus({ ...status });
 
-  async function writeArchive(join, entry, state) {
-    let existing = { version: 1, weeks: {} };
-    try { existing = JSON.parse(await fs.readFile(join(entry.file), 'utf8')); } catch { /* new file */ }
-    for (const w of entry.weeks) {
-      const records = {};
-      for (const { weekId, ...r } of state.history) if (weekId === w) records[r.taskId] = r;
-      existing.weeks[w] = { records };
+  /** The yearly archive as it is on disk. Only a missing file counts as new; anything unreadable stops the run. */
+  async function readArchive(path) {
+    if (!(await fs.exists(path))) return { version: 1, weeks: {} };
+    const parsed = JSON.parse(await fs.readFile(path, 'utf8'));
+    if (!parsed || typeof parsed.weeks !== 'object' || Array.isArray(parsed.weeks)) {
+      throw new Error(`${path} is damaged — move it aside, then back up again`);
     }
-    await fs.writeFile(join(entry.file), JSON.stringify(existing, null, 2), 'utf8');
-    for (const w of entry.weeks) await store.deleteDoc(`history/${w}`); // only after the file is written
+    return parsed;
+  }
+
+  /** Add weeks to archive/YYYY.json (write a temp file, check it, swap it in), then remove them from the database. */
+  async function writeArchive(join, entry) {
+    const path = join(...entry.file.split('/'));
+    const archive = await readArchive(path);
+    const moved = [];
+    for (const w of entry.weeks) {
+      const doc = await store.getDoc(`history/${w}`); // fresh copy, not the one in memory
+      if (!doc) continue;
+      archive.weeks[w] = { records: doc.records || {} };
+      moved.push(w);
+    }
+    if (!moved.length) return;
+    const tmp = `${path}.tmp`;
+    await fs.writeFile(tmp, JSON.stringify(archive, null, 2), 'utf8');
+    const check = JSON.parse(await fs.readFile(tmp, 'utf8'));
+    for (const w of moved) if (!check.weeks[w]) throw new Error(`Archive check failed for ${w}`);
+    await fs.rename(tmp, path);
+    for (const w of moved) await store.deleteDoc(`history/${w}`); // only after the file is safely in place
   }
 
   async function runNow({ force = false } = {}) {
-    if (stopped || status.running) return;
+    if (stopped || paused || status.running) return;
+    const c = app.state.connection;
+    if (c && (!c.ok || c.offline || c.confirmed === false)) {
+      status.lastError = 'Waiting for a live connection to the board';
+      report();
+      return;
+    }
     const folder = app.state.settings.folder;
     if (!folder) {
       status.lastError = 'No backup folder set — add it in Settings.';
@@ -62,6 +87,7 @@ export function startBackupRunner({ app, store, desktop, now = () => new Date(),
       const key = contentKey(snap);
       let existingDaily = [];
       try { existingDaily = (await fs.readdir(join('backups'))).map((e) => e.name); } catch { /* none yet */ }
+      if (existingDaily.includes(`queue-board-${fmtIsoDate(t)}.json`)) lastDaily = fmtIsoDate(t); // keep today's first copy
       const plan = backupPlan({ now: t, lastDaily, existingDaily, archiveWeeks: archiveCandidates(state.historyWeeks, t) });
       await fs.mkdir(join('backups'), { recursive: true });
       await fs.mkdir(join('archive'), { recursive: true });
@@ -75,7 +101,7 @@ export function startBackupRunner({ app, store, desktop, now = () => new Date(),
       for (const p of plan.deleteDaily) {
         try { await desktop.shell.trashItem(join(...p.split('/'))); } catch { /* leave it; never delete outright */ }
       }
-      for (const entry of plan.archive) await writeArchive(join, entry, state);
+      for (const entry of plan.archive) await writeArchive(join, entry);
       lastKey = key;
       status.lastOk = t;
       status.lastError = null;
@@ -109,9 +135,12 @@ export function startBackupRunner({ app, store, desktop, now = () => new Date(),
       const weeks = [...app.state.historyWeeks].sort().slice(0, count);
       const byYear = new Map();
       for (const w of weeks) { const y = w.slice(0, 4); if (!byYear.has(y)) byYear.set(y, []); byYear.get(y).push(w); }
-      for (const [y, ws] of byYear) await writeArchive(joiner(folder), { file: `archive/${y}.json`, weeks: ws }, app.state);
+      for (const [y, ws] of byYear) await writeArchive(joiner(folder), { file: `archive/${y}.json`, weeks: ws });
       return weeks.length;
     },
+    /** Hold backups (e.g. during an import) until resume(). */
+    pause() { paused = true; },
+    resume() { paused = false; },
     stop() {
       stopped = true;
       unsubscribe();
