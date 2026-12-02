@@ -1,0 +1,89 @@
+import { DAILY_KEEP_DAYS } from './constants.js';
+import { fmtIsoDate } from './format.js';
+
+export const SNAPSHOT_VERSION = 1;
+
+/** Whole board as one JSON-able object (the server-folder backup). */
+export function buildSnapshot(state, now = new Date()) {
+  const history = {};
+  for (const { weekId, ...record } of state.history) {
+    (history[weekId] ||= { records: {} }).records[record.taskId] = record;
+  }
+  return {
+    version: SNAPSHOT_VERSION,
+    savedAt: now.toISOString(),
+    jobs: [...state.jobs.values()],
+    tasks: state.tasks,
+    completions: state.completions,
+    people: state.people,
+    reasons: state.reasons,
+    settings: state.settings,
+    history,
+  };
+}
+
+/** @returns snapshot | {error: string} */
+export function parseSnapshot(text) {
+  let snap;
+  try { snap = JSON.parse(text); } catch { return { error: 'This file is not valid JSON.' }; }
+  if (!snap || snap.version !== SNAPSHOT_VERSION) return { error: 'This is not a Lab Queue Board backup (unknown version).' };
+  for (const key of ['jobs', 'tasks', 'people', 'reasons']) {
+    if (!Array.isArray(snap[key])) return { error: `The backup is missing "${key}".` };
+  }
+  for (const key of ['completions', 'settings', 'history']) {
+    if (!snap[key] || typeof snap[key] !== 'object') return { error: `The backup is missing "${key}".` };
+  }
+  return snap;
+}
+
+const DAILY_RE = /^queue-board-(\d{4})-(\d{2})-(\d{2})\.json$/;
+
+/**
+ * What a backup run writes and removes.
+ * lastDaily: 'YYYY-MM-DD' of the last daily copy written; existingDaily: file names in backups/.
+ */
+export function backupPlan({ now, lastDaily, existingDaily, archiveWeeks }) {
+  const today = fmtIsoDate(now);
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const deleteDaily = existingDaily.filter((name) => {
+    const m = DAILY_RE.exec(name);
+    if (!m) return false;
+    const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    return Math.round((midnight - d) / 86400000) > DAILY_KEEP_DAYS;
+  }).map((name) => `backups/${name}`);
+  const byYear = new Map();
+  for (const w of archiveWeeks) {
+    const y = w.slice(0, 4);
+    if (!byYear.has(y)) byYear.set(y, []);
+    byYear.get(y).push(w);
+  }
+  return {
+    writeMain: true,
+    writeDaily: lastDaily === today ? null : `backups/queue-board-${today}.json`,
+    deleteDaily,
+    archive: [...byYear.entries()].sort().map(([y, weeks]) => ({ file: `archive/${y}.json`, weeks })),
+  };
+}
+
+const csvCell = (v) => {
+  const s = v == null ? '' : String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+/** History as CSV (RFC 4180) for Excel. */
+export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
+  const head = ['Finished', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
+  const rows = records.map((r) => [
+    r.finishedAt,
+    r.jobNumber,
+    jobs.get(r.jobNumber)?.partName ?? '',
+    r.machine,
+    r.parts,
+    r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
+    r.doneBy ? nameOf(r.doneBy) : '',
+    r.estimatedMin,
+    r.actualMin,
+    r.excluded ? 'no' : 'yes',
+  ]);
+  return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
