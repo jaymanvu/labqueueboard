@@ -30,3 +30,47 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin) {
     excluded: Boolean(task.excludeFromHistory) || actualMin === null,
   };
 }
+
+const STATUS_ORDER = { in_progress: 0, paused: 1, waiting: 2 };
+
+function byQueueOrder(a, b) {
+  const s = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+  if (s) return s;
+  if (a.status === 'waiting') {
+    const u = (b.urgent ? 1 : 0) - (a.urgent ? 1 : 0);
+    if (u) return u;
+  }
+  return (a.rank ?? 0) - (b.rank ?? 0);
+}
+
+/** The machine's live queue: In progress, Paused, then Waiting (urgent first), each by rank. */
+export function orderQueue(tasks, machine) {
+  return tasks
+    .filter((t) => t.machine === machine && t.status in STATUS_ORDER)
+    .sort(byQueueOrder);
+}
+
+/** Sum of estimates for the machine's live queue; running tasks count in full. */
+export function backlogMinutes(tasks, machine, estimateOf) {
+  return orderQueue(tasks, machine).reduce((sum, t) => sum + (estimateOf(t) || 0), 0);
+}
+
+/** Rank that puts a new task last; urgency sorting keeps urgent tasks above the rest. */
+export function rankAtEnd(tasks, machine, _urgent) {
+  const ranks = tasks.filter((t) => t.machine === machine).map((t) => t.rank ?? 0);
+  return ranks.length ? Math.max(...ranks) + 1 : 1;
+}
+
+/** New rank that moves a waiting task one place within its urgency group, or null at an end. */
+export function rankForMove(tasks, machine, taskId, dir) {
+  const me = tasks.find((t) => t.id === taskId);
+  if (!me || me.status !== 'waiting') return null;
+  const group = orderQueue(tasks, machine).filter((t) => t.status === 'waiting' && Boolean(t.urgent) === Boolean(me.urgent));
+  const i = group.findIndex((t) => t.id === taskId);
+  const j = i + dir;
+  if (j < 0 || j >= group.length) return null;
+  const neighbour = group[j].rank ?? 0;
+  const beyond = group[j + dir];
+  if (!beyond) return neighbour + dir;
+  return (neighbour + (beyond.rank ?? 0)) / 2;
+}
