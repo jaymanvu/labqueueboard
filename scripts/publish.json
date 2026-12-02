@@ -1,0 +1,16 @@
+{
+  "title": "Lab Queue Board",
+  "file": "dist/index.html",
+  "capabilities": {
+    "db": {
+      "rules": [
+        { "path": "", "read": "view", "write": "admin" },
+        { "path": "completions", "read": "view", "write": "admin" },
+        { "path": "completions/{self}", "read": "view", "write": "interact" }
+      ]
+    },
+    "user": { "scopes": ["profile"] },
+    "desktop": {},
+    "downloads": {}
+  }
+}
