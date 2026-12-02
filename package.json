@@ -1,0 +1,17 @@
+{
+  "name": "lab-queue-board",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Live task board for the metrology lab: Atos Q, Atos C and CMM queues",
+  "scripts": {
+    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test": "npm run test:unit"
+  },
+  "dependencies": {
+    "lit-html": "3.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
