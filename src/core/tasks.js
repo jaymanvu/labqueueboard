@@ -74,3 +74,17 @@ export function rankForMove(tasks, machine, taskId, dir) {
   if (!beyond) return neighbour + dir;
   return (neighbour + (beyond.rank ?? 0)) / 2;
 }
+
+/** Rank that drops a waiting task just above another waiting task of the same urgency, or null. */
+export function rankBefore(tasks, machine, taskId, targetId) {
+  if (taskId === targetId) return null;
+  const me = tasks.find((t) => t.id === taskId);
+  const target = tasks.find((t) => t.id === targetId);
+  if (!me || !target || me.status !== 'waiting' || target.status !== 'waiting') return null;
+  if (me.machine !== machine || target.machine !== machine || Boolean(me.urgent) !== Boolean(target.urgent)) return null;
+  const group = orderQueue(tasks, machine).filter((t) => t.status === 'waiting' && Boolean(t.urgent) === Boolean(me.urgent) && t.id !== taskId);
+  const i = group.findIndex((t) => t.id === targetId);
+  const above = group[i - 1];
+  const r = target.rank ?? 0;
+  return above ? ((above.rank ?? 0) + r) / 2 : r - 1;
+}

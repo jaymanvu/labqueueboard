@@ -61,3 +61,12 @@ test('folding twice or from two windows gives exactly one record', async () => {
 test('archiveCandidates: weeks wholly older than 12 months', () => {
   assert.deepEqual(archiveCandidates(['2025-W48', '2025-W49', '2026-W49'], new Date('2026-12-02T12:00:00Z')), ['2025-W48']);
 });
+
+test('finishedBefore leaves tasks finished later on the board', async () => {
+  const { store, admin } = await setup();
+  const id = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', assignee: null });
+  await admin.setStatus(id, 'done');
+  assert.equal(await foldFinished(admin, store, 'tab-1', { finishedBefore: new Date('2026-12-02T00:00:00Z') }), 0);
+  assert.ok(await store.getDoc(`tasks/${id}`));
+  assert.equal(await foldFinished(admin, store, 'tab-1', { finishedBefore: new Date('2026-12-03T00:00:00Z') }), 1);
+});

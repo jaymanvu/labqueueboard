@@ -4,6 +4,7 @@ import { createApp } from './app/app.js';
 import { roleFor } from './app/role.js';
 import { foldFinished } from './app/fold.js';
 import { tvView, fitTvColumns } from './views/tv.js';
+import { adminView } from './views/admin.js';
 
 const LOADING_LIMIT_MS = 10000;
 const FOLD_EVERY_MS = 5 * 60000;
@@ -23,13 +24,19 @@ async function boot() {
   const role = roleFor({ isOwner, canEdit, canWrite });
   const store = createArtifactDbAdapter(db);
   const app = createApp({ store, me: { userId }, role });
-  const ui = { timedOut: false, view: role === 'admin' && location.hash === '#tv' ? 'tv' : role };
+  const ui = { timedOut: false, view: role === 'admin' && location.hash === '#tv' ? 'tv' : role, tab: 'board', add: null, toast: null, confirmDelete: null, drag: null };
+  const ctx = { app, ui, store, user, draw: () => draw(), run: null };
+  ctx.run = (promise) => Promise.resolve(promise).then(
+    () => { if (ui.toast) { ui.toast = null; draw(); } },
+    (e) => { ui.toast = `Couldn't save — ${(e && (e.code || e.message)) || 'unknown error'}. Try again.`; draw(); },
+  );
   window.addEventListener('hashchange', () => { if (role === 'admin') { ui.view = location.hash === '#tv' ? 'tv' : 'admin'; draw(); } });
 
   function draw() {
     const now = new Date();
-    render(html`<div data-ready>${tvView(app.state, { now, timedOut: ui.timedOut })}</div>`, root);
-    fitTvColumns(root);
+    const view = ui.view === 'admin' ? adminView(ctx) : tvView(app.state, { now, timedOut: ui.timedOut });
+    render(html`<div data-ready>${view}</div>`, root);
+    if (ui.view !== 'admin') fitTvColumns(root);
   }
   app.subscribe(draw);
   setTimeout(() => { ui.timedOut = true; draw(); }, LOADING_LIMIT_MS);
@@ -41,7 +48,8 @@ async function boot() {
     await app.ready;
     app.ensureDefaults().catch(() => {});
     const holder = `tab-${Math.random().toString(36).slice(2)}`;
-    const fold = () => foldFinished(app, store, holder).catch(() => {});
+    const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+    const fold = () => foldFinished(app, store, holder, { finishedBefore: startOfToday() }).catch(() => {});
     fold();
     setInterval(fold, FOLD_EVERY_MS);
   }

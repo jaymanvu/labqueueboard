@@ -1,7 +1,7 @@
 import { DEFAULT_REASONS } from '../core/constants.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
 import { estimateFor, historyStats } from '../core/estimate.js';
-import { rankAtEnd, rankForMove } from '../core/tasks.js';
+import { rankAtEnd, rankForMove, rankBefore } from '../core/tasks.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -101,9 +101,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null }) {
       const jn = normalizeJobNumber(jobNumber);
-      const job = jn && state.jobs.get(jn);
+      const job = savedJob || (jn && state.jobs.get(jn));
       if (!job) throw err('job-missing');
       if (jobNeeds(job, machine) !== 'ok') throw err('time-missing');
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
@@ -143,6 +143,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async move(id, dir) {
       const t = task(id);
       const rank = rankForMove(state.tasks, t.machine, id, dir);
+      if (rank === null) return false;
+      await store.updateDoc(`tasks/${id}`, { rank });
+      return true;
+    },
+    async moveBefore(id, targetId) {
+      const t = task(id);
+      const rank = rankBefore(state.tasks, t.machine, id, targetId);
       if (rank === null) return false;
       await store.updateDoc(`tasks/${id}`, { rank });
       return true;

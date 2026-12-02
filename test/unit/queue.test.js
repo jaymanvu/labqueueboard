@@ -50,3 +50,14 @@ test('rankForMove swaps with the neighbour inside the same urgency group', () =>
   const back = moved.map((x) => (x.id === 'c' ? { ...x, rank: r2 } : x));
   assert.deepEqual(jobs(orderQueue(back, 'Atos Q')), ['2238', '1513', '3071', '4410']);
 });
+
+import { rankBefore } from '../../src/core/tasks.js';
+
+test('rankBefore drops a waiting task just above another in the same urgency group', () => {
+  const r = rankBefore(atosQ, 'Atos Q', 'd', 'c');
+  const moved = atosQ.map((x) => (x.id === 'd' ? { ...x, rank: r } : x));
+  assert.deepEqual(jobs(orderQueue(moved, 'Atos Q')), ['2238', '1513', '4410', '3071']);
+  assert.equal(rankBefore(atosQ, 'Atos Q', 'd', 'b'), null); // different urgency group
+  assert.equal(rankBefore(atosQ, 'Atos Q', 'd', 'a'), null); // running task
+  assert.equal(rankBefore(atosQ, 'Atos Q', 'd', 'd'), null);
+});
