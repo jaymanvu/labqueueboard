@@ -6,7 +6,9 @@
   "description": "Live task board for the metrology lab: Atos Q, Atos C and CMM queues",
   "scripts": {
     "test:unit": "node --test \"test/unit/*.test.js\"",
-    "test": "npm run test:unit"
+    "test": "npm run test:unit && npm run build && npm run e2e",
+    "build": "node scripts/build.mjs",
+    "e2e": "node test/e2e/run.mjs"
   },
   "dependencies": {
     "lit-html": "3.3.3"

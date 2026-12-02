@@ -1,0 +1,27 @@
+export const tests = {
+  'three columns with backlog hours, urgent tag and no controls': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+    const heads = await page.locator('[data-col] h2').allTextContents();
+    assert.deepEqual(heads.map((s) => s.trim()), ['Atos Q', 'Atos C', 'CMM']);
+    assert.equal((await page.locator('[data-col="Atos Q"] [data-hours]').textContent()).trim(), '2.6 h');
+    assert.equal((await page.locator('[data-col="CMM"] [data-hours]').textContent()).trim(), '4.9 h');
+    assert.match(await page.locator('[data-col="Atos Q"] [data-row="q2"]').textContent(), /urgent/i);
+    assert.match(await page.locator('[data-col="Atos C"] [data-card="c2"]').textContent(), /Paused since 09:15|Paused/);
+    assert.equal(await page.locator('button, input, select, textarea').count(), 0);
+    await shot(page, 'tv');
+  },
+  'connection lost banner': async ({ open, assert }) => {
+    const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+    await page.evaluate(() => window.__fake.fail('unavailable'));
+    const text = (await page.locator('[data-banner]').textContent()).trim();
+    assert.match(text, /^Connection lost — last update \d\d:\d\d$/);
+  },
+  'a column that overflows ends with +N more': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'tv', extraCmm: '12' }, { width: 1920, height: 1080 });
+    const more = page.locator('[data-col="CMM"] [data-more]');
+    assert.match((await more.textContent()).trim(), /^\+\d+ more$/);
+    const box = await page.locator('[data-col="CMM"]').boundingBox();
+    assert.ok(box.y + box.height <= 1080, 'CMM column fits on screen');
+    await shot(page, 'tv-overflow');
+  },
+};

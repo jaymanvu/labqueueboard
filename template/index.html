@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lab Queue Board</title>
+<script type="application/json" id="claude-artifacts-manifest">{"permissions": ["full-access"]}</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@600;700&display=swap">
+<style>
+:root{
+  --bg:#F3F4F6;--surface:#FFFFFF;--surface-2:#E9ECF0;--line:#D5DAE1;--text:#14181F;--muted:#4F5866;--faint:#6B7482;
+  --accent:#1F5FD1;--accent-ink:#FFFFFF;--good:#1B6B3A;--good-bg:#DDF3E4;--warn-bg:#FFEFCC;--warn:#6E4300;
+  --run-bg:#DDE9FF;--run:#163F8F;--wait-bg:#EEF0F3;--urgent-bg:#FFE1D6;--urgent:#9A2A0C;--bad:#8A1C0C;--bad-bg:#FDE3DE;
+  --radius:12px;font-family:Inter,system-ui,sans-serif;font-variant-numeric:tabular-nums;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text)}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;margin:0}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.banner{padding:10px 16px;background:var(--bad-bg);color:var(--bad);font-weight:600;text-align:center}
+.banner.info{background:var(--warn-bg);color:var(--warn)}
+.chip{display:inline-flex;align-items:center;font-size:12px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;padding:4px 9px;border-radius:999px}
+.chip.in_progress{background:var(--run-bg);color:var(--run)} .chip.paused{background:var(--warn-bg);color:var(--warn)}
+.chip.waiting{background:var(--wait-bg);color:#3B4350} .chip.done{background:var(--good-bg);color:var(--good)}
+.chip.urgent{background:var(--urgent-bg);color:var(--urgent)}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* TV board: dark, large type */
+.tv{--bg:#0E1217;--text:#F3F5F8;--muted:#B3BCC8;--col:#161C24;--line:#2A323D;background:var(--bg);color:var(--text);
+  height:100vh;display:flex;flex-direction:column;overflow:hidden;cursor:none}
+.tv .banner{font-size:22px}
+.tv-wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:24px;padding:32px 40px}
+.tv-head{display:flex;justify-content:space-between;align-items:flex-end;gap:24px}
+.tv-head h1{font-size:48px}
+.tv-head .sub{font-size:24px;color:var(--muted)}
+.tv-clock{font-family:'Space Grotesk',Inter,sans-serif;font-size:48px;font-weight:600;text-align:right}
+.tv-cols{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:24px}
+.tv-col{background:var(--col);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:14px;min-height:0;overflow:hidden}
+.tv-col-head{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:12px;border-bottom:2px solid var(--line)}
+.tv-col-head h2{font-size:44px;line-height:1}
+.tv-hours{font-size:38px;font-weight:700;line-height:1;text-align:right}
+.tv-count{font-size:20px;color:var(--muted);text-align:right}
+.tv-card{border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.tv-card.in_progress{background:#1C2C42} .tv-card.paused{background:#2E2514}
+.tv-card .chip{font-size:18px}
+.tv-card .chip.in_progress{background:#2B4F80;color:#DCEBFF} .tv-card .chip.paused{background:#6B4A12;color:#FFE2AE}
+.tv-card-top,.tv-card-mid{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.tv-title{font-family:'Space Grotesk',Inter,sans-serif;font-size:38px;font-weight:700;line-height:1.05}
+.tv-est{font-size:28px;font-weight:600;white-space:nowrap}
+.tv-sub{font-size:22px;color:#C3CBD6}
+.tv-who{font-size:24px;font-weight:600}
+.tv-label{font-size:18px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:var(--muted)}
+.tv-row{display:flex;align-items:center;gap:16px;padding:12px 4px;border-bottom:1px solid #262E38;flex-shrink:0}
+.tv-row[hidden]{display:none}
+.tv-pos{width:42px;height:42px;border-radius:10px;background:#232B35;display:flex;align-items:center;justify-content:center;font-size:22px;font-weight:700;flex-shrink:0}
+.tv-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
+.tv-row-title{font-size:28px;font-weight:700;display:flex;gap:10px;align-items:center}
+.tv-row .chip.urgent{font-size:16px;background:#5C2414;color:#FFB199}
+.tv-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0}
+.tv-open{color:#9AA8BA}
+.tv-more{font-size:22px;font-weight:600;color:var(--muted);padding-top:6px;flex-shrink:0}
+.tv-more[hidden]{display:none}
+.tv-empty{font-size:22px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div id="app"><p style="padding:24px">Loading the board…</p></div>
+<!--BUNDLE-->
+</body>
+</html>
