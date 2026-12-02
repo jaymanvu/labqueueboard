@@ -42,3 +42,8 @@ export function jobNeeds(job, machine) {
   if (!job) return 'new';
   return timesFor(job, machine) ? 'ok' : 'missing-time';
 }
+
+/** Path-safe, reversible document id for a job number (database segments allow [A-Za-z0-9_-] here). */
+export function jobDocId(jobNumber) {
+  return jobNumber.replace(/[^A-Za-z0-9_-]/g, (c) => '~' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+}

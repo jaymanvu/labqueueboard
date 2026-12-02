@@ -34,3 +34,14 @@ test('jobNeeds', () => {
   assert.equal(jobNeeds(job4410NoCmm, 'Atos C'), 'ok');
   assert.equal(jobNeeds(job2238, 'CMM'), 'ok');
 });
+
+import { jobDocId } from '../../src/core/jobs.js';
+
+test('jobDocId makes any job number a safe, distinct document id', () => {
+  assert.equal(jobDocId('2238'), '2238');
+  assert.equal(jobDocId('02238'), '02238');
+  assert.equal(jobDocId('2238/1'), '2238~2F1');
+  assert.equal(jobDocId('2238 A'), '2238~20A');
+  assert.equal(jobDocId('.'), '~2E');
+  assert.notEqual(jobDocId('a~20'), jobDocId('a '));
+});

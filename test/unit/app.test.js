@@ -1,0 +1,124 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp, estimateFn } from '../../src/app/app.js';
+import { createMemoryAdapter } from '../../src/store/memory.js';
+import { isDone } from '../../src/core/tasks.js';
+import { actualMinutes } from '../../src/core/time.js';
+import { DEFAULT_REASONS } from '../../src/core/constants.js';
+
+function clock(start = '2026-12-02T09:00:00Z') {
+  let t = Date.parse(start);
+  const now = () => new Date(t);
+  now.advance = (min) => { t += min * 60000; };
+  return now;
+}
+const lead = { userId: 'lead' };
+const alex = { userId: 'alex' };
+const gear = { jobNumber: '2238', partName: 'Gear', cavities: 4, atos: { minPerPart: 3 }, cmm: { minPerPart: 12, setupMin: 20 } };
+
+async function setup() {
+  const store = createMemoryAdapter();
+  const now = clock();
+  const admin = createApp({ store, me: lead, role: 'admin', now });
+  await admin.ready;
+  return { store, now, admin };
+}
+
+test('addTask needs the job to exist; then the task is Open and waiting', async () => {
+  const { admin } = await setup();
+  await assert.rejects(() => admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: null }), /job-missing/);
+  await admin.saveJob(gear);
+  const id = await admin.addTask({ machine: 'CMM', jobNumber: ' 2238 ', parts: 8, reason: 'First article', assignee: null });
+  const t = admin.state.tasks.find((x) => x.id === id);
+  assert.equal(t.assignee, null);
+  assert.equal(t.status, 'waiting');
+  assert.equal(t.jobNumber, '2238');
+  assert.equal(admin.state.jobs.get('2238').partsPerShot, 4);
+  assert.equal(estimateFn(admin.state)(t), 116);
+});
+
+test('addTask refuses a machine the job has no time for, and bad part counts', async () => {
+  const { admin } = await setup();
+  await admin.saveJob({ jobNumber: '4410', partName: 'Clip', cavities: 16, atos: { minPerPart: 2 } });
+  await assert.rejects(() => admin.addTask({ machine: 'CMM', jobNumber: '4410', parts: 8, reason: 'Re-check', assignee: null }), /time-missing/);
+  await assert.rejects(() => admin.addTask({ machine: 'Atos Q', jobNumber: '4410', parts: 0, reason: 'Re-check', assignee: null }), /bad-parts/);
+  assert.equal(admin.state.tasks.length, 0);
+});
+
+test('status changes are logged and give actual time', async () => {
+  const { admin, now } = await setup();
+  await admin.saveJob(gear);
+  const id = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
+  await admin.setStatus(id, 'in_progress');
+  now.advance(25);
+  await admin.setStatus(id, 'done');
+  const t = admin.state.tasks.find((x) => x.id === id);
+  assert.deepEqual(t.statusLog.map((e) => e.status), ['waiting', 'in_progress', 'done']);
+  assert.equal(t.doneBy, 'lead');
+  assert.equal(actualMinutes(t.statusLog, t.doneAt), 25);
+});
+
+test('edits from two windows to the same task both survive', async () => {
+  const { store, admin, now } = await setup();
+  const other = createApp({ store, me: lead, role: 'admin', now });
+  await other.ready;
+  await admin.saveJob(gear);
+  const id = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: null });
+  await Promise.all([admin.setAssignee(id, 'alex'), other.toggleUrgent(id)]);
+  const t = admin.state.tasks.find((x) => x.id === id);
+  assert.equal(t.assignee, 'alex');
+  assert.equal(t.urgent, true);
+});
+
+test('a team member can complete and undo only their own task', async () => {
+  const { store, admin, now } = await setup();
+  await admin.saveJob(gear);
+  const mine = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
+  const notMine = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: 'sam' });
+  const team = createApp({ store, me: alex, role: 'team', now });
+  await team.ready;
+  await assert.rejects(() => team.completeOwn(notMine), /not-yours/);
+  await team.completeOwn(mine);
+  const s = team.state;
+  assert.equal(isDone(s.tasks.find((t) => t.id === mine), s.completions).done, true);
+  assert.equal(isDone(s.tasks.find((t) => t.id === notMine), s.completions).done, false);
+  await team.undoOwn(mine);
+  assert.equal(isDone(team.state.tasks.find((t) => t.id === mine), team.state.completions).done, false);
+});
+
+test('reopen clears a team completion; move and setMachine re-rank', async () => {
+  const { store, admin, now } = await setup();
+  await admin.saveJob(gear);
+  const a = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
+  const b = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 4, reason: 'Re-check', assignee: null });
+  const team = createApp({ store, me: alex, role: 'team', now });
+  await team.ready;
+  await team.completeOwn(a);
+  await admin.reopen(a);
+  assert.equal(isDone(admin.state.tasks.find((t) => t.id === a), admin.state.completions).done, false);
+  assert.equal(await admin.move(b, -1), true);
+  const order = admin.state.tasks.filter((t) => t.machine === 'Atos Q').sort((x, y) => x.rank - y.rank).map((t) => t.id);
+  assert.deepEqual(order, [b, a]);
+  await admin.setMachine(b, 'CMM');
+  assert.equal(admin.state.tasks.find((t) => t.id === b).machine, 'CMM');
+});
+
+test('first admin load writes the default reasons; people and settings save', async () => {
+  const { admin } = await setup();
+  await admin.ensureDefaults();
+  assert.deepEqual(admin.state.reasons, DEFAULT_REASONS);
+  await admin.addPerson({ userId: 'alex', label: 'Alex' });
+  await admin.removePerson('alex');
+  assert.equal(admin.state.people.find((p) => p.id === 'alex').active, false);
+  await admin.saveSettings({ folder: 'S:/Metrology/Queue' });
+  await admin.saveSettings({ other: 1 });
+  assert.deepEqual(admin.state.settings, { folder: 'S:/Metrology/Queue', other: 1 });
+});
+
+test('a subscription error marks the connection lost', async () => {
+  const { store, admin } = await setup();
+  assert.equal(admin.state.connection.ok, true);
+  store.failAll('unavailable');
+  assert.equal(admin.state.connection.ok, false);
+  assert.equal(admin.state.connection.error, 'unavailable');
+});
