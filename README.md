@@ -20,6 +20,10 @@ Real job data lives only in the artifact's database and the server-folder backup
 | Team member | Contributor | Their tasks with **Mark complete**, plus the whole board read-only |
 | Lab TV | Viewer (a shared "lab TV" claude.ai account) | Full-screen dark board, no controls |
 
+Team vs TV: a non-admin sees the team view exactly when they're on the board's **People** list
+(Admin → People & reasons). **Never add the TV account as a person**, and don't open the board to the
+whole organization as Contributor, or the TV account would be raised to Contributor too.
+
 The database enforces this: only Editors/Owner can change tasks, jobs, people and settings; each team
 member can only write their own completion entries, and a completion only counts for a task assigned
 to them.
