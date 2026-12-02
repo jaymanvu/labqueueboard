@@ -1,0 +1,65 @@
+import { html, nothing } from 'lit-html';
+import { MACHINES, STATUS_LABEL } from '../core/constants.js';
+import { fmtClock, fmtMinutes } from '../core/format.js';
+import { orderQueue, isDone } from '../core/tasks.js';
+import { estimateFn } from '../app/app.js';
+import { connectionBanner } from './banner.js';
+import { liveTasks, nameOf, hours, titleOf, reasonText } from './shared.js';
+import { checkIcon } from './icons.js';
+
+const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
+
+/** Team member page: my tasks with Mark complete, then the whole board read-only. */
+export function teamView(ctx) {
+  const { app, ui, run } = ctx;
+  const state = app.state;
+  const me = state.me.userId;
+  const est = estimateFn(state);
+  const live = liveTasks(state);
+  const mine = [];
+  for (const m of MACHINES) {
+    const q = orderQueue(state.tasks.filter((t) => t.status !== 'done'), m);
+    const waitingLive = orderQueue(live, m).filter((t) => t.status === 'waiting');
+    for (const t of q) {
+      if (t.assignee !== me) continue;
+      const done = isDone(t, state.completions);
+      const pos = waitingLive.findIndex((x) => x.id === t.id);
+      const where = done.done ? `${m} · finished` : t.status === 'in_progress' ? `${m} · running now` : t.status === 'paused' ? `${m} · paused` : pos >= 0 ? `${m} · ${ordinal(pos + 1)} in line` : m;
+      mine.push({ t, done, where });
+    }
+  }
+  const me_ = state.people.find((p) => p.id === me);
+  return html`<div class="page">${connectionBanner(state, ui)}
+    <div class="page-in">
+      <header class="top"><h1>Metrology queue</h1>
+        <span class="status-note">Signed in as <strong>${me_ ? me_.label : 'a team member'}</strong></span></header>
+      ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
+      <section class="panel">
+        <div class="panel-head"><h2>My tasks</h2><span class="status-note">Ask the admin to add, move or reassign tasks</span></div>
+        ${mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
+        <div class="my-list">${mine.map(({ t, done, where }) => html`<article class="my-card" data-my=${t.id}>
+          <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
+            <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : STATUS_LABEL[t.status]}</span></div>
+          <div class="card-top"><span class="my-title">${titleOf(state, t)}</span><span class="card-est">${fmtMinutes(est(t))}</span></div>
+          <div class="card-sub">${t.parts} parts · ${reasonText(t)}</div>
+          ${done.done
+            ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
+                ${done.by === me ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
+            : html`<button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>`}
+        </article>`)}</div>
+      </section>
+      <section class="panel" data-board>
+        <div class="panel-head"><h2>Whole board</h2></div>
+        <div class="board">${MACHINES.map((m) => {
+          const q = orderQueue(live, m);
+          return html`<div class="col mini" data-col=${m}>
+            <div class="col-head"><h3>${m}</h3><span class="col-meta">${hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</span></div>
+            ${q.map((t, i) => html`<div class="mini-row ${t.assignee === me ? 'mine' : ''}" data-row=${t.id} ?data-mine=${t.assignee === me}>
+              <span><strong>${titleOf(state, t)}</strong> <span class="status-note">· ${t.status === 'waiting' ? `Waiting #${q.filter((x) => x.status === 'waiting').indexOf(t) + 1}${t.urgent ? ' · urgent' : ''}` : STATUS_LABEL[t.status]}</span></span>
+              <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`)}
+            ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
+          </div>`;
+        })}</div>
+      </section>
+    </div></div>`;
+}

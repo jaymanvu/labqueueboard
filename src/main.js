@@ -8,6 +8,7 @@ import { adminView } from './views/admin.js';
 import { jobsView } from './views/jobs.js';
 import { historyView } from './views/history.js';
 import { peopleView } from './views/people.js';
+import { teamView } from './views/team.js';
 
 const LOADING_LIMIT_MS = 10000;
 const FOLD_EVERY_MS = 5 * 60000;
@@ -36,15 +37,15 @@ async function boot() {
   };
   ctx.run = (promise) => Promise.resolve(promise).then(
     () => { if (ui.toast) { ui.toast = null; draw(); } },
-    (e) => { ui.toast = `Couldn't save — ${(e && (e.code || e.message)) || 'unknown error'}. Try again.`; draw(); },
+    (e) => { ui.toast = `Couldn't save — try again. (${(e && (e.code || e.message)) || 'unknown error'})`; draw(); },
   );
   window.addEventListener('hashchange', () => { if (role === 'admin') { ui.view = location.hash === '#tv' ? 'tv' : 'admin'; draw(); } });
 
   function draw() {
     const now = new Date();
-    const view = ui.view === 'admin' ? adminView(ctx) : tvView(app.state, { now, timedOut: ui.timedOut });
+    const view = ui.view === 'admin' ? adminView(ctx) : ui.view === 'team' ? teamView(ctx) : tvView(app.state, { now, timedOut: ui.timedOut });
     render(html`<div data-ready>${view}</div>`, root);
-    if (ui.view !== 'admin') fitTvColumns(root);
+    if (ui.view === 'tv') fitTvColumns(root);
   }
   app.subscribe(draw);
   setTimeout(() => { ui.timedOut = true; draw(); }, LOADING_LIMIT_MS);
