@@ -33,7 +33,7 @@ async function boot() {
   // Contributors and the TV's Viewer account look the same to can("data.write") when the root rule
   // is admin-only, so a non-admin is a team member exactly when they're on the People list.
   const viewFor = () => {
-    if (role === 'admin') return location.hash === '#tv' ? 'tv' : 'admin';
+    if (role === 'admin') return location.hash === '#tv' ? 'tv' : location.hash === '#team' ? 'team-preview' : 'admin';
     const isPerson = app.state.people.some((p) => p.id === userId && p.active !== false);
     return roleFor({ isOwner: false, canEdit: false, canWrite, isPerson });
   };
@@ -58,7 +58,8 @@ async function boot() {
     () => { if (ui.toast) { ui.toast = null; draw(); } },
     (e) => {
       const code = (e && (e.code || e.message)) || 'unknown error';
-      if (code === 'quota_exceeded' || code === 'resource_exhausted') ui.quota = true;
+      if (code === 'quota_exceeded') ui.quota = true;
+      else if (code === 'resource_exhausted') ui.toast = 'Too many changes at once — wait a moment and try again.';
       else ui.toast = `Couldn't save — try again. (${code})`;
       draw();
     },
@@ -85,7 +86,11 @@ async function boot() {
     const now = new Date();
     ui.view = viewFor();
     ctx.backup = backupStatus(app.state, runnerStatus, Boolean(desktop && desktop.fs), now);
-    const view = ui.view === 'admin' ? adminView(ctx) : ui.view === 'team' ? teamView(ctx) : tvView(app.state, { now, timedOut: ui.timedOut });
+    const view = ui.view === 'admin' ? adminView(ctx)
+      : ui.view === 'team' ? teamView(ctx)
+      : ui.view === 'team-preview' ? teamView(ctx, { previewAs: ui.previewPerson || '' })
+      : html`${tvView(app.state, { now, timedOut: ui.timedOut })}${role === 'admin'
+          ? html`<button class="btn small exit-preview" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button>` : ''}`;
     render(html`<div data-ready>${view}</div>`, root);
     if (ui.view === 'tv') fitTvColumns(root);
   }
@@ -100,7 +105,10 @@ async function boot() {
     app.ensureDefaults().catch(() => {});
     const holder = `tab-${Math.random().toString(36).slice(2)}`;
     const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
-    const fold = () => (ctx.importing ? Promise.resolve(0) : foldFinished(app, store, holder, { finishedBefore: startOfToday() }).catch(() => {}));
+    const fold = () => (ctx.importing ? Promise.resolve(0) : foldFinished(app, store, holder, { finishedBefore: startOfToday() }).then(
+      () => { if (ui.foldError) { ui.foldError = null; draw(); } },
+      (e) => { ui.foldError = (e && (e.code || e.message)) || 'unknown error'; draw(); },
+    ));
     fold();
     setInterval(fold, FOLD_EVERY_MS);
     if (desktop && desktop.fs) {

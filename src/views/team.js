@@ -10,10 +10,11 @@ import { checkIcon } from './icons.js';
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
 
 /** Team member page: my tasks with Mark complete, then the whole board read-only. */
-export function teamView(ctx) {
-  const { app, ui, run } = ctx;
+export function teamView(ctx, { previewAs = null } = {}) {
+  const { app, ui, run, draw } = ctx;
   const state = app.state;
-  const me = state.me.userId;
+  const preview = previewAs !== null;
+  const me = preview ? previewAs : state.me.userId;
   const est = estimateFn(state);
   const live = liveTasks(state);
   const mine = [];
@@ -32,7 +33,14 @@ export function teamView(ctx) {
   return html`<div class="page">${connectionBanner(state, ui)}
     <div class="page-in">
       <header class="top"><h1>Metrology queue</h1>
-        <span class="status-note">Signed in as <strong>${me_ ? me_.label : 'a team member'}</strong></span></header>
+        ${preview
+          ? html`<span class="controls"><label class="field">Previewing the team view as
+              <select data-preview-person .value=${me || ''} @change=${(e) => { ui.previewPerson = e.target.value; draw(); }}>
+                <option value="" ?selected=${!me}>Choose a person</option>
+                ${state.people.filter((p) => p.active !== false).map((p) => html`<option value=${p.id} ?selected=${p.id === me}>${p.label}</option>`)}
+              </select></label>
+              <button class="btn small" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></span>`
+          : html`<span class="status-note">Signed in as <strong>${me_ ? me_.label : 'a team member'}</strong></span>`}</header>
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       <section class="panel">
         <div class="panel-head"><h2>My tasks</h2><span class="status-note">Ask the admin to add, move or reassign tasks</span></div>
@@ -44,8 +52,8 @@ export function teamView(ctx) {
           <div class="card-sub">${t.parts} parts · ${reasonText(t)}</div>
           ${done.done
             ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
-                ${done.by === me ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
-            : html`<button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>`}
+                ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
+            : preview ? nothing : html`<button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>`}
         </article>`)}</div>
       </section>
       <section class="panel" data-board>

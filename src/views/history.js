@@ -30,7 +30,7 @@ export function historyView(ctx) {
   return html`<section class="panel">
     <div class="panel-head"><h2>History</h2><span class="status-note">The last 12 months · older finished tasks are in the server-folder backup</span></div>
     <div class="controls">
-      <label class="field">Job number<input name="hJob" inputmode="numeric" placeholder="All jobs" .value=${f.job} @input=${(e) => { f.job = e.target.value; draw(); }}></label>
+      <label class="field">Job number<input name="hJob" autocomplete="off" placeholder="All jobs" .value=${f.job} @input=${(e) => { f.job = e.target.value; draw(); }}></label>
       <label class="field">Machine<select name="hMachine" .value=${f.machine} @change=${(e) => { f.machine = e.target.value; draw(); }}>
         <option value="">All machines</option>${MACHINES.map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
       <label class="field">Person<select name="hWho" .value=${f.who} @change=${(e) => { f.who = e.target.value; draw(); }}>

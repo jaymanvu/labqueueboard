@@ -2,14 +2,18 @@ import { actualMinutes } from './time.js';
 
 /**
  * Done when the admin set it, or when the task's CURRENT assignee wrote a completion entry.
- * completions: { [userId]: { [taskId]: ISO } }
+ * completions: { [userId]: { [taskId]: ISO } }; now (optional) clamps completion times from the future.
  * @returns {{done:boolean, at?:string, by?:string}}
  */
-export function isDone(task, completions) {
+export function isDone(task, completions, now) {
   if (task.status === 'done') return { done: true, at: task.doneAt, by: task.doneBy };
   const mine = task.assignee && completions && completions[task.assignee];
-  if (mine && mine[task.id]) return { done: true, at: mine[task.id], by: task.assignee };
-  return { done: false };
+  const v = mine && mine[task.id];
+  // Team members write their own completion times: ignore anything that isn't a date, and never
+  // let a time from the future through (it would distort actual time and the history week).
+  if (typeof v !== 'string' || !Number.isFinite(Date.parse(v))) return { done: false };
+  const at = now && Date.parse(v) > now.getTime() ? now.toISOString() : v;
+  return { done: true, at, by: task.assignee };
 }
 
 /** Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. */

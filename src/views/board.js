@@ -2,7 +2,7 @@ import { html, nothing } from 'lit-html';
 import { MACHINES, STATUSES, STATUS_LABEL } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
 import { orderQueue, isDone } from '../core/tasks.js';
-import { groupFor } from '../core/jobs.js';
+import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
 import { liveTasks, nameOf, hours, titleOf, reasonText } from './shared.js';
@@ -13,6 +13,41 @@ function sourceOf(state, t) {
   if (!job) return 'entered';
   const g = groupFor(t.machine, job);
   return estimateFor(t, job, statsFor(state, t.jobNumber, g)).source;
+}
+
+/** Moving to a machine the job has no time for: ask for the time on the card instead of moving with no estimate. */
+function pickMachine(ctx, t, e) {
+  const machine = e.target.value;
+  const job = ctx.app.state.jobs.get(t.jobNumber);
+  if (job && jobNeeds(job, machine) !== 'ok') {
+    e.target.value = t.machine; // stay put until a time is given
+    ctx.ui.moveTime = { id: t.id, machine, tpp: '', setup: '' };
+    ctx.draw();
+    return;
+  }
+  ctx.run(ctx.app.setMachine(t.id, machine));
+}
+
+function moveTimePrompt(ctx, t) {
+  const { app, ui, draw, run } = ctx;
+  const m = ui.moveTime;
+  const job = app.state.jobs.get(t.jobNumber);
+  const label = m.machine === 'CMM' ? 'CMM' : 'Atos';
+  const ok = m.tpp.trim() !== '' && Number(m.tpp) > 0 && (m.setup.trim() === '' || Number(m.setup) >= 0);
+  const confirm = () => {
+    const times = { minPerPart: Number(m.tpp), ...(m.setup.trim() !== '' ? { setupMin: Number(m.setup) } : {}) };
+    ui.moveTime = null;
+    run(app.setMachine(t.id, m.machine, { times }));
+  };
+  return html`<div class="note missing" data-move-time>
+    <strong>Job ${t.jobNumber} (${job ? job.partName : ''}) has no ${label} time yet</strong>
+    <span>Enter it to move this task to ${m.machine}; it is saved to the job.</span>
+    <div class="controls">
+      <label class="field">${label} min per part<input name="moveTpp" inputmode="decimal" .value=${m.tpp} @input=${(e) => { m.tpp = e.target.value; draw(); }}></label>
+      <label class="field">Setup min (optional)<input name="moveSetup" inputmode="decimal" placeholder="blank = 0" .value=${m.setup} @input=${(e) => { m.setup = e.target.value; draw(); }}></label>
+      <button class="btn small primary" data-confirm-move ?disabled=${!ok} @click=${confirm}>Move to ${m.machine}</button>
+      <button class="btn small" data-cancel-move @click=${() => { ui.moveTime = null; draw(); }}>Cancel</button>
+    </div></div>`;
 }
 
 function card(ctx, t, est) {
@@ -41,6 +76,7 @@ function card(ctx, t, est) {
         <span class="card-est" data-est>${fmtMinutes(est(t))}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
+      ${ui.moveTime && ui.moveTime.id === t.id ? moveTimePrompt(ctx, t) : nothing}
       <div class="controls">
         <label class="field">Assigned
           <select data-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
@@ -52,7 +88,7 @@ function card(ctx, t, est) {
             ${STATUSES.map((s) => html`<option value=${s} ?selected=${s === t.status}>${STATUS_LABEL[s]}</option>`)}
           </select></label>
         <label class="field">Machine
-          <select data-machine .value=${t.machine} @change=${(e) => run(app.setMachine(t.id, e.target.value))}>
+          <select data-machine .value=${t.machine} @change=${(e) => pickMachine(ctx, t, e)}>
             ${MACHINES.map((m) => html`<option value=${m} ?selected=${m === t.machine}>${m}</option>`)}
           </select></label>
         <button class="btn small urgent-btn" data-urgent aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>

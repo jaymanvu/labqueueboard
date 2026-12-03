@@ -42,6 +42,8 @@ to them.
 4. **TV PC**: sign the browser into the lab TV account, open the board, go full screen (F11). Set the
    PC's power plan so the display never sleeps (the page can't keep it awake).
 5. Check the header now and then: it warns when the last backup failed or is more than a day old.
+6. Use **Preview: TV / Team** in the admin header to see exactly what the TV and a chosen team member
+   see (the team preview is read-only).
 
 ## How it works
 

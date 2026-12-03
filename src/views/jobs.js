@@ -45,14 +45,17 @@ function editDialog(ctx) {
   for (const g of ['atos', 'atosC', 'cmm']) {
     if (!num(f[`${g}Tpp`]) || !setupOk(f[`${g}Setup`])) errors.push('Times must be positive numbers of minutes.');
   }
-  const times = (g) => (String(f[`${g}Tpp`]).trim() === '' ? undefined
-    : { minPerPart: Number(f[`${g}Tpp`]), ...(String(f[`${g}Setup`]).trim() !== '' ? { setupMin: Number(f[`${g}Setup`]) } : {}) });
+  // null clears a machine group or its setup; the save merges only these fields into the job,
+  // so an Entered/History switch made meanwhile in another window is kept.
+  const times = (g) => (String(f[`${g}Tpp`]).trim() === '' ? null
+    : { minPerPart: Number(f[`${g}Tpp`]), setupMin: String(f[`${g}Setup`]).trim() !== '' ? Number(f[`${g}Setup`]) : null });
   async function save() {
     if (errors.length) return;
-    const { atos: _a, atosC: _c, cmm: _m, ...rest } = f.original;
-    const job = { ...rest, partName: f.partName.trim(), cavities: Number(f.cavities), partsPerShot: Number(f.partsPerShot) };
-    for (const g of ['atos', 'atosC', 'cmm']) if (times(g) && (g !== 'atosC' || f.ownAtosC)) job[g] = times(g);
-    try { await app.saveJob(job); ui.jobEdit = null; } catch (e) { f.error = `Couldn't save — ${e.code || e.message}.`; }
+    const patch = {
+      partName: f.partName.trim(), cavities: Number(f.cavities), partsPerShot: Number(f.partsPerShot),
+      atos: times('atos'), atosC: f.ownAtosC ? times('atosC') : null, cmm: times('cmm'),
+    };
+    try { await app.updateJob(f.original.jobNumber, patch); ui.jobEdit = null; } catch (e) { f.error = `Couldn't save — ${e.code || e.message}.`; }
     draw();
   }
   const pair = (g, label) => html`<label class="field">${label} min per part<input name="${g}Tpp" inputmode="decimal" .value=${f[`${g}Tpp`]} @input=${set(`${g}Tpp`)}></label>

@@ -9,8 +9,16 @@ const userId = q.get('user') || ({ admin: 'lead', team: 'alex', tv: 'lab-tv' })[
 const mem = createMemoryAdapter();
 if (q.get('seed') !== 'empty') seedMockup(mem, { extraCmm: Number(q.get('extraCmm') || 0) });
 
-let denyPrefix = null;
-let denyCode = 'permission_denied';
+let denyPrefix = q.get('denyWrites') || null;
+let denyCode = q.get('denyCode') || 'permission_denied';
+if (q.get('doneYesterday') === '1') {
+  mem.setDoc('tasks/y1', {
+    machine: 'Atos Q', jobNumber: '2894', parts: 4, reason: 'Re-check', reasonOther: null, assignee: 'sam', urgent: false,
+    status: 'done', rank: 99, estimateOverrideMin: null, excludeFromHistory: false,
+    statusLog: [{ status: 'in_progress', at: '2026-12-01T09:00:00Z', by: 'lead' }, { status: 'done', at: '2026-12-01T09:30:00Z', by: 'lead' }],
+    createdAt: '2026-12-01T08:00:00Z', createdBy: 'lead', doneAt: '2026-12-01T09:30:00Z', doneBy: 'lead',
+  });
+}
 const db = fakeClaudeDb(mem, { deny: (op, path) => (op === 'write' && denyPrefix && path.startsWith(denyPrefix) ? denyCode : null) });
 const downloads = [];
 const files = new Map();

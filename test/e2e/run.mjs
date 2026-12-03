@@ -16,7 +16,7 @@ await build({ entryPoints: [path.join(root, 'test/fakes/fakeClaude.entry.js')], 
 const pageUrl = pathToFileURL(path.join(root, 'dist/index.html')).href;
 
 const only = process.argv.slice(2);
-const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup'].filter((s) => !only.length || only.includes(s));
+const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors'].filter((s) => !only.length || only.includes(s));
 const browser = await chromium.launch();
 let failed = 0;
 for (const name of specs) {

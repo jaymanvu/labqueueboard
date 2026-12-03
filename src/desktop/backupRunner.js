@@ -14,7 +14,7 @@ function joiner(folder) {
 /** Snapshot text without the fields that change on every save, to tell real changes apart. */
 function contentKey(snap) {
   const { savedAt, settings, ...rest } = snap;
-  const { lastBackupAt, ...otherSettings } = settings || {};
+  const { lastBackupAt, lastBackupRunAt, ...otherSettings } = settings || {};
   return JSON.stringify({ ...rest, settings: otherSettings });
 }
 
@@ -28,6 +28,7 @@ export function startBackupRunner({ app, store, desktop, now = () => new Date(),
   const status = { lastOk: null, lastError: null, running: false };
   let lastDaily = null;
   let lastKey = null;
+  let lastRunRecorded = 0;
   let pending = null;
   let hourly = null;
   let stopped = false;
@@ -105,7 +106,10 @@ export function startBackupRunner({ app, store, desktop, now = () => new Date(),
       lastKey = key;
       status.lastOk = t;
       status.lastError = null;
-      if (changed) await app.saveSettings({ lastBackupAt: t.toISOString() }).catch(() => {});
+      const runDue = t - lastRunRecorded >= HOURLY_MS;
+      if (changed) await app.saveSettings({ lastBackupAt: t.toISOString(), lastBackupRunAt: t.toISOString() }).catch(() => {});
+      else if (runDue) await app.saveSettings({ lastBackupRunAt: t.toISOString() }).catch(() => {});
+      if (changed || runDue) lastRunRecorded = t.getTime();
     } catch (e) {
       status.lastError = String((e && e.message) || e);
     } finally {

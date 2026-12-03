@@ -1,0 +1,84 @@
+// Browser checks for the deferred minor findings (#9, #11, #12, #16, #17).
+const job = (page, id) => page.evaluate((i) => window.__fake.mem.getDoc(`jobs/${i}`), id);
+
+export const tests = {
+  '#9 a failing fold is shown in the admin header': async ({ open, assert }) => {
+    const page = await open({ role: 'admin', doneYesterday: '1', denyWrites: 'history/' });
+    await page.waitForSelector('[data-fold-error]');
+    assert.match(await page.textContent('[data-fold-error]'), /Couldn't move finished tasks into history/);
+  },
+  '#11 saving the job editor keeps a switch made meanwhile, and a cleared setup is saved as blank': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="jobs"]');
+    await page.click('[data-job="2238"] [data-edit-job]');
+    await page.evaluate(() => window.__fake.mem.updateDoc('jobs/2238', { estimateFrom: { cmm: 'history' } }));
+    await page.fill('[data-dialog="job"] input[name="cmmSetup"]', '');
+    await page.click('[data-save-job]');
+    await page.waitForSelector('[data-dialog="job"]', { state: 'detached' });
+    const j = await job(page, '2238');
+    assert.equal(j.estimateFrom.cmm, 'history');
+    assert.ok(!j.cmm.setupMin, 'setup cleared');
+    assert.equal(j.cmm.minPerPart, 12);
+  },
+  '#11 Add task saving a missing machine time keeps other job changes': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-add]');
+    await page.click('[data-pick-machine="CMM"]');
+    await page.fill('input[name="job"]', '4410');
+    await page.fill('input[name="qty"]', '4');
+    await page.fill('[data-missing] input[name="tpp"]', '6');
+    await page.evaluate(() => window.__fake.mem.updateDoc('jobs/4410', { partName: 'Clip B' }));
+    await page.click('[data-submit]');
+    await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
+    const j = await job(page, '4410');
+    assert.equal(j.partName, 'Clip B');
+    assert.equal(j.cmm.minPerPart, 6);
+  },
+  '#12 a rate limit is not reported as a full database': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.evaluate(() => window.__fake.denyWrites('tasks/', 'resource_exhausted'));
+    await page.click('[data-task="q4"] [data-urgent]');
+    await page.waitForSelector('[data-toast]');
+    assert.equal(await page.locator('[data-quota]').count(), 0);
+    assert.match(await page.textContent('[data-toast]'), /Too many changes at once/);
+  },
+  '#16 moving a task to a machine with no time asks for it first': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.selectOption('[data-task="q4"] select[data-machine]', 'CMM');
+    await page.waitForSelector('[data-task="q4"] [data-move-time]');
+    assert.equal(await page.locator('[data-col="Atos Q"] [data-task="q4"]').count(), 1, 'not moved yet');
+    await shot(page, 'admin-move-time');
+    await page.fill('[data-task="q4"] [data-move-time] input[name="moveTpp"]', '6');
+    await page.click('[data-task="q4"] [data-confirm-move]');
+    await page.waitForSelector('[data-col="CMM"] [data-task="q4"]');
+    assert.equal((await job(page, '4410')).cmm.minPerPart, 6);
+    assert.equal((await page.textContent('[data-col="CMM"] [data-task="q4"] [data-est]')).trim(), '3 h 12 min');
+  },
+  '#16 cancelling the move leaves the task where it was': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.selectOption('[data-task="q4"] select[data-machine]', 'CMM');
+    await page.click('[data-task="q4"] [data-cancel-move]');
+    assert.equal(await page.locator('[data-task="q4"] [data-move-time]').count(), 0);
+    assert.equal(await page.inputValue('[data-task="q4"] select[data-machine]'), 'Atos Q');
+  },
+  '#17 admin can preview the TV and a team member\'s view': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-preview="tv"]');
+    await page.waitForSelector('.tv');
+    await page.click('[data-exit-preview]');
+    await page.waitForSelector('[data-tab="board"]');
+    await page.click('[data-preview="team"]');
+    await page.selectOption('[data-preview-person]', 'alex');
+    const mine = await page.$$eval('[data-my]', (els) => els.map((e) => e.dataset.my));
+    assert.deepEqual(mine, ['q1', 'q3']);
+    assert.equal(await page.locator('[data-complete]').count(), 0, 'preview is read-only');
+    await shot(page, 'admin-preview-team');
+    await page.click('[data-exit-preview]');
+    await page.waitForSelector('[data-tab="board"]');
+  },
+  '#17 the History job filter accepts letters': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="history"]');
+    assert.notEqual(await page.getAttribute('input[name="hJob"]', 'inputmode'), 'numeric');
+  },
+};

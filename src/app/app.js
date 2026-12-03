@@ -147,12 +147,24 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`tasks/${id}`, patch);
     },
     async setAssignee(id, userId) {
-      task(id);
+      const t = task(id);
+      // Clear the previous assignee's completion entry so it can't count again if the task comes back.
+      if (t.assignee && t.assignee !== (userId || null)) await removeCompletion(t);
       await store.updateDoc(`tasks/${id}`, { assignee: userId || null });
     },
-    async setMachine(id, machine) {
+    /** Change only the given job fields (nested objects merge; null clears a value). */
+    async updateJob(jobNumber, patch) {
+      await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, patch);
+    },
+    /** Move a task to another machine. If its job has no time there, `times` must supply it. */
+    async setMachine(id, machine, { times = null } = {}) {
       const t = task(id);
       if (t.machine === machine) return;
+      const job = state.jobs.get(t.jobNumber);
+      if (job && jobNeeds(job, machine) !== 'ok') {
+        if (!times) throw err('time-missing');
+        await app.updateJob(t.jobNumber, { [groupFor(machine, job)]: times });
+      }
       await store.updateDoc(`tasks/${id}`, { machine, rank: rankAtEnd(state.tasks, machine, t.urgent) });
     },
     async toggleUrgent(id) {
@@ -259,6 +271,17 @@ export function createApp({ store, me, role, now = () => new Date() }) {
 }
 
 /**
+ * The estimate written into a task's history record. Uses only folded history (not today's live
+ * finished tasks) so History shows the same number before and after the overnight fold.
+ */
+export function recordEstimate(state, task) {
+  const job = state.jobs.get(task.jobNumber);
+  if (!job) return null;
+  const group = groupFor(task.machine, job);
+  return estimateFor(task, job, historyStats(state.history, task.jobNumber, group, job)).minutes;
+}
+
+/**
  * Every finished task: folded history records plus finished tasks still on the board
  * (weekId null), so today's work counts in History and in estimates straight away.
  */
@@ -269,7 +292,7 @@ export function historyRecords(state) {
     if (!info.done) continue;
     const job = state.jobs.get(t.jobNumber);
     if (!job) continue;
-    live.push({ ...toHistoryRecord(t, job, info, null), weekId: null });
+    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t)), weekId: null });
   }
   return [...live, ...state.history];
 }

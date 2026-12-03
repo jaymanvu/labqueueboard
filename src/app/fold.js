@@ -1,7 +1,7 @@
 import { LIVE_MONTHS } from '../core/constants.js';
 import { isDone, toHistoryRecord } from '../core/tasks.js';
 import { isoWeekId } from '../core/time.js';
-import { estimateFn } from './app.js';
+import { recordEstimate } from './app.js';
 
 const LEASE_MS = 60000;
 
@@ -11,24 +11,24 @@ const LEASE_MS = 60000;
  * records are keyed by taskId, so a repeat is harmless. Returns how many tasks were folded.
  * finishedBefore: only fold tasks finished before this time (the board keeps "Done today").
  */
-export async function foldFinished(app, store, holder, { finishedBefore } = {}) {
+export async function foldFinished(app, store, holder, { finishedBefore, now = new Date() } = {}) {
   const state = app.state;
   if (state.connection && state.connection.confirmed === false) return 0; // never fold from a cached copy
-  if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) return 0;
-  const estimate = estimateFn(state);
   let folded = 0;
   for (const seen of state.tasks) {
-    if (!isDone(seen, state.completions).done) continue;
+    if (!isDone(seen, state.completions, now).done) continue;
+    // Take (or renew) the lease before each task; if another window holds it now, stop here.
+    if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) break;
     // Re-read the task and its completion entry: the copy in memory may be out of date.
     const doc = await store.getDoc(`tasks/${seen.id}`);
     if (!doc) continue;
     const task = { ...doc, id: seen.id };
     const comp = task.assignee ? await store.getDoc(`completions/${task.assignee}`) : null;
-    const info = isDone(task, task.assignee ? { [task.assignee]: (comp && comp.tasks) || {} } : {});
+    const info = isDone(task, task.assignee ? { [task.assignee]: (comp && comp.tasks) || {} } : {}, now);
     if (!info.done) continue;
     if (finishedBefore && new Date(info.at) >= finishedBefore) continue;
     const job = state.jobs.get(task.jobNumber);
-    const record = toHistoryRecord(task, job, info, estimate(task));
+    const record = toHistoryRecord(task, job, info, recordEstimate(state, task));
     const path = `history/${isoWeekId(new Date(info.at))}`;
     if (await store.getDoc(path)) await store.updateDoc(path, { records: { [task.id]: record } });
     else await store.setDoc(path, { records: { [task.id]: record } });

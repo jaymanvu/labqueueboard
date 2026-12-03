@@ -85,7 +85,9 @@ export function backupPlan({ now, lastDaily, existingDaily, archiveWeeks }) {
 }
 
 const csvCell = (v) => {
-  const s = v == null ? '' : String(v);
+  let s = v == null ? '' : String(v);
+  // Text starting with = + - @ (or a tab/CR) would run as a formula in Excel: prefix an apostrophe.
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 

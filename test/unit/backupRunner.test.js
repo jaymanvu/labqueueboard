@@ -180,3 +180,16 @@ test('no backup while the board is not confirmed live, or while paused', async (
   await runner.runNow({ force: true });
   assert.equal(mainWrites(h), before + 1);
 });
+
+test('#13 the runner records its last successful check at most hourly, without a write loop', async () => {
+  const h = harness();
+  const { app } = await start(h);
+  const first = app.state.settings.lastBackupRunAt;
+  assert.ok(first, 'recorded on the first run');
+  await h.advance(30 * 60000);
+  assert.equal(app.state.settings.lastBackupRunAt, first, 'not rewritten within the hour');
+  await h.advance(25 * 3600000);
+  const later = Date.parse(app.state.settings.lastBackupRunAt);
+  assert.ok(h.now() - later <= 3600000 + 60000, 'kept fresh while the app is open and nothing changes');
+  assert.equal(mainWrites(h), 1, 'quiet board: the main file is not rewritten');
+});
