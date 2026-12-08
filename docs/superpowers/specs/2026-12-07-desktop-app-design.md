@@ -187,6 +187,47 @@ Task List items, and comments anywhere **[my call]**.
 History: Task List items are listed in History (filter "Task List") with assigned, due and completed
 dates, but have no estimated/actual time.
 
+## 8b. Decisions from the design review (2026-12-08) — all **[my call]**
+
+Independent reviewers read this design from three angles (data safety, daily use, shipping); these
+are the calls made on their questions.
+
+- **Description clashes:** short fields (status, dates, assignee, order) stay last-writer-wins. The
+  description is the one free-text field two people might edit at once, so a save records which
+  version it started from; if someone else changed it meanwhile, both versions are kept and the
+  detail panel shows "Changed by X at hh:mm while you were editing" with Keep this / Keep other /
+  Merge. Nothing is dropped silently.
+- **History keeps everything:** when a finished task is folded into weekly history, its description,
+  due/assigned/completed dates and full comment thread go into the history record (comments are copied
+  in before their documents are removed; written and read back first, so a crash loses nothing).
+  Task List items go into the same weekly history with machine "Task List" and are skipped by
+  estimates, backlog hours and the job library.
+- **Clock differences:** change files also record the share's own file time, and ordering uses it
+  when available, so a PC with a wrong clock can't win or lose edits unfairly.
+- **Folder check:** on first run and each start the app checks it can create, rename, read and
+  delete in the folder; if it can't write it refuses the folder with a clear message; a PC that can
+  write but not delete still works but never runs the daily fold or backup.
+- **Extra backup copy:** each Admin PC also keeps the last 14 daily backups on its own disk, in case
+  the share itself is lost.
+- **Team members on their own Task List items** can: mark complete/undo, edit the description,
+  comment, and add new items for themselves. Setting In progress/Paused, reordering, urgent, the
+  title, reassigning and deleting stay admin-only (enforced in the app logic, not just hidden).
+- **Open (unassigned) Task List items** are assigned only by the admin; team members can comment
+  ("I can take this").
+- **Order:** the manual order is the real order everywhere; a due date never moves a card, it only
+  adds the Overdue / Due today tag. The admin Task List tab has a "Sort by due date" view toggle.
+- **Removing a person** with unfinished work asks: move their items to Open (default), reassign to
+  someone, or cancel. Finished work keeps their name.
+- **Alerts:** no pop-ups or sounds; a small "new" dot on a person's cards when someone else commented
+  or the card was newly assigned to them since they last opened it (tracked per person, so shared PCs
+  work).
+- **Installing:** an installer that needs no admin rights ("Just me", or "All users" with admin), plus
+  the portable zip; the app is never run straight from the share. PC settings are kept per Windows
+  user, which also works when a shared PC uses one Windows login.
+- **Start with Windows:** a per-PC option, on by default for the TV role, so the TV PC opens straight
+  into full-screen TV mode after a restart; if the share isn't reachable yet it waits and retries
+  instead of showing the first-run screen.
+
 ## 9. Building, releasing, installing
 
 - Electron app in the same repo; renderer = the existing `src/` code; a small preload exposes only
