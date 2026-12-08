@@ -7,8 +7,9 @@ import { hashPin } from '../../src/core/pin.js';
 import { FORMAT_VERSION } from '../../src/store/folder/changes.js';
 
 const q = new URLSearchParams(location.search);
-const KEY = 'lqb-fake';
-const saved = JSON.parse(sessionStorage.getItem(KEY) || 'null');
+// Kept in window.name: it survives reloads of this tab (storage for file:// pages doesn't, reliably).
+const KEY = 'lqb-fake:';
+const saved = window.name.startsWith(KEY) ? JSON.parse(window.name.slice(KEY.length)) : null;
 const fs = createMemFs();
 let config;
 const tv = { on: false };
@@ -60,7 +61,7 @@ function backupSnapshot() {
     reasons: ['Tool change'], settings: {}, history: {}, comments: [],
   };
 }
-const persist = () => sessionStorage.setItem(KEY, JSON.stringify({ files: [...fs._files.entries()], config }));
+const persist = () => { window.name = KEY + JSON.stringify({ files: [...fs._files.entries()], config }); };
 
 const ready = seed().then(persist);
 const guardWrite = (rel, text) => {

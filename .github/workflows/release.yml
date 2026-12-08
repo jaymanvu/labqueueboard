@@ -1,0 +1,33 @@
+name: Release
+# Publish a GitHub Release (with a new tag like v1.0.0 on main) and this builds the Windows
+# installer and portable zip and attaches them to that release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:unit
+      - run: npm run dist:win
+      - name: Attach to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.event.release.tag_name }}" release/LabQueueBoard-Setup-*.exe release/LabQueueBoard-*-win-x64.zip --clobber
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-build
+          path: |
+            release/LabQueueBoard-Setup-*.exe
+            release/LabQueueBoard-*-win-x64.zip

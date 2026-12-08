@@ -25,10 +25,13 @@ for (const name of specs) {
   for (const [title, fn] of Object.entries(mod.tests)) {
     const context = await browser.newContext({ viewport: { width: 1440, height: 1000 }, deviceScaleFactor: 1 });
     const errors = [];
+    let lastPage = null;
     const open = async (params = {}, viewport) => {
       const page = await context.newPage();
+      lastPage = page;
       if (viewport) await page.setViewportSize(viewport);
       page.on('pageerror', (e) => errors.push(e.message));
+      if (process.env.LQB_LOG) page.on('console', (m) => { if (m.text().startsWith('FAKE')) console.log('   ', m.text()); });
       await page.addInitScript({ path: fakePath });
       await page.clock.install({ time: new Date('2026-12-02T10:42:00') });
       const { who, ...query } = params;
@@ -54,6 +57,7 @@ for (const name of specs) {
       console.log(`ok - ${name}: ${title}`);
     } catch (e) {
       failed += 1;
+      if (lastPage) await lastPage.screenshot({ path: path.join(out, `FAILED-${name}-${title.replace(/[^a-z0-9]+/gi, '_').slice(0, 60)}.png`) }).catch(() => {});
       console.log(`not ok - ${name}: ${title}\n  ${String(e.message).split('\n').join('\n  ')}`);
     }
     await context.close();
