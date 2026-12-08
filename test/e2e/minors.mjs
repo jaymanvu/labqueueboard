@@ -1,5 +1,5 @@
 // Browser checks for the deferred minor findings (#9, #11, #12, #16, #17).
-const job = (page, id) => page.evaluate((i) => window.__fake.mem.getDoc(`jobs/${i}`), id);
+const job = (page, id) => page.evaluate((i) => window.__fake.doc(`jobs/${i}`), id);
 
 export const tests = {
   '#9 a failing fold is shown in the admin header': async ({ open, assert }) => {
@@ -11,7 +11,7 @@ export const tests = {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="jobs"]');
     await page.click('[data-job="2238"] [data-edit-job]');
-    await page.evaluate(() => window.__fake.mem.updateDoc('jobs/2238', { estimateFrom: { cmm: 'history' } }));
+    await page.evaluate(() => window.__fake.write('update', 'jobs/2238', { estimateFrom: { cmm: 'history' } }));
     await page.fill('[data-dialog="job"] input[name="cmmSetup"]', '');
     await page.click('[data-save-job]');
     await page.waitForSelector('[data-dialog="job"]', { state: 'detached' });
@@ -27,20 +27,20 @@ export const tests = {
     await page.fill('input[name="job"]', '4410');
     await page.fill('input[name="qty"]', '4');
     await page.fill('[data-missing] input[name="tpp"]', '6');
-    await page.evaluate(() => window.__fake.mem.updateDoc('jobs/4410', { partName: 'Clip B' }));
+    await page.evaluate(() => window.__fake.write('update', 'jobs/4410', { partName: 'Clip B' }));
     await page.click('[data-submit]');
     await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
     const j = await job(page, '4410');
     assert.equal(j.partName, 'Clip B');
     assert.equal(j.cmm.minPerPart, 6);
   },
-  '#12 a rate limit is not reported as a full database': async ({ open, assert }) => {
+  'a save while the data folder is unreachable is refused with a clear message': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.evaluate(() => window.__fake.denyWrites('tasks/', 'resource_exhausted'));
+    await page.evaluate(() => window.__fake.setPresent(false));
+    await page.waitForSelector('[data-banner]', { timeout: 10000 });
     await page.click('[data-task="q4"] [data-urgent]');
     await page.waitForSelector('[data-toast]');
-    assert.equal(await page.locator('[data-quota]').count(), 0);
-    assert.match(await page.textContent('[data-toast]'), /Too many changes at once/);
+    assert.match(await page.textContent('[data-toast]'), /data folder can't be reached/);
   },
   '#16 moving a task to a machine with no time asks for it first': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
@@ -62,7 +62,7 @@ export const tests = {
     assert.equal(await page.inputValue('[data-task="q4"] select[data-machine]'), 'Atos Q');
   },
   '#17 admin can preview the TV and a team member\'s view': async ({ open, shot, assert }) => {
-    const page = await open({ role: 'admin' });
+    const page = await open({ role: 'admin', taskList: '0' });
     await page.click('[data-preview="tv"]');
     await page.waitForSelector('.tv');
     await page.click('[data-exit-preview]');

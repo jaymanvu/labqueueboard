@@ -30,3 +30,33 @@ export function since(task) {
   for (let i = log.length - 1; i >= 0; i--) if (log[i].status === task.status) return log[i].at;
   return null;
 }
+
+import { html as _html, nothing as _nothing } from 'lit-html';
+import { dueState } from '../core/cards.js';
+import { fmtIsoDate } from '../core/format.js';
+import { repeatLabel } from '../core/repeat.js';
+
+export const todayIso = () => fmtIsoDate(new Date());
+
+/** "12 Dec" from 'YYYY-MM-DD' or an ISO time. */
+export function shortDate(v) {
+  if (!v) return '—';
+  const d = v.length === 10 ? new Date(`${v}T12:00:00`) : new Date(v);
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+}
+
+/** Overdue / Due today / due date / repeat / new / comments, for any card. */
+export function cardTags(state, t, { unread = false } = {}) {
+  const ds = dueState(t, todayIso());
+  const n = (state.comments || []).filter((c) => c.taskId === t.id).length;
+  return _html`${ds === 'overdue' ? _html`<span class="chip overdue" data-due-tag="overdue">Overdue</span>` : ds === 'today' ? _html`<span class="chip duetoday" data-due-tag="today">Due today</span>` : _nothing}
+    ${t.dueDate && !ds ? _html`<span class="tag" data-due>Due ${shortDate(t.dueDate)}</span>` : _nothing}
+    ${t.repeat ? _html`<span class="tag" data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : _nothing}
+    ${n ? _html`<span class="tag" data-comment-count>${n} comment${n === 1 ? '' : 's'}</span>` : _nothing}
+    ${unread ? _html`<span class="dot" data-unread title="New for you" aria-label="New for you"></span>` : _nothing}`;
+}
+
+/** Task List item or machine task title. */
+export function cardTitle(state, t) {
+  return t.machine === 'Task List' ? t.title : titleOf(state, t);
+}

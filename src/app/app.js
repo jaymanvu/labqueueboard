@@ -295,7 +295,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const keepComments = new Set((snap.comments || []).map((c) => c.id));
       for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
-      await store.setDoc('settings/app', snap.settings || {});
+      // The admin PIN belongs to the lab, not to the backup's moment in time: keep the current one.
+      const currentPin = state.settings.adminPin;
+      await store.setDoc('settings/app', { ...(snap.settings || {}), ...(currentPin ? { adminPin: currentPin } : {}) });
       for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
       for (const t of s.tasks) if (!keepTasks.has(t.id)) await store.deleteDoc(`tasks/${t.id}`);
       for (const p of s.people) if (!keepPeople.has(p.id)) await store.deleteDoc(`people/${p.id}`);

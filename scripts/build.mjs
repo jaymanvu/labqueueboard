@@ -1,6 +1,6 @@
-// Bundles src/main.js and inlines it into template/index.html -> dist/index.html (one file to publish).
+// Bundles src/main.js into template/index.html -> dist/index.html, the page the Electron window loads.
 import { build } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
@@ -20,11 +20,12 @@ if (!template.includes('<!--BUNDLE-->')) throw new Error('template is missing <!
 mkdirSync(path.join(root, 'dist'), { recursive: true });
 const page = template.replace('<!--BUNDLE-->', () => `<script>${js}</script>`);
 writeFileSync(path.join(root, 'dist/index.html'), page);
-// The artifact host wraps the page in its own doctype/html/head/body skeleton, so the published copy
-// is the head's content (minus charset/viewport, which the skeleton sets) followed by the body's.
-const head = /<head>([\s\S]*?)<\/head>/.exec(page)[1]
-  .replace(/<meta charset[^>]*>\s*/, '')
-  .replace(/<meta name="viewport"[^>]*>\s*/, '');
-const body = /<body>([\s\S]*)<\/body>/.exec(page)[1];
-writeFileSync(path.join(root, 'dist/artifact.html'), `${head.trim()}\n${body.trim()}\n`);
+rmSync(path.join(root, 'dist/artifact.html'), { force: true });
+// Fonts are bundled so the app works with no internet.
+const fontsDir = path.join(root, 'dist/fonts');
+mkdirSync(fontsDir, { recursive: true });
+for (const [pkg, file] of [
+  ['inter', 'inter-latin-400-normal.woff2'], ['inter', 'inter-latin-500-normal.woff2'], ['inter', 'inter-latin-600-normal.woff2'],
+  ['inter', 'inter-latin-700-normal.woff2'], ['space-grotesk', 'space-grotesk-latin-600-normal.woff2'], ['space-grotesk', 'space-grotesk-latin-700-normal.woff2'],
+]) copyFileSync(path.join(root, 'node_modules/@fontsource', pkg, 'files', file), path.join(fontsDir, file));
 console.log(`dist/index.html ${(js.length / 1024).toFixed(0)} KB of script`);

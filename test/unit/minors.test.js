@@ -99,13 +99,11 @@ test('#11 editing a job only changes what was edited, so a concurrent Entered/Hi
   assert.equal(enteredMinutes(job, 'CMM', 2), 26, 'cleared setup counts as 0');
 });
 
-test('#13 a quiet weekend does not raise a "no backup" warning when the desktop app is running', () => {
+test('backup status: fine within 2 days of the last daily backup, a warning after', () => {
   const now = new Date('2026-12-07T09:00:00Z');
-  const state = { settings: { folder: 'S:/Q', lastBackupAt: '2026-12-04T17:00:00Z', lastBackupRunAt: '2026-12-07T08:30:00Z' } };
-  const s = backupStatus(state, null, false, now);
-  assert.equal(s.bad, false);
-  const stale = backupStatus({ settings: { folder: 'S:/Q', lastBackupAt: '2026-12-04T17:00:00Z', lastBackupRunAt: '2026-12-05T08:30:00Z' } }, null, false, now);
-  assert.equal(stale.bad, true);
+  assert.equal(backupStatus({ settings: { lastDailyBackupAt: '2026-12-05T17:00:00Z' } }, now).bad, false, 'a quiet weekend is fine');
+  assert.equal(backupStatus({ settings: { lastDailyBackupAt: '2026-12-04T17:00:00Z' } }, now).bad, true);
+  assert.equal(backupStatus({ settings: { lastDailyBackupAt: '2026-12-07T08:00:00Z', lastArchiveError: 'archive/2025.json is damaged' } }, now).bad, true);
 });
 
 test('#14 CSV cells that Excel would run as formulas are neutralised', () => {

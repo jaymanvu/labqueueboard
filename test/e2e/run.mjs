@@ -12,11 +12,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const out = path.join(root, 'test/out');
 mkdirSync(out, { recursive: true });
 const fakePath = path.join(out, 'fake.js');
-await build({ entryPoints: [path.join(root, 'test/fakes/fakeClaude.entry.js')], bundle: true, format: 'iife', outfile: fakePath, logLevel: 'silent' });
+await build({ entryPoints: [path.join(root, 'test/fakes/fakeLab.entry.js')], bundle: true, format: 'iife', outfile: fakePath, logLevel: 'silent' });
 const pageUrl = pathToFileURL(path.join(root, 'dist/index.html')).href;
 
 const only = process.argv.slice(2);
-const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors'].filter((s) => !only.length || only.includes(s));
+const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors', 'cards', 'setup'].filter((s) => !only.length || only.includes(s));
 const browser = await chromium.launch();
 let failed = 0;
 for (const name of specs) {
@@ -31,8 +31,20 @@ for (const name of specs) {
       page.on('pageerror', (e) => errors.push(e.message));
       await page.addInitScript({ path: fakePath });
       await page.clock.install({ time: new Date('2026-12-02T10:42:00') });
-      await page.goto(`${pageUrl}?${new URLSearchParams(params)}`);
+      const { who, ...query } = params;
+      await page.goto(`${pageUrl}?${new URLSearchParams(query)}`);
       await page.waitForSelector('[data-ready]');
+      const role = query.role || 'admin';
+      if (role === 'admin' && !query.noUnlock && query.pin !== 'none' && query.folder !== 'none' && query.role !== 'none') {
+        await page.fill('input[name="pin"]', '1234');
+        await page.click('[data-pin-submit]');
+        await page.waitForSelector('[data-tab]');
+      }
+      if (role === 'team' && who !== '') {
+        await page.click('[data-who-switch]');
+        await page.click(`[data-who="${who || 'alex'}"]`);
+        await page.waitForSelector('[data-board]');
+      }
       return page;
     };
     const shot = (page, file) => page.screenshot({ path: path.join(out, `${file}.png`), fullPage: true });

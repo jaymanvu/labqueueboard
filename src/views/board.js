@@ -5,7 +5,7 @@ import { orderQueue, isDone } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText } from './shared.js';
+import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags } from './shared.js';
 import { upIcon, downIcon } from './icons.js';
 
 function sourceOf(state, t) {
@@ -70,12 +70,13 @@ function card(ctx, t, est) {
     </div>
     <div class="card-main">
       <div class="card-top">
-        <div class="card-title"><strong>${titleOf(state, t)}</strong>
+        <div class="card-title"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleOf(state, t)}</strong></button>
           <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
           ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
         <span class="card-est" data-est>${fmtMinutes(est(t))}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
+      <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}</div>
       ${ui.moveTime && ui.moveTime.id === t.id ? moveTimePrompt(ctx, t) : nothing}
       <div class="controls">
         <label class="field">Assigned

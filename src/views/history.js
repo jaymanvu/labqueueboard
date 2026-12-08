@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit-html';
-import { MACHINES } from '../core/constants.js';
+import { MACHINES, TASK_LIST } from '../core/constants.js';
+import { historyDetail } from './cardDetail.js';
 import { fmtClock, fmtIsoDate, fmtMinutes } from '../core/format.js';
 import { csvForHistory } from '../core/backup.js';
 import { historyRecords } from '../app/app.js';
@@ -13,7 +14,7 @@ export function historyView(ctx) {
   const state = app.state;
   const f = (ui.hist ||= { job: '', machine: '', who: '' });
   const rows = historyRecords(state)
-    .filter((r) => (!f.job.trim() || r.jobNumber.startsWith(f.job.trim()))
+    .filter((r) => (!f.job.trim() || (r.jobNumber || r.title || '').toLowerCase().startsWith(f.job.trim().toLowerCase()))
       && (!f.machine || r.machine === f.machine) && (!f.who || r.doneBy === f.who))
     .sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : -1));
   let est = 0;
@@ -22,9 +23,7 @@ export function historyView(ctx) {
   const pct = est ? Math.round(((act - est) / est) * 100) : null;
   const toggle = (r) => (r.weekId ? app.setExcluded(r.weekId, r.taskId, !r.excluded) : app.setTaskExcluded(r.taskId, !r.excluded));
   async function exportCsv() {
-    const downloads = await ctx.downloads();
-    if (!downloads) { ui.toast = 'Downloads are not available here.'; draw(); return; }
-    run(downloads.save({ filename: `queue-history-${fmtIsoDate(new Date())}.csv`, data: csvForHistory(rows, state.jobs, (id) => nameOf(state, id)) }));
+    run(ctx.saveFile({ defaultName: `queue-history-${fmtIsoDate(new Date())}.csv`, data: csvForHistory(rows, state.jobs, (id) => nameOf(state, id)) }));
   }
   const people = state.people.filter((p) => p.active !== false);
   return html`<section class="panel">
@@ -32,7 +31,7 @@ export function historyView(ctx) {
     <div class="controls">
       <label class="field">Job number<input name="hJob" autocomplete="off" placeholder="All jobs" .value=${f.job} @input=${(e) => { f.job = e.target.value; draw(); }}></label>
       <label class="field">Machine<select name="hMachine" .value=${f.machine} @change=${(e) => { f.machine = e.target.value; draw(); }}>
-        <option value="">All machines</option>${MACHINES.map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
+        <option value="">All queues</option>${[...MACHINES, TASK_LIST].map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
       <label class="field">Person<select name="hWho" .value=${f.who} @change=${(e) => { f.who = e.target.value; draw(); }}>
         <option value="">Everyone</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === f.who}>${p.label}</option>`)}</select></label>
       <span style="flex:1"></span>
@@ -48,7 +47,7 @@ export function historyView(ctx) {
       <tbody>${rows.map((r) => {
         const d = r.actualMin != null && r.estimatedMin != null ? r.actualMin - r.estimatedMin : null;
         return html`<tr data-hrow=${r.taskId} class=${r.excluded ? 'excluded' : ''}>
-          <td>${when(r.finishedAt)}</td><td><strong>${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}</strong></td>
+          <td>${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button></td>
           <td>${r.machine}</td><td>${r.parts}</td><td>${r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
           <td>${nameOf(state, r.doneBy)}</td><td>${fmtMinutes(r.estimatedMin)}</td>
           <td>${fmtMinutes(r.actualMin)} ${d ? html`<span class=${d > 0 ? 'over' : 'under'}>${d > 0 ? '+' : '−'}${Math.abs(d)} min</span>` : nothing}</td>
@@ -57,5 +56,6 @@ export function historyView(ctx) {
         </tr>`;
       })}</tbody></table>
       ${rows.length ? nothing : html`<p class="empty">No finished tasks match these filters.</p>`}</div>
+    ${ui.histCard ? historyDetail(ctx) : nothing}
   </section>`;
 }

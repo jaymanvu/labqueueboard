@@ -214,3 +214,11 @@ test('the person using the app can change at run time ("Who are you?")', async (
   const id = await app.addTaskListItem({ title: 'x', assignee: 'sam' });
   assert.equal(app.state.tasks.find((t) => t.id === id).createdBy, 'sam');
 });
+
+test('restoring a backup keeps the current admin PIN', async () => {
+  const { admin } = await setup();
+  await admin.setAdminPin('1234');
+  await admin.importSnapshot({ version: 1, jobs: [], tasks: [], completions: {}, people: [], reasons: ['x'], settings: {}, history: {}, comments: [] });
+  assert.equal(admin.hasAdminPin(), true);
+  assert.equal(await admin.checkAdminPin('1234'), true);
+});

@@ -1,19 +1,14 @@
 import { fmtClock } from '../core/format.js';
 
-/** Header text for the backup state, for any admin window. */
-export function backupStatus(state, runnerStatus, hasDesktop, now = new Date()) {
-  if (runnerStatus) {
-    const { lastOk, lastError } = runnerStatus;
-    if (lastError) return { bad: true, text: lastOk ? `Backup failed — last saved ${fmtClock(lastOk)}` : `Backup failed — ${lastError}` };
-    if (lastOk) return { bad: false, text: `Backup saved ${fmtClock(lastOk)}` };
-    return { bad: false, text: 'Starting backup…' };
-  }
-  // lastBackupRunAt: the desktop app's last successful check (written at most hourly, even when
-  // nothing changed), so a quiet weekend doesn't look like a missing backup.
-  const times = [state.settings.lastBackupAt, state.settings.lastBackupRunAt].filter(Boolean).map((v) => new Date(v));
-  const last = times.length ? new Date(Math.max(...times)) : null;
-  if (last && now - last > 24 * 3600000) return { bad: true, text: 'No backup in the last day — open the desktop app on the admin PC' };
-  if (last) return { bad: false, text: `Last backup ${fmtClock(last)} (desktop app)` };
-  if (state.settings.folder && !hasDesktop) return { bad: true, text: 'No backup yet — open the desktop app on the admin PC' };
-  return { bad: false, text: 'Backups run from the desktop app on the admin PC' };
+const DAY = 24 * 3600000;
+
+/** Header text for the daily backup in the data folder; warns when none has run for 2 days. */
+export function backupStatus(state, now = new Date()) {
+  const s = state.settings || {};
+  if (s.lastArchiveError) return { bad: true, text: `History archive needs attention: ${s.lastArchiveError}` };
+  const last = s.lastDailyBackupAt ? new Date(s.lastDailyBackupAt) : null;
+  if (!last) return { bad: false, text: 'First backup runs within a few minutes' };
+  if (now - last > 2 * DAY) return { bad: true, text: `No backup since ${last.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })} — open the app on an Admin or Team PC` };
+  const sameDay = last.toDateString() === now.toDateString();
+  return { bad: false, text: `Backup ${sameDay ? `today ${fmtClock(last)}` : last.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` };
 }
