@@ -25,7 +25,11 @@ export function cardDetail(ctx) {
   const isItem = t.machine === TASK_LIST;
   // If the description changes on another PC while this person is editing, say so before they save.
   const changedUnderneath = c.editing && c.base !== (t.descriptionRev ?? null);
-  const saveDesc = () => { const text = c.draft; c.editing = false; run(app.updateCard(t.id, { description: text }, { descBase: c.base })); };
+  const saveDesc = () => {
+    const text = c.draft; const merging = c.merging; c.editing = false; c.merging = false;
+    // Saving a merge settles the clash: it replaces the text and clears the other versions.
+    run(merging ? app.resolveDescription(t.id, text) : app.updateCard(t.id, { description: text }, { descBase: c.base }));
+  };
   const conflicts = t.descriptionConflicts || [];
   const people = state.people.filter((p) => p.active !== false);
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -55,12 +59,12 @@ export function cardDetail(ctx) {
               ${can('description') ? html`<button class="btn small" data-keep-other @click=${() => run(app.resolveDescription(t.id, v.text))}>Keep this one</button>` : nothing}</div>`)}
           </div>
           ${can('description') ? html`<div class="controls"><button class="btn small" data-keep-current @click=${() => run(app.resolveDescription(t.id, t.description))}>Keep current</button>
-            <button class="btn small" data-merge @click=${() => { c.editing = true; c.base = t.descriptionRev ?? null; c.draft = [t.description, ...conflicts.map((v) => v.text)].join('\n\n'); draw(); }}>Merge…</button></div>` : nothing}
+            <button class="btn small" data-merge @click=${() => { c.editing = true; c.merging = true; c.base = t.descriptionRev ?? null; c.draft = [t.description, ...conflicts.map((v) => v.text)].join('\n\n'); draw(); }}>Merge…</button></div>` : nothing}
         </div>` : nothing}
         ${c.editing ? html`
           ${changedUnderneath ? html`<p class="form-error" data-changed-underneath>Someone else just changed this description. Saving keeps both versions so you can choose.</p>` : nothing}
           <textarea name="description" rows="6" .value=${c.draft} @input=${(e) => { c.draft = e.target.value; }}></textarea>
-          <div class="actions"><button class="btn" @click=${() => { c.editing = false; draw(); }}>Cancel</button><button class="btn primary" data-save-desc @click=${saveDesc}>Save</button></div>`
+          <div class="actions"><button class="btn" @click=${() => { c.editing = false; c.merging = false; draw(); }}>Cancel</button><button class="btn primary" data-save-desc @click=${saveDesc}>Save</button></div>`
         : html`<p class="desc" data-desc>${t.description || html`<span class="muted">No description.</span>`}</p>`}
       </section>
 
@@ -108,6 +112,10 @@ export function historyDetail(ctx) {
       <dl class="facts"><dt>Queue</dt><dd>${r.machine}</dd><dt>Assigned</dt><dd>${shortDate(r.createdAt)}</dd><dt>Due</dt><dd>${r.dueDate ? shortDate(r.dueDate) : '—'}</dd>
         <dt>Completed</dt><dd>${stamp(r.finishedAt)} by ${nameOf(state, r.doneBy)}</dd></dl>
       <section class="detail-block"><h3>Description</h3><p class="desc">${r.description || html`<span class="muted">No description.</span>`}</p></section>
+      ${(r.descriptionConflicts || []).length ? html`<section class="detail-block" data-history-conflicts><h3>Other versions of the description</h3>
+        ${r.descriptionConflicts.map((v) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, v.by)}</strong><span class="status-note">${stamp(v.at)}</span></div><p>${v.text}</p></div>`)}</section>` : nothing}
+      ${(r.dueLog || []).length ? html`<section class="detail-block" data-history-duelog><h3>Due date changes</h3>
+        ${r.dueLog.map((d) => html`<p class="status-note">${stamp(d.at)} · ${nameOf(state, d.by)}: ${d.from ? shortDate(d.from) : 'none'} → ${d.to ? shortDate(d.to) : 'none'}</p>`)}</section>` : nothing}
       <section class="detail-block"><h3>Comments</h3>${(r.comments || []).map((x) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}</span></div><p>${x.text}</p></div>`)}
         ${(r.comments || []).length ? nothing : html`<p class="empty">No comments.</p>`}</section>
     </div></div>`;

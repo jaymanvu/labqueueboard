@@ -1,10 +1,15 @@
 import { TASK_LIST } from './constants.js';
+import { isDone } from './tasks.js';
 
 export const isTaskList = (task) => task && task.machine === TASK_LIST;
 
-/** 'overdue', 'today' or null for an unfinished card with a due date ('YYYY-MM-DD'), given today's date. */
-export function dueState(task, todayIso) {
+/**
+ * 'overdue', 'today' or null for an unfinished card with a due date ('YYYY-MM-DD'), given today's date.
+ * Pass the board's completions so an item its assignee already finished doesn't show as overdue.
+ */
+export function dueState(task, todayIso, completions) {
   if (!task || !task.dueDate || task.status === 'done') return null;
+  if (completions && isDone(task, completions).done) return null;
   if (task.dueDate < todayIso) return 'overdue';
   if (task.dueDate === todayIso) return 'today';
   return null;

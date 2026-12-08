@@ -50,8 +50,8 @@ test('csvForHistory quotes commas and quotes', () => {
     { finishedAt: '2026-12-02T10:05:00Z', jobNumber: '2238', machine: 'CMM', parts: 4, reason: 'Other', reasonOther: 'Gauge "A", recheck', doneBy: 'alex', estimatedMin: 68, actualMin: 81, excluded: false },
   ], state.jobs, (id) => (id === 'alex' ? 'Alex' : id));
   const [head, row] = csv.trim().split('\r\n');
-  assert.equal(head, 'Finished,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted');
-  assert.equal(row, '2026-12-02T10:05:00Z,2238,Gear,CMM,4,"Other: Gauge ""A"", recheck",Alex,68,81,yes');
+  assert.equal(head, 'Finished,Title,Assigned,Due,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted');
+  assert.equal(row, '2026-12-02T10:05:00Z,,,,2238,Gear,CMM,4,"Other: Gauge ""A"", recheck",Alex,68,81,yes');
 });
 
 test('parseSnapshot checks every entry before anything is imported', () => {

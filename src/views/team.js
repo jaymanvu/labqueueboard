@@ -35,7 +35,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     }
   }
   // Overdue and due-today first; otherwise the queue order above.
-  mine.sort((a, b) => (DUE_RANK[dueState(a.t, today)] ?? 2) - (DUE_RANK[dueState(b.t, today)] ?? 2));
+  mine.sort((a, b) => (DUE_RANK[dueState(a.t, today, state.completions)] ?? 2) - (DUE_RANK[dueState(b.t, today, state.completions)] ?? 2));
   const me_ = state.people.find((p) => p.id === me);
   const open = (t) => { ui.card = { id: t.id }; draw(); };
   return html`<div class="page">${connectionBanner(state, ui)}
@@ -76,7 +76,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
           return html`<div class="col mini" data-col=${m}>
             <div class="col-head"><h3>${m}</h3><span class="col-meta">${m === TASK_LIST ? `${q.length} open` : hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</span></div>
             ${q.map((t) => html`<div class="mini-row ${t.assignee === me ? 'mine' : ''}" data-row=${t.id} ?data-mine=${t.assignee === me}>
-              <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${m === TASK_LIST ? (dueState(t, today) === 'overdue' ? 'overdue' : STATUS_LABEL[t.status]) : t.status === 'waiting' ? `Waiting #${q.filter((x) => x.status === 'waiting').indexOf(t) + 1}${t.urgent ? ' · urgent' : ''}` : STATUS_LABEL[t.status]}</span></span>
+              <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${m === TASK_LIST ? (dueState(t, today, state.completions) === 'overdue' ? 'overdue' : STATUS_LABEL[t.status]) : t.status === 'waiting' ? `Waiting #${q.filter((x) => x.status === 'waiting').indexOf(t) + 1}${t.urgent ? ' · urgent' : ''}` : STATUS_LABEL[t.status]}</span></span>
               <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`)}
             ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
           </div>`;

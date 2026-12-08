@@ -17,6 +17,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Check the tag matches the app version
+        if: github.event_name == 'release'
+        shell: bash
+        run: |
+          tag="${{ github.event.release.tag_name }}"
+          ver="$(node -p "require('./package.json').version")"
+          if [ "${tag#v}" != "$ver" ]; then echo "Release tag $tag does not match package.json version $ver - bump the version first."; exit 1; fi
       - run: npm run test:unit
       - run: npm run dist:win
       - name: Attach to the release

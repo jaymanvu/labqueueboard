@@ -56,7 +56,7 @@ export function tvView(state, { now, timedOut }) {
     </section>`;
   });
   const today = todayIso();
-  const overdue = live.filter((t) => dueState(t, today) === 'overdue').length;
+  const overdue = live.filter((t) => dueState(t, today, state.completions) === 'overdue').length;
   return html`<div class="tv">
     ${connectionBanner(state, { timedOut })}
     <div class="tv-wrap">

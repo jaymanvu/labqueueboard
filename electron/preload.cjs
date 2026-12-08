@@ -2,7 +2,7 @@
 // folder by the main process), this PC's settings, and a few window actions.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const OPS = ['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'stat', 'exists', 'createExclusive'];
+const OPS = ['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive'];
 // Results, not thrown errors: the bridge would drop an error's code (e.g. ENOENT). src/main.js
 // turns {ok: false, code, message} back into an error with its code.
 const call = (op, ...args) => ipcRenderer.invoke('fs', op, ...args);
@@ -15,6 +15,7 @@ contextBridge.exposeInMainWorld('lab', {
     set: (patch) => ipcRenderer.invoke('config:set', patch),
   },
   pickFolder: () => ipcRenderer.invoke('folder:pick'),
+  keepFolder: (keep) => ipcRenderer.invoke('folder:keep', keep),
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),

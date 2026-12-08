@@ -98,9 +98,12 @@ const csvCell = (v) => {
 
 /** History as CSV (RFC 4180) for Excel. */
 export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
-  const head = ['Finished', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
+  const head = ['Finished', 'Title', 'Assigned', 'Due', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
   const rows = records.map((r) => [
     r.finishedAt,
+    r.title ?? '',
+    r.createdAt ?? '',
+    r.dueDate ?? '',
     r.jobNumber,
     jobs.get(r.jobNumber)?.partName ?? '',
     r.machine,

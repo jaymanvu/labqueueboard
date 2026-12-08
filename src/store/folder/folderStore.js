@@ -24,6 +24,9 @@ export function createFolderStore({
   let stopped = false;
   let refreshing = null;
   let seq = 0;
+  let snapshotMtime = null; // board.json's file time when this PC last read it
+  const strays = new Map(); // already-folded change files still on disk (a delete failed): name -> rel
+  let dayDirs = [];
 
   const report = () => onStatus({ ...status });
   const valueFor = (w) => (w.kind === 'doc'
@@ -50,32 +53,58 @@ export function createFolderStore({
     return { ...emptySnapshot(), ...s, docs: s.docs || {}, folded: s.folded || {} };
   }
 
+  /**
+   * Read board.json, then every change file not yet folded into it. If another PC compacts while
+   * this runs (board.json changes, or a listed change file has gone), start again so this PC never
+   * shows a board with changes missing.
+   */
   async function load() {
     await fs.ready();
-    const snap = await readSnapshot();
-    let readOnly = (snap.formatVersion || 1) > FORMAT_VERSION;
-    const present = new Set();
-    for (const day of await fs.list('changes')) {
-      if (!day.isDir) continue;
-      for (const f of await fs.list(`changes/${day.name}`)) {
-        if (f.isDir || !f.name.endsWith('.json')) continue; // .tmp files are half-written saves
-        present.add(f.name);
-        if (snap.folded[f.name] || cache.has(f.name)) continue;
-        const rel = `changes/${day.name}/${f.name}`;
-        let change;
-        try { change = JSON.parse(await fs.readText(rel)); } catch (e) {
-          if (e instanceof SyntaxError) continue; // try again next refresh
-          throw e;
+    for (let attempt = 0; ; attempt += 1) {
+      const before = await fs.stat(SNAPSHOT);
+      const snap = await readSnapshot();
+      let raced = false;
+      let readOnly = (snap.formatVersion || 1) > FORMAT_VERSION;
+      const present = new Set();
+      const found = new Map();
+      const strayNow = new Map();
+      const days = [];
+      outer: for (const day of await fs.list('changes')) {
+        if (!day.isDir) continue;
+        days.push(day.name);
+        for (const f of await fs.list(`changes/${day.name}`)) {
+          if (f.isDir || !f.name.endsWith('.json')) continue; // .tmp files are half-written saves
+          const rel = `changes/${day.name}/${f.name}`;
+          present.add(f.name);
+          if (snap.folded[f.name]) { strayNow.set(f.name, rel); continue; }
+          if (cache.has(f.name)) continue;
+          let change;
+          try { change = JSON.parse(await fs.readText(rel)); } catch (e) {
+            if (e instanceof SyntaxError) continue; // try again next refresh
+            if (e.code === 'ENOENT') { raced = true; break outer; } // folded and deleted meanwhile
+            throw e;
+          }
+          const st = await fs.stat(rel);
+          if (!st) { raced = true; break outer; }
+          found.set(f.name, { ...change, serverAt: st.mtimeMs, file: rel });
         }
-        const st = await fs.stat(rel);
-        cache.set(f.name, { ...change, serverAt: st ? st.mtimeMs : null, file: rel });
       }
+      const after = await fs.stat(SNAPSHOT);
+      if (!raced && (before ? before.mtimeMs : null) !== (after ? after.mtimeMs : null)) raced = true;
+      if (raced && attempt < 4) continue;
+      if (raced) throw Object.assign(new Error('The board kept changing while it was read'), { code: 'EBUSY' });
+      for (const [name, c] of found) cache.set(name, c);
+      for (const name of [...cache.keys()]) if (snap.folded[name] || !present.has(name)) cache.delete(name);
+      for (const c of cache.values()) if ((c.formatVersion || 1) > FORMAT_VERSION) readOnly = true;
+      strays.clear();
+      for (const [n, r] of strayNow) strays.set(n, r);
+      dayDirs = days;
+      snapshot = snap;
+      snapshotMtime = after ? after.mtimeMs : null;
+      status.readOnly = readOnly;
+      if (readOnly) status.error = 'newer-format';
+      return;
     }
-    for (const name of [...cache.keys()]) if (snap.folded[name] || !present.has(name)) cache.delete(name);
-    for (const c of cache.values()) if ((c.formatVersion || 1) > FORMAT_VERSION) readOnly = true;
-    snapshot = snap;
-    status.readOnly = readOnly;
-    if (readOnly) status.error = 'newer-format';
   }
 
   async function refresh() {
@@ -154,41 +183,78 @@ export function createFolderStore({
     },
     async deleteDoc(path) { if (path in docs) await write([{ op: 'delete', path }]); },
     newId() { return newSafeId(); },
+    /**
+     * Cooperative lease (one PC at a time does housekeeping). Expiry is judged by the share's own
+     * file times — the lock file's time against a fresh file written now — never by PC clocks.
+     * A lock file that is empty or unreadable (being created) counts as taken until it is stale.
+     */
     async acquireLease(path, holder, ttlMs) {
       const rel = lockPath(path);
-      const t = now().getTime();
-      const mine = JSON.stringify({ holder, expires: t + ttlMs });
+      const mine = JSON.stringify({ holder, at: now().toISOString() });
       if (await fs.createExclusive(rel, mine)) return true;
       let cur = null;
       try { cur = JSON.parse(await fs.readText(rel)); } catch { cur = null; }
-      if (cur && cur.holder !== holder && cur.expires > t) return false;
-      await fs.writeText(`${rel}.${holder}.tmp`, mine);
-      await fs.rename(`${rel}.${holder}.tmp`, rel);
+      if (!(cur && cur.holder === holder)) {
+        const st = await fs.stat(rel);
+        const clock = `locks/.clock-${pc}.tmp`;
+        await fs.writeText(clock, '');
+        const nowSt = await fs.stat(clock);
+        if (st && nowSt && nowSt.mtimeMs - st.mtimeMs < ttlMs) return false; // still held
+      }
+      const tmp = `${rel}.${holder}.tmp`;
+      await fs.writeText(tmp, mine);
+      await fs.rename(tmp, rel);
       try { return JSON.parse(await fs.readText(rel)).holder === holder; } catch { return false; }
     },
-    /** Fold change files older than compactMinAgeMs into board.json, then delete them. */
+    /**
+     * Fold change files older than compactMinAgeMs into board.json, then delete them.
+     * Safe against another PC compacting at the same moment: board.json is only replaced if it is
+     * still the version this PC read, and files are only deleted once board.json is confirmed to be
+     * this PC's write. A folded file that couldn't be deleted stays listed as folded (never applied
+     * again) and its delete is retried on the next run.
+     */
     async compact() {
       if (!canDelete) return { skipped: 'no-delete', folded: 0 };
       if (status.readOnly) return { skipped: 'read-only', folded: 0 };
       if (!(await store.acquireLease('locks/compact', pc, 120000))) return { skipped: 'busy', folded: 0 };
       await refresh();
       if (!status.ok) return { skipped: 'unavailable', folded: 0 };
+      for (const [name, rel] of [...strays]) {
+        try { await fs.remove(rel); strays.delete(name); } catch { /* try again next run */ }
+      }
       const t = now().getTime();
       const old = [...cache.entries()].filter(([, c]) => changeTime(c) <= t - compactMinAgeMs);
-      if (!old.length) return { folded: 0 };
       const keepAfter = t - foldedKeepDays * 86400000;
-      const folded = Object.fromEntries(Object.entries(snapshot.folded).filter(([, at]) => Date.parse(at) > keepAfter));
-      for (const [name] of old) folded[name] = new Date(t).toISOString();
-      const next = { formatVersion: FORMAT_VERSION, savedAt: new Date(t).toISOString(), docs: applyChanges(snapshot.docs, old.map(([, c]) => c)), folded };
-      const text = JSON.stringify(next);
-      await fs.writeText(`${SNAPSHOT}.tmp`, text);
-      const back = JSON.parse(await fs.readText(`${SNAPSHOT}.tmp`));
-      if (Object.keys(back.docs).length !== Object.keys(next.docs).length) throw new Error('Snapshot check failed');
-      await fs.rename(`${SNAPSHOT}.tmp`, SNAPSHOT);
-      snapshot = next;
-      for (const [name, c] of old) {
-        cache.delete(name);
-        try { await fs.remove(c.file); } catch { /* folded already; a later run can't double-apply it */ }
+      // Forget a folded name only once its file is gone; while it exists it must stay "already applied".
+      const folded = Object.fromEntries(Object.entries(snapshot.folded).filter(([name, at]) => Date.parse(at) > keepAfter || strays.has(name)));
+      const pruned = Object.keys(folded).length !== Object.keys(snapshot.folded).length;
+      if (old.length || pruned) {
+        for (const [name] of old) folded[name] = new Date(t).toISOString();
+        const compactionId = newSafeId();
+        const next = { formatVersion: FORMAT_VERSION, savedAt: new Date(t).toISOString(), compactionId, docs: applyChanges(snapshot.docs, old.map(([, c]) => c)), folded };
+        const tmp = `${SNAPSHOT}.${pc}.tmp`;
+        await fs.writeText(tmp, JSON.stringify(next));
+        const back = JSON.parse(await fs.readText(tmp));
+        if (back.compactionId !== compactionId || Object.keys(back.docs).length !== Object.keys(next.docs).length) throw new Error('Snapshot check failed');
+        const cur = await fs.stat(SNAPSHOT);
+        if ((cur ? cur.mtimeMs : null) !== snapshotMtime) { await fs.remove(tmp).catch(() => {}); return { skipped: 'raced', folded: 0 }; }
+        await fs.rename(tmp, SNAPSHOT);
+        const written = JSON.parse(await fs.readText(SNAPSHOT));
+        if (written.compactionId !== compactionId) return { skipped: 'raced', folded: 0 }; // another PC's write won: delete nothing
+        snapshot = next;
+        const st = await fs.stat(SNAPSHOT);
+        snapshotMtime = st ? st.mtimeMs : null;
+        for (const [name, c] of old) {
+          cache.delete(name);
+          try { await fs.remove(c.file); } catch { strays.set(name, c.file); }
+        }
+      }
+      // Tidy day folders that are now empty (not today's, which may still receive saves).
+      const today = new Date(t).toISOString().slice(0, 10);
+      for (const day of dayDirs) {
+        if (day >= today || !fs.removeDir) continue;
+        const left = (await fs.list(`changes/${day}`).catch(() => [{}])).length;
+        if (!left) await fs.removeDir(`changes/${day}`).catch(() => {});
       }
       recompute();
       return { folded: old.length };

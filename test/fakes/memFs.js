@@ -26,6 +26,7 @@ export function createMemFs({ present = true } = {}) {
       return [...out.values()];
     },
     async mkdirp() { guard(); },
+    async removeDir() { guard(); },
     async remove(rel) { guard(); if (!files.delete(norm(rel))) throw enoent(rel); },
     async stat(rel) { guard(); const f = files.get(norm(rel)); return f ? { mtimeMs: f.mtimeMs, size: f.text.length } : null; },
     async exists(rel) { guard(); return files.has(norm(rel)); },

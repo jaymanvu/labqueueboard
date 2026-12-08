@@ -47,7 +47,8 @@ function applyOp(docs, op, change) {
   if (op.op === 'delete') { delete docs[op.path]; return; }
   const data = withDescription(prev, clone(op.data) || {}, change);
   if (op.op === 'set') docs[op.path] = data;
-  else if (op.op === 'update') docs[op.path] = prev ? deepMerge(prev, data) : data;
+  // An update never creates a document: one deleted on another PC stays deleted, not a fragment.
+  else if (op.op === 'update' && prev) docs[op.path] = deepMerge(prev, data);
 }
 
 /** Apply changes (any order given) on top of snapshot docs; returns a new docs object. */

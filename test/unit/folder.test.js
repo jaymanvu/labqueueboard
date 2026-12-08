@@ -137,7 +137,8 @@ test('a lease is exclusive until it expires', async () => {
   assert.equal(await a.acquireLease('locks/compact', 'A', 120000), true);
   assert.equal(await b.acquireLease('locks/compact', 'B', 120000), false);
   assert.equal(await a.acquireLease('locks/compact', 'A', 120000), true, 'holder renews');
-  now.advance(121000);
+  const lock = path.join(root, 'locks', 'locks_compact.json');
+  utimesSync(lock, new Date(Date.now() - 300000), new Date(Date.now() - 300000)); // last renewed 5 min ago on the share
   assert.equal(await b.acquireLease('locks/compact', 'B', 120000), true, 'expired lease can be taken');
 });
 
@@ -228,4 +229,126 @@ test('changes from one PC with the same file time keep the order they were made 
   const set = { id: 'zzz', pc: 'A', seq: 1, at: '2026-12-08T09:00:00.000Z', serverAt: t, ops: [{ op: 'set', path: 'tasks/t1', data: { n: 1 } }] };
   const upd = { id: 'aaa', pc: 'A', seq: 2, at: '2026-12-08T09:00:00.000Z', serverAt: t, ops: [{ op: 'update', path: 'tasks/t1', data: { m: 2 } }] };
   assert.deepEqual(applyChanges({}, [upd, set])['tasks/t1'], { n: 1, m: 2 });
+});
+
+// ---- review fixes: engine ----
+const old = (root, when = '2026-12-08T07:00:00Z') => { for (const f of listChangeFiles(root)) utimesSync(f, new Date(when), new Date(when)); };
+
+test('a change file whose delete failed is retried, and never re-applied later', async () => {
+  const root = tmp();
+  const now = clockAt('2026-12-08T09:00:00Z');
+  const a = await pc(root, 'A', now);
+  await a.setDoc('tasks/x', { v: 1 });
+  old(root);
+  now.advance(2 * 3600000);
+  let failRemove = true;
+  const base = createNodeFs(root);
+  const flaky = { ...base, remove: async (rel) => { if (failRemove && rel.startsWith('changes/')) throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); return base.remove(rel); } };
+  const f = createFolderStore({ fs: flaky, pc: 'F', now, pollMs: 0 });
+  await f.start();
+  assert.equal((await f.compact()).folded, 1);
+  assert.equal(listChangeFiles(root).length, 1, 'delete failed, file still there');
+  await f.deleteDoc('tasks/x');
+  old(root, '2026-12-08T10:00:00Z');
+  now.advance(2 * 3600000);
+  failRemove = false;
+  await f.compact();
+  now.advance(15 * 86400000);
+  await f.compact();
+  const c = await pc(root, 'C', now);
+  assert.equal(await c.getDoc('tasks/x'), null, 'a deleted task must not come back');
+  assert.equal(listChangeFiles(root).length, 0, 'the stray file was removed on a later run');
+});
+
+test('a lease is judged by the share\'s file times, not by a PC\'s own clock', async () => {
+  const root = tmp();
+  const a = await pc(root, 'A', clockAt('2026-12-08T09:00:00Z'));
+  const fast = await pc(root, 'FAST', clockAt('2026-12-08T09:10:00Z')); // clock 10 minutes ahead
+  assert.equal(await a.acquireLease('locks/compact', 'A', 120000), true);
+  assert.equal(await fast.acquireLease('locks/compact', 'FAST', 120000), false);
+});
+
+test('a lock file caught empty (being created) counts as taken', async () => {
+  const root = tmp();
+  mkdirSync(path.join(root, 'locks'));
+  writeFileSync(path.join(root, 'locks', 'locks_compact.json'), '');
+  const b = await pc(root, 'B');
+  assert.equal(await b.acquireLease('locks/compact', 'B', 120000), false);
+});
+
+test('a refresh that overlaps another PC\'s compaction retries instead of failing', async () => {
+  const root = tmp();
+  const now = clockAt('2026-12-08T11:00:00Z');
+  const a = await pc(root, 'A', now);
+  await a.setDoc('tasks/x', { v: 1 });
+  const staleListing = await createNodeFs(root).list(`changes/${readdirSync(path.join(root, 'changes'))[0]}`);
+  old(root);
+  const c = await pc(root, 'C', now);
+  assert.equal((await c.compact()).folded, 1);
+  const base = createNodeFs(root);
+  // This PC read board.json just before C's compaction, then listed and read change files just after it.
+  let first = true; let firstSnap = true;
+  const racing = {
+    ...base,
+    readText: async (rel) => { if (firstSnap && rel === 'board.json') { firstSnap = false; throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' }); } return base.readText(rel); },
+    list: async (rel) => { if (first && rel.startsWith('changes/') && rel !== 'changes') { first = false; return staleListing; } return base.list(rel); },
+  };
+  const r = createFolderStore({ fs: racing, pc: 'R', now, pollMs: 0 });
+  await r.start();
+  assert.equal(r.status.ok, true);
+  assert.deepEqual(await r.getDoc('tasks/x'), { v: 1 });
+});
+
+test('compaction removes emptied day folders', async () => {
+  const root = tmp();
+  const now = clockAt('2026-12-08T09:00:00Z');
+  const a = await pc(root, 'A', now);
+  await a.setDoc('tasks/x', { v: 1 });
+  old(root);
+  now.advance(2 * 86400000);
+  await (await pc(root, 'F', now)).compact();
+  assert.deepEqual(existsSync(path.join(root, 'changes')) ? readdirSync(path.join(root, 'changes')) : [], []);
+});
+
+test('nodeFs accepts a drive root or share root as the data folder (Windows paths)', async () => {
+  const { createNodeFsWith } = await import('../../src/node/nodeFs.js');
+  for (const root of ['L:\\', '\\\\srv\\share\\', 'L:\\Lab\\Queue']) {
+    const fs = createNodeFsWith(path.win32, root);
+    // readText fails on this Linux box because the folder doesn't exist, but not because of the path check.
+    await assert.rejects(() => fs.readText('locks/x.json'), (e) => !/outside/.test(e.message));
+    await assert.rejects(() => fs.readText('M:\\other\\x'), /outside/);
+  }
+});
+
+test('an update that arrives after another PC deleted the document does not bring it back', async () => {
+  const root = tmp();
+  const a = await pc(root, 'a');
+  await a.setDoc('tasks/t1', { machine: 'CMM', status: 'waiting' });
+  const b = await pc(root, 'b');
+  assert.ok(b.getDoc('tasks/t1') || (await b.getDoc('tasks/t1')));
+  await a.deleteDoc('tasks/t1');
+  await b.updateDoc('tasks/t1', { status: 'in_progress' }); // b hasn't seen the delete yet
+  await a.refresh(); await b.refresh();
+  assert.equal(await a.getDoc('tasks/t1'), null);
+  assert.equal(await b.getDoc('tasks/t1'), null);
+});
+
+test('fold reads the folder again under its lease, so a reopen made on another PC is kept', async () => {
+  const { createApp } = await import('../../src/app/app.js');
+  const { foldFinished } = await import('../../src/app/fold.js');
+  const root = tmp();
+  const now = clockAt('2026-12-08T09:00:00Z');
+  const sa = await pc(root, 'a', now);
+  const admin = createApp({ store: sa, me: { userId: 'lead' }, role: 'admin', now });
+  await admin.ready;
+  const id = await admin.addTaskListItem({ title: 'Report', assignee: 'lead' });
+  await admin.setStatus(id, 'done');
+  const sb = await pc(root, 'b', now);
+  const other = createApp({ store: sb, me: { userId: 'lead' }, role: 'admin', now });
+  await other.ready;
+  await admin.reopen(id); // PC A reopens; PC B hasn't polled since
+  now.advance(2 * 86400000);
+  await foldFinished(other, sb, 'pc-b', { now: now() });
+  await sa.refresh();
+  assert.ok(await sa.getDoc(`tasks/${id}`), 'the reopened task is still live');
 });

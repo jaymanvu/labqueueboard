@@ -95,9 +95,10 @@ export const tests = {
   },
   'the "new" dot shows on a card someone else commented on': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
-    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 1, 'never opened');
-    await page.click('[data-my="l2"] [data-open-card]');
+    assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1, 'never opened, assigned and commented on by the lead');
+    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 0, 'an item Alex added for themselves has no dot');
+    await page.click('[data-my="l1"] [data-open-card]');
     await page.click('[data-close-card]');
-    await page.waitForFunction(() => !document.querySelector('[data-my="l2"] [data-unread]'), null, { timeout: 10000 });
+    await page.waitForFunction(() => !document.querySelector('[data-my="l1"] [data-unread]'), null, { timeout: 10000 });
   },
 };

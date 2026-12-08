@@ -40,4 +40,15 @@ export const tests = {
     assert.equal(cfg.startWithWindows, true);
     assert.equal(cfg.resetTeamName, false);
   },
+  'This PC: changing the data folder stops the board, and Back returns to it': async ({ open, assert }) => {
+    const page = await open({ role: 'team' });
+    await page.click('[data-open-pc]');
+    await page.click('[data-change-folder]');
+    await page.waitForSelector('[data-pick-folder]');
+    await page.waitForTimeout(500);
+    assert.equal(await page.locator('[data-pc-menu]').count(), 0);
+    assert.equal(await page.locator('[data-pick-folder]').count(), 1, 'the board does not draw over the folder screen');
+    await page.click('[data-cancel-folder]');
+    await page.waitForSelector('[data-open-pc]');
+  },
 };

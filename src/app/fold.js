@@ -15,10 +15,13 @@ export async function foldFinished(app, store, holder, { finishedBefore, now = n
   const state = app.state;
   if (state.connection && state.connection.confirmed === false) return 0; // never fold from a cached copy
   let folded = 0;
+  let fresh = false;
   for (const seen of state.tasks) {
     if (!isDone(seen, state.completions, now).done) continue;
     // Take (or renew) the lease before each task; if another window holds it now, stop here.
     if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) break;
+    // Read the folder once more under the lease, so a reopen made on another PC seconds ago counts.
+    if (!fresh && store.refresh) { await store.refresh(); fresh = true; }
     // Re-read the task and its completion entry: the copy in memory may be out of date.
     const doc = await store.getDoc(`tasks/${seen.id}`);
     if (!doc) continue;

@@ -58,7 +58,7 @@ function itemCard(ctx, t, { canMove }) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
   const done = isDone(t, state.completions).done;
-  return html`<article class="card item ${dueState(t, todayIso()) || ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}>
+  return html`<article class="card item ${dueState(t, todayIso(), state.completions) || ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}>
     ${canMove ? html`<div class="mover">
       <button class="icon-btn" data-up aria-label="Move up" @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
       <button class="icon-btn" data-down aria-label="Move down" @click=${() => run(app.move(t.id, 1))}>${downIcon}</button></div>` : nothing}
@@ -93,7 +93,7 @@ export function taskListView(ctx) {
     <div class="board">${groups.map((g) => {
       const mine = order(items.filter((t) => (t.assignee || null) === g.id));
       return html`<section class="col" data-tl-group=${g.id || 'open'}>
-        <div class="col-head"><h2>${g.label}</h2><span class="col-meta">${mine.length} open · ${mine.filter((t) => dueState(t, todayIso()) === 'overdue').length} overdue</span></div>
+        <div class="col-head"><h2>${g.label}</h2><span class="col-meta">${mine.length} open · ${mine.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length} overdue</span></div>
         ${mine.map((t) => itemCard(ctx, t, { canMove: !v.byDue }))}
         ${mine.length ? nothing : html`<div class="empty">Nothing here.</div>`}
       </section>`;

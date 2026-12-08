@@ -46,7 +46,11 @@ let config = {};
 let version = '';
 const screen = (tpl) => render(html`<div data-ready>${tpl}</div>`, root);
 
+let retryTimer = null;
+let stopBoard = null; // set while a board runs; stops its drawing and housekeeping
+
 async function boot() {
+  retryTimer = null;
   root.textContent = '';
   if (!lab) { screen(html`<p style="padding:24px">This page runs inside the Lab Queue Board app.</p>`); return; }
   config = await lab.config.get();
@@ -57,8 +61,8 @@ async function boot() {
     let missing = true;
     try { await lab.fs.ready(); missing = false; } catch { missing = true; }
     if (missing) { // network drive not up yet (e.g. right after Windows starts): wait, don't re-run setup
-      screen(waitingScreen({ folder: config.folder, onPick: chooseFolder }));
-      setTimeout(boot, RETRY_FOLDER_MS);
+      screen(waitingScreen({ folder: config.folder, onPick: () => chooseFolder() }));
+      retryTimer = setTimeout(boot, RETRY_FOLDER_MS);
       return;
     }
     return chooseFolder(`This PC can't write to that folder (${probe.error}). Choose a folder everyone can change.`);
@@ -67,15 +71,22 @@ async function boot() {
   return startBoard(probe);
 }
 
-async function chooseFolder(error = null) {
-  const draw = (busy, err) => screen(folderScreen({ folder: config.folder, error: err, busy, onPick: pick }));
+async function chooseFolder(error = null, { fromBoard = false } = {}) {
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  if (stopBoard) { stopBoard(); stopBoard = null; }
+  const onCancel = fromBoard ? () => lab.reload() : null;
+  const draw = (busy, err) => screen(folderScreen({ folder: config.folder, error: err, busy, onPick: pick, onCancel }));
   async function pick() {
     draw(true, null);
     const folder = await lab.pickFolder();
     if (!folder) { draw(false, error); return; }
-    config = await lab.config.get();
-    const probe = await probeFolder(lab.fs);
-    if (!probe.ok) { draw(false, `This PC can't create, rename and read files in that folder (${probe.error}).`); return; }
+    const probe = await probeFolder(lab.fs); // runs against the picked folder; it is saved only if it works
+    if (!probe.ok) {
+      await lab.keepFolder(false);
+      draw(false, `This PC can't create, rename and read files in that folder (${probe.error}).`);
+      return;
+    }
+    config = { ...config, folder: await lab.keepFolder(true) };
     if (!config.role) chooseRole(); else lab.reload();
   }
   draw(false, error);
@@ -90,6 +101,8 @@ function chooseRole() {
 
 async function startBoard(probe) {
   const role = config.role;
+  let stopped = false;
+  const timers = [];
   const session = createSession({ resetAfterMs: role === 'team' && config.resetTeamName !== false ? TEAM_RESET_MS : null });
   if (role === 'admin' && config.person) session.select(config.person);
   const store = createFolderStore({ fs: lab.fs, pc: config.pcId, by: () => session.current(), canDelete: probe.canDelete, onStatus: (st) => app && app.setStoreStatus(st) });
@@ -129,11 +142,22 @@ async function startBoard(probe) {
     },
   );
 
+  // Leaving the TV or team role needs the admin PIN; with no PIN set yet there is nothing to check.
+  async function leaveRole() {
+    if (!app.hasAdminPin()) { if (role === 'tv') await lab.setTvMode(false); chooseRole(); return; }
+    ui.tvExit = true; ui.pinError = null; draw();
+  }
   const syncMe = () => { const who = session.current(); if (app.state.me.userId !== who) app.setMe(who); };
-  const activity = () => { lastActivity = Date.now(); session.touch(); };
+  const activity = () => {
+    lastActivity = Date.now();
+    // If the name has timed out, forget it before this click runs, so it isn't credited to the last person.
+    const before = app.state.me.userId;
+    session.touch(); syncMe();
+    if (before && !app.state.me.userId) draw();
+  };
   ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, activity, { capture: true }));
   window.addEventListener('keydown', (e) => {
-    if (role === 'tv' && e.ctrlKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) { ui.tvExit = true; ui.pinError = null; draw(); }
+    if (role === 'tv' && e.ctrlKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) leaveRole();
   });
   window.addEventListener('hashchange', () => draw());
   if (role === 'tv') lab.setTvMode(true);
@@ -202,9 +226,9 @@ async function startBoard(probe) {
         config, version,
         onRole: () => {
           ui.pcMenu = false;
-          if (role === 'admin') chooseRole(); else { ui.tvExit = true; ui.pinError = null; draw(); }
+          if (role === 'admin') chooseRole(); else leaveRole();
         },
-        onFolder: () => { ui.pcMenu = false; chooseFolder(); },
+        onFolder: () => { ui.pcMenu = false; chooseFolder(null, { fromBoard: true }); },
         onToggle: async (key, value) => {
           config = await lab.config.set({ [key]: value });
           ctx.config = config;
@@ -218,6 +242,7 @@ async function startBoard(probe) {
   }
 
   function draw() {
+    if (stopped) return;
     const now = new Date();
     syncMe();
     ctx.config = config;
@@ -227,12 +252,13 @@ async function startBoard(probe) {
     if (role === 'tv' || location.hash === '#tv') fitTvColumns(root);
   }
 
-  app.subscribe(draw);
-  setTimeout(() => { ui.timedOut = true; draw(); }, LOADING_LIMIT_MS);
-  setInterval(() => {
+  const unsubscribe = app.subscribe(() => { if (!stopped) draw(); });
+  stopBoard = () => { stopped = true; unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); };
+  setTimeout(() => { if (!stopped) { ui.timedOut = true; draw(); } }, LOADING_LIMIT_MS);
+  timers.push(setInterval(() => {
     if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) ui.locked = true;
     draw();
-  }, 30000);
+  }, 30000));
   window.addEventListener('resize', draw);
   draw();
 
@@ -243,7 +269,7 @@ async function startBoard(probe) {
     const holder = config.pcId;
     const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
     const jobs = async () => {
-      if (ctx.importing || !store.status.ok) return;
+      if (stopped || ctx.importing || !store.status.ok) return;
       try {
         await foldFinished(app, store, holder, { finishedBefore: startOfToday() });
         await store.compact();
@@ -256,7 +282,7 @@ async function startBoard(probe) {
       }
     };
     jobs();
-    setInterval(jobs, JOBS_EVERY_MS);
+    timers.push(setInterval(jobs, JOBS_EVERY_MS));
   }
 }
 

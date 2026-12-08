@@ -96,6 +96,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
   /** Ranks are per machine queue, or per person on the Task List. */
   const queueTasks = (t) => (isTaskList(t) ? state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee) : state.tasks);
+  /** After an undo/reopen of a repeating item: delete its next item if nobody has used it yet. */
+  async function removeUntouchedNext(t) {
+    if (!t.repeat && !t.seriesId) return;
+    const nextId = `${t.seriesId || t.id}-r${(t.occurrence || 1) + 1}`;
+    const n = state.tasks.find((x) => x.id === nextId);
+    if (!n) return;
+    const used = n.status !== 'waiting' || isDone(n, state.completions).done || (n.dueLog || []).length
+      || state.comments.some((c) => c.taskId === nextId);
+    if (!used) await store.deleteDoc(`tasks/${nextId}`);
+  }
+  /** Fixed-schedule monthly repeats remember the series' first due date (so the 31st comes back after February). */
+  const withAnchor = (repeat, dueDate) => (repeat && repeat.from === 'due' && !repeat.anchor && dueDate ? { ...repeat, anchor: dueDate } : repeat);
   async function upsert(path, patch) {
     try { await store.updateDoc(path, patch); } catch (e) {
       if (e && e.code && e.code !== 'invalid_argument') throw e;
@@ -169,6 +181,12 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setStatus(id, status) {
       adminOnly();
       const t = task(id);
+      if (status !== 'done') {
+        // Reopening from the Status menu: clear a team completion too, and an untouched next repeat.
+        const wasDone = isDone(t, state.completions).done;
+        await removeCompletion(t);
+        if (wasDone) await removeUntouchedNext(t);
+      }
       const patch = { status, statusLog: [...(t.statusLog || []), logEntry(status)] };
       if (status === 'done') Object.assign(patch, { doneAt: iso(), doneBy: me.userId });
       else Object.assign(patch, { doneAt: null, doneBy: null });
@@ -180,7 +198,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       // Clear the previous assignee's completion entry so it can't count again if the task comes back.
       if (t.assignee && t.assignee !== (userId || null)) await removeCompletion(t);
-      const patch = { assignee: userId || null, assignedAt: iso() };
+      const patch = { assignee: userId || null, assignedAt: iso(), assignedBy: me.userId };
       if (isTaskList(t) && (userId || null) !== t.assignee) {
         patch.rank = rankAtEnd(state.tasks.filter((x) => isTaskList(x) && x.assignee === (userId || null)), TASK_LIST, t.urgent);
       }
@@ -233,13 +251,16 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async reopen(id) {
       adminOnly();
       const t = task(id);
+      const wasDone = isDone(t, state.completions).done;
       await removeCompletion(t);
       if (t.status === 'done') await app.setStatus(id, 'waiting');
+      else if (wasDone) await removeUntouchedNext(t);
     },
     async deleteTask(id) {
       adminOnly();
       const t = task(id);
       await removeCompletion(t);
+      for (const c of state.comments.filter((x) => x.taskId === id)) await store.deleteDoc(`comments/${c.id}`);
       await store.deleteDoc(`tasks/${id}`);
     },
     async setEstimateFrom(jobNumber, group, mode) {
@@ -330,9 +351,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === (assignee || null));
       await store.setDoc(`tasks/${id}`, {
         machine: TASK_LIST, title: String(title).trim(), description: description || '', descriptionBy: me.userId,
-        dueDate: dueDate || null, dueLog: [], repeat: repeat || null, seriesId: repeat ? id : null, occurrence: 1,
+        dueDate: dueDate || null, dueLog: [], repeat: withAnchor(repeat, dueDate) || null, seriesId: repeat ? id : null, occurrence: 1,
         assignee: assignee || null, urgent: Boolean(urgent), status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, urgent),
-        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, assignedAt: iso(), doneAt: null, doneBy: null,
+        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, assignedAt: iso(), assignedBy: me.userId, doneAt: null, doneBy: null,
         excludeFromHistory: true,
       });
       return id;
@@ -359,6 +380,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         out.descriptionBy = me.userId;
       }
       if ('repeat' in out && out.repeat && !t.seriesId) out.seriesId = t.id;
+      if ('repeat' in out) out.repeat = withAnchor(out.repeat, out.dueDate ?? t.dueDate);
       await store.updateDoc(`tasks/${id}`, out);
     },
     /** After a clash, save the text the person settled on and clear the kept versions. */
@@ -384,10 +406,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const completed = fmtIsoDate(info.done && info.at ? new Date(info.at) : now());
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee);
       await store.setDoc(`tasks/${nextId}`, {
-        machine: TASK_LIST, title: t.title, description: t.description || '', descriptionBy: t.createdBy,
+        machine: TASK_LIST, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
         dueDate: nextOccurrence(t, completed), dueLog: [], repeat: t.repeat, seriesId, occurrence,
         assignee: t.assignee, urgent: false, status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, false),
-        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), doneAt: null, doneBy: null,
+        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,
         excludeFromHistory: true,
       });
       return nextId;
@@ -426,8 +448,12 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = state.tasks.find((x) => x.id === taskId);
       if (!t || !me.userId || t.assignee !== me.userId) return false;
       const seenAt = (state.seen[me.userId] || {})[taskId];
-      if (!seenAt) return true;
-      if (t.assignedAt && t.assignedAt > seenAt) return true;
+      // Never opened: new only if someone else put it on their list (not an item they added themselves).
+      if (!seenAt) {
+        return (t.createdBy !== me.userId && (t.assignedBy ?? t.createdBy) !== me.userId)
+          || state.comments.some((c) => c.taskId === taskId && c.by !== me.userId);
+      }
+      if (t.assignedAt && t.assignedAt > seenAt && t.assignedBy !== me.userId) return true;
       return state.comments.some((c) => c.taskId === taskId && c.by !== me.userId && c.at > seenAt);
     },
 
@@ -449,6 +475,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
       await removeCompletion(t);
+      await removeUntouchedNext(t);
     },
   };
   return app;

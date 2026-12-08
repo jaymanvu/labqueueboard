@@ -4,12 +4,13 @@ import { html, nothing } from 'lit-html';
 const shell = (title, body) => html`<div class="setup"><div class="setup-card">
   <div class="setup-brand">Lab Queue Board</div><h1>${title}</h1>${body}</div></div>`;
 
-export function folderScreen({ folder, error, busy, onPick }) {
+export function folderScreen({ folder, error, busy, onPick, onCancel = null }) {
   return shell('Choose the data folder', html`
     <p>Pick the shared folder on the work server that holds (or will hold) the board. Every PC in the lab points at the same folder.</p>
     ${folder ? html`<p class="status-note">Current: <strong>${folder}</strong></p>` : nothing}
     ${error ? html`<p class="form-error" role="alert" data-folder-error>${error}</p>` : nothing}
-    <button class="btn primary" data-pick-folder ?disabled=${busy} @click=${onPick}>Choose folder…</button>`);
+    <div class="actions">${onCancel ? html`<button class="btn" data-cancel-folder ?disabled=${busy} @click=${onCancel}>Back to the board</button>` : nothing}
+    <button class="btn primary" data-pick-folder ?disabled=${busy} @click=${onPick}>Choose folder…</button></div>`);
 }
 
 export function waitingScreen({ folder, onPick }) {

@@ -25,8 +25,16 @@ export function addInterval(iso, every, unit) {
  */
 export function nextOccurrence(task, completedIso) {
   const r = task.repeat;
-  const from = r.from === 'due' && task.dueDate ? task.dueDate : completedIso;
-  return addInterval(from, Number(r.every), r.unit);
+  const every = Number(r.every);
+  if (r.from !== 'due' || !task.dueDate) return addInterval(completedIso, every, r.unit);
+  // Fixed schedule: the next slot after this item's due date that isn't already past the completion
+  // (no back-filling). Months count from the series' first due date, so Jan 31 → Feb 28 → Mar 31.
+  const anchor = r.unit === 'months' ? (r.anchor || task.dueDate) : task.dueDate;
+  for (let k = 1; k < 2000; k += 1) {
+    const slot = addInterval(anchor, every * k, r.unit);
+    if (slot > task.dueDate && slot >= completedIso) return slot;
+  }
+  return addInterval(completedIso, every, r.unit);
 }
 
 export function repeatLabel(r) {

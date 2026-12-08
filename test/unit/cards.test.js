@@ -57,7 +57,7 @@ test('nextOccurrence: after completion or on a fixed schedule, months clamp to t
   assert.equal(nextOccurrence({ dueDate: '2027-01-31', repeat: monthlyFixed }, '2027-02-10'), '2027-02-28');
   assert.equal(nextOccurrence({ dueDate: null, repeat: monthlyFixed }, '2026-12-08'), '2027-01-08', 'no due date: count from completion');
   const weekly = { every: 2, unit: 'weeks', from: 'due' };
-  assert.equal(nextOccurrence({ dueDate: '2026-12-01', repeat: weekly }, '2026-12-20'), '2026-12-15', 'missed repeats are not back-filled');
+  assert.equal(nextOccurrence({ dueDate: '2026-12-01', repeat: weekly }, '2026-12-20'), '2026-12-29', 'missed repeats are not back-filled: next slot after completion');
 });
 
 test('PIN: hash and verify; the hash never contains the PIN', async () => {
@@ -221,4 +221,90 @@ test('restoring a backup keeps the current admin PIN', async () => {
   await admin.importSnapshot({ version: 1, jobs: [], tasks: [], completions: {}, people: [], reasons: ['x'], settings: {}, history: {}, comments: [] });
   assert.equal(admin.hasAdminPin(), true);
   assert.equal(await admin.checkAdminPin('1234'), true);
+});
+
+// ---- review fixes: app ----
+test('the admin Status menu can reopen an item a team member completed', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Report', assignee: 'alex' });
+  await team.completeOwn(id);
+  await admin.setStatus(id, 'waiting');
+  assert.equal(isDone(admin.state.tasks.find((t) => t.id === id), admin.state.completions).done, false);
+});
+
+test('undoing or reopening a repeating item removes its untouched next item', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Calibrate', assignee: 'alex', dueDate: '2026-12-08', repeat: { every: 90, unit: 'days', from: 'completion' } });
+  await team.completeOwn(id);
+  assert.ok(admin.state.tasks.find((t) => t.id === `${id}-r2`));
+  await team.undoOwn(id);
+  assert.equal(admin.state.tasks.find((t) => t.id === `${id}-r2`), undefined);
+  await team.completeOwn(id);
+  await admin.addComment(`${id}-r2`, 'Booked already');
+  await admin.reopen(id);
+  assert.ok(admin.state.tasks.find((t) => t.id === `${id}-r2`), 'a next item someone already used is kept');
+});
+
+test('the next item keeps who last wrote the description', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Calibrate', assignee: 'alex', repeat: { every: 1, unit: 'weeks', from: 'completion' } });
+  await team.updateCard(id, { description: 'Alex notes' });
+  await team.completeOwn(id);
+  assert.equal(admin.state.tasks.find((t) => t.id === `${id}-r2`).descriptionBy, 'alex');
+});
+
+test('fixed-schedule repeats skip to the next future date and keep the day of the month', () => {
+  const weekly = { every: 1, unit: 'weeks', from: 'due' };
+  assert.equal(nextOccurrence({ dueDate: '2026-12-01', repeat: weekly }, '2026-12-20'), '2026-12-22', 'no back-filling');
+  const monthly = { every: 1, unit: 'months', from: 'due', anchor: '2027-01-31' };
+  assert.equal(nextOccurrence({ dueDate: '2027-02-28', repeat: monthly }, '2027-02-27'), '2027-03-31', 'back to the 31st after February');
+});
+
+test('due tags drop once the assignee has marked the item complete', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Late report', assignee: 'alex', dueDate: '2026-12-01' });
+  assert.equal(dueState(team.state.tasks.find((t) => t.id === id), '2026-12-08', team.state.completions), 'overdue');
+  await team.completeOwn(id);
+  assert.equal(dueState(team.state.tasks.find((t) => t.id === id), '2026-12-08', team.state.completions), null);
+});
+
+test('the New dot is not shown on an item a person added for themselves', async () => {
+  const { admin, team } = await setup();
+  const own = await team.addTaskListItem({ title: 'Clean fixture', assignee: 'alex' });
+  const given = await admin.addTaskListItem({ title: 'Write report', assignee: 'alex' });
+  assert.equal(team.isUnread(own), false);
+  assert.equal(team.isUnread(given), true);
+});
+
+test('deleting a card deletes its comments too', async () => {
+  const { store, admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Temp', assignee: 'alex' });
+  await team.addComment(id, 'note');
+  assert.equal(admin.state.comments.filter((c) => c.taskId === id).length, 1);
+  await admin.deleteTask(id);
+  assert.equal(admin.state.comments.filter((c) => c.taskId === id).length, 0);
+  assert.equal(store.dump ? Object.keys(store.dump()).some((p) => p.startsWith('comments/')) : false, false);
+});
+
+test('history keeps an unresolved description clash and the due-date changes', async () => {
+  const { store, now, admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Clash', assignee: 'alex', dueDate: '2026-12-09', description: 'v1' });
+  await admin.updateCard(id, { dueDate: '2026-12-10' });
+  const base = admin.state.tasks.find((t) => t.id === id).descriptionRev ?? null;
+  await admin.updateCard(id, { description: 'admin text' }, { descBase: base });
+  await team.updateCard(id, { description: 'alex text' }, { descBase: base });
+  assert.ok((admin.state.tasks.find((t) => t.id === id).descriptionConflicts || []).length, 'clash recorded');
+  await team.completeOwn(id);
+  now.advance(2 * 86400000);
+  await foldFinished(admin, store, 'pc', { now: now() });
+  const rec = historyRecords(admin.state).find((r) => r.taskId === id);
+  assert.ok(rec.descriptionConflicts.length >= 1);
+  assert.equal(rec.dueLog.length, 1);
+});
+
+test('the New dot shows on a person\'s own item once someone else comments on it', async () => {
+  const { admin, team } = await setup();
+  const own = await team.addTaskListItem({ title: 'Clean fixture', assignee: 'alex' });
+  await admin.addComment(own, 'Use the new cleaner');
+  assert.equal(team.isUnread(own), true);
 });

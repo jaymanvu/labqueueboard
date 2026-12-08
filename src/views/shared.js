@@ -47,7 +47,7 @@ export function shortDate(v) {
 
 /** Overdue / Due today / due date / repeat / new / comments, for any card. */
 export function cardTags(state, t, { unread = false } = {}) {
-  const ds = dueState(t, todayIso());
+  const ds = dueState(t, todayIso(), state.completions);
   const n = (state.comments || []).filter((c) => c.taskId === t.id).length;
   return _html`${ds === 'overdue' ? _html`<span class="chip overdue" data-due-tag="overdue">Overdue</span>` : ds === 'today' ? _html`<span class="chip duetoday" data-due-tag="today">Due today</span>` : _nothing}
     ${t.dueDate && !ds ? _html`<span class="tag" data-due>Due ${shortDate(t.dueDate)}</span>` : _nothing}
