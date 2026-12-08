@@ -121,6 +121,11 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     /** Resolves once every subscription has delivered a live (not cached) snapshot. */
     confirmed,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Folder store status → connection banner: unreachable folder, recovery, newer-format read-only. */
+    setStoreStatus({ ok, error = null, readOnly = false, lastOk = null }) {
+      state = { ...state, connection: { ...state.connection, ok, error, readOnly, lastUpdate: lastOk || state.connection.lastUpdate } };
+      emit();
+    },
     setOffline(offline) {
       if (state.connection.offline === offline) return;
       state = { ...state, connection: { ...state.connection, offline } };
@@ -287,6 +292,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       for (const { id, ...p } of snap.people) await store.setDoc(`people/${id}`, p);
       for (const [uid, tasks] of Object.entries(snap.completions)) await store.setDoc(`completions/${uid}`, { tasks });
       for (const [w, doc] of Object.entries(snap.history)) await store.setDoc(`history/${w}`, doc);
+      const keepComments = new Set((snap.comments || []).map((c) => c.id));
+      for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
       await store.setDoc('settings/app', snap.settings || {});
       for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
@@ -294,6 +301,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       for (const p of s.people) if (!keepPeople.has(p.id)) await store.deleteDoc(`people/${p.id}`);
       for (const uid of Object.keys(s.completions)) if (!keepComp.has(uid)) await store.deleteDoc(`completions/${uid}`);
       for (const w of s.historyWeeks) if (!keepWeeks.has(w)) await store.deleteDoc(`history/${w}`);
+      for (const c of s.comments || []) if (!keepComments.has(c.id)) await store.deleteDoc(`comments/${c.id}`);
     },
 
     // ---- PIN ----

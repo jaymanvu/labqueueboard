@@ -1,4 +1,4 @@
-import { DAILY_KEEP_DAYS, MACHINES } from './constants.js';
+import { DAILY_KEEP_DAYS, MACHINES, TASK_LIST } from './constants.js';
 import { fmtIsoDate } from './format.js';
 
 export const SNAPSHOT_VERSION = 1;
@@ -19,6 +19,7 @@ export function buildSnapshot(state, now = new Date()) {
     reasons: state.reasons,
     settings: state.settings,
     history,
+    comments: state.comments || [],
   };
 }
 
@@ -40,7 +41,7 @@ export function parseSnapshot(text) {
   }
   for (const t of snap.tasks) {
     if (!isObj(t) || typeof t.id !== 'string' || !SAFE.test(t.id)) return { error: 'A task in the backup has a missing or invalid id.' };
-    if (!MACHINES.includes(t.machine)) return { error: `Task ${t.id} is on an unknown machine.` };
+    if (!MACHINES.includes(t.machine) && t.machine !== TASK_LIST) return { error: `Task ${t.id} is on an unknown machine.` };
   }
   for (const p of snap.people) {
     if (!isObj(p) || typeof p.id !== 'string' || !SAFE.test(p.id)) return { error: 'A person in the backup has a missing or invalid id.' };
@@ -52,6 +53,10 @@ export function parseSnapshot(text) {
     if (!/^\d{4}-W\d{2}$/.test(w) || !isObj(v) || !isObj(v.records)) return { error: `History week "${w}" in the backup is invalid.` };
   }
   if (!snap.reasons.every((r) => typeof r === 'string')) return { error: 'The backup has an invalid reason.' };
+  snap.comments = Array.isArray(snap.comments) ? snap.comments : [];
+  for (const c of snap.comments) {
+    if (!isObj(c) || typeof c.id !== 'string' || !SAFE.test(c.id)) return { error: 'A comment in the backup has a missing or invalid id.' };
+  }
   return snap;
 }
 
