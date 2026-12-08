@@ -228,6 +228,29 @@ are the calls made on their questions.
   into full-screen TV mode after a restart; if the share isn't reachable yet it waits and retries
   instead of showing the first-run screen.
 
+## 8c. Repeating items and due-date rules (lead's answers, 2026-12-08)
+
+**Repeating Task List items (lead: "I want the option").** When adding or editing a Task List item,
+"Repeat" can be set to Off (default), or every N days / weeks / months, and either:
+- **after completion** — the next one is due N after the day this one is completed (good for
+  calibrations: "90 days after the last one"), or
+- **on a fixed schedule** — the next one is due N after this one's due date, whatever day it was
+  finished (good for "first Monday of the month" style checks) **[my call: both modes]**.
+
+When a repeating item is finished, the next one is created automatically: same title, description,
+assignee and repeat rule, a new due date, no comments, status Waiting. Its id is derived from the
+series and its number, so if two PCs create it at the same moment they write the same document and
+no duplicate appears **[my call]**. A repeat can be stopped from the card ("Stop repeating") or by
+deleting the series' next item. Missed repeats are not back-filled: one overdue item is shown, not a
+pile **[my call]**. Repeating cards show a small repeat icon and "every 90 days" on the card.
+Who can set a repeat: the admin on any item; a team member on items they added themselves
+**[my call]**.
+
+**Due dates (lead accepted the suggestion).** On items the admin created, the due date is read-only
+for the assignee, who can comment to ask for a new date. On items a team member added themselves,
+they can change or clear it. Every due-date change is recorded (who, when, old → new) and shown in
+the card's activity.
+
 ## 9. Building, releasing, installing
 
 - Electron app in the same repo; renderer = the existing `src/` code; a small preload exposes only
@@ -257,7 +280,8 @@ to scan.
 ## 12. Decisions log
 
 From the lab lead: standalone app now; select the data folder; admin PIN; Electron; some PCs are
-shared; Windows 10/11; IT should allow it; a Task List; assigned/due/completed dates, description and
+shared; Windows 10/11; IT should allow it; a Task List with optional repeating items; due dates set by the admin are read-only for the
+assignee; assigned/due/completed dates, description and
 comments on Task List items and machine tasks; everyone sees everyone's Task List.
 
 From Claude (open to change): change files + daily snapshot; ~3 s refresh; per-PC role chosen on first
