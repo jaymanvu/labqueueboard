@@ -23,7 +23,8 @@ test('toHistoryRecord fills estimate and actual time', () => {
   const task = { ...taskAlex, statusLog: [{ status: 'in_progress', at: '2026-12-02T10:00:00Z' }] };
   const r = toHistoryRecord(task, job2238, { done: true, at, by: alexId }, 24);
   assert.deepEqual(r, {
-    taskId: 't1', machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', reasonOther: null,
+    taskId: 't1', title: null, description: '', dueDate: null, createdAt: null, createdBy: null, repeat: null, comments: [],
+    machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', reasonOther: null,
     assignee: alexId, finishedAt: at, doneBy: alexId, estimatedMin: 24, actualMin: 20, excluded: false,
   });
 });

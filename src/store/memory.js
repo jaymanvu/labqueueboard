@@ -1,4 +1,7 @@
 import { deepMerge, newSafeId, storeError } from './store.js';
+import { withDescription } from './folder/changes.js';
+
+const fakeChange = (data) => ({ id: newSafeId(), by: (data && data.descriptionBy) || null, at: new Date().toISOString() });
 
 const clone = (v) => (v == null ? v : structuredClone(v));
 const parentOf = (path) => path.split('/').slice(0, -1).join('/');
@@ -37,12 +40,12 @@ export function createMemoryAdapter() {
       return clone(docs.get(path) ?? null);
     },
     async setDoc(path, data) {
-      docs.set(path, clone(data));
+      docs.set(path, withDescription(docs.get(path), clone(data), fakeChange(data)));
       notify(path);
     },
     async updateDoc(path, patch) {
       if (!docs.has(path)) throw storeError('invalid_argument', `No document at ${path}`);
-      docs.set(path, deepMerge(docs.get(path), clone(patch)));
+      docs.set(path, deepMerge(docs.get(path), withDescription(docs.get(path), clone(patch), fakeChange(patch))));
       notify(path);
     },
     async deleteDoc(path) {

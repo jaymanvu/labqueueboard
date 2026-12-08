@@ -28,15 +28,36 @@ export async function foldFinished(app, store, holder, { finishedBefore, now = n
     if (!info.done) continue;
     if (finishedBefore && new Date(info.at) >= finishedBefore) continue;
     const job = state.jobs.get(task.jobNumber);
-    const record = toHistoryRecord(task, job, info, recordEstimate(state, task));
+    const comments = (state.comments || []).filter((c) => c.taskId === task.id);
+    const record = toHistoryRecord(task, job, info, recordEstimate(state, task), comments);
     const path = `history/${isoWeekId(new Date(info.at))}`;
     if (await store.getDoc(path)) await store.updateDoc(path, { records: { [task.id]: record } });
     else await store.setDoc(path, { records: { [task.id]: record } });
+    // The record (with its comments) is written and read back before anything is removed.
+    const back = await store.getDoc(path);
+    if (!back || !back.records || !back.records[task.id]) throw new Error(`History write check failed for ${task.id}`);
+    for (const c of comments) await store.deleteDoc(`comments/${c.id}`);
     if (comp && comp.tasks && comp.tasks[task.id]) await store.updateDoc(`completions/${task.assignee}`, { tasks: { [task.id]: null } });
     await store.deleteDoc(`tasks/${task.id}`);
     folded += 1;
   }
+  await sweepLateComments(app, store);
   return folded;
+}
+
+/** Comments added on another PC just as their card was folded: attach them to the history record. */
+async function sweepLateComments(app, store) {
+  const state = app.state;
+  const live = new Set(state.tasks.map((t) => t.id));
+  for (const c of state.comments || []) {
+    if (live.has(c.taskId)) continue;
+    const rec = state.history.find((r) => r.taskId === c.taskId);
+    if (!rec) continue;
+    const comments = [...(rec.comments || []).filter((x) => x.id !== c.id), { id: c.id, by: c.by, at: c.at, text: c.text, editedAt: c.editedAt ?? null }]
+      .sort((a, b) => (a.at < b.at ? -1 : 1));
+    await store.updateDoc(`history/${rec.weekId}`, { records: { [c.taskId]: { comments } } });
+    await store.deleteDoc(`comments/${c.id}`);
+  }
 }
 
 /** Monday 00:00 UTC of an ISO week id like "2026-W49". */

@@ -2,6 +2,9 @@
 
 export const MACHINES = ['Atos Q', 'Atos C', 'CMM'];
 
+/** The fourth queue: non-machine work, one list per person. Stored in task.machine. */
+export const TASK_LIST = 'Task List';
+
 /** Machine groups that share entered times and history. */
 export const GROUPS = ['atos', 'atosC', 'cmm'];
 

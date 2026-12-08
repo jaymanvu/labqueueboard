@@ -1,0 +1,216 @@
+// Task List, card fields (dates, description, comments), repeats, PIN and "Who are you?".
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createApp, historyRecords } from '../../src/app/app.js';
+import { foldFinished } from '../../src/app/fold.js';
+import { createMemoryAdapter } from '../../src/store/memory.js';
+import { TASK_LIST } from '../../src/core/constants.js';
+import { dueState, canEditField } from '../../src/core/cards.js';
+import { nextOccurrence } from '../../src/core/repeat.js';
+import { hashPin, verifyPin } from '../../src/core/pin.js';
+import { createSession } from '../../src/app/session.js';
+import { isDone } from '../../src/core/tasks.js';
+
+function clock(start = '2026-12-08T09:00:00Z') {
+  let t = Date.parse(start);
+  const now = () => new Date(t);
+  now.advance = (ms) => { t += ms; };
+  return now;
+}
+async function setup() {
+  const store = createMemoryAdapter();
+  const now = clock();
+  const admin = createApp({ store, me: { userId: 'lead' }, role: 'admin', now });
+  await admin.ready;
+  const team = createApp({ store, me: { userId: 'alex' }, role: 'team', now });
+  await team.ready;
+  return { store, now, admin, team };
+}
+
+test('dueState: overdue, due today or nothing', () => {
+  assert.equal(dueState({ dueDate: '2026-12-07', status: 'waiting' }, '2026-12-08'), 'overdue');
+  assert.equal(dueState({ dueDate: '2026-12-08', status: 'waiting' }, '2026-12-08'), 'today');
+  assert.equal(dueState({ dueDate: '2026-12-09', status: 'waiting' }, '2026-12-08'), null);
+  assert.equal(dueState({ dueDate: null, status: 'waiting' }, '2026-12-08'), null);
+  assert.equal(dueState({ dueDate: '2026-12-01', status: 'done' }, '2026-12-08'), null);
+});
+
+test('canEditField: admin edits all; the due date the admin set is read-only for the assignee', () => {
+  const byAdmin = { machine: TASK_LIST, assignee: 'alex', createdBy: 'lead' };
+  const own = { machine: TASK_LIST, assignee: 'alex', createdBy: 'alex' };
+  const machine = { machine: 'CMM', assignee: 'alex', createdBy: 'lead' };
+  assert.equal(canEditField('dueDate', byAdmin, { role: 'admin', me: 'lead' }), true);
+  assert.equal(canEditField('dueDate', byAdmin, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('dueDate', own, { role: 'team', me: 'alex' }), true);
+  assert.equal(canEditField('description', byAdmin, { role: 'team', me: 'alex' }), true);
+  assert.equal(canEditField('description', own, { role: 'team', me: 'sam' }), false);
+  assert.equal(canEditField('description', machine, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('repeat', own, { role: 'team', me: 'alex' }), true);
+  assert.equal(canEditField('repeat', byAdmin, { role: 'team', me: 'alex' }), false);
+});
+
+test('nextOccurrence: after completion or on a fixed schedule, months clamp to the month end', () => {
+  const every90 = { every: 90, unit: 'days', from: 'completion' };
+  assert.equal(nextOccurrence({ dueDate: '2026-12-01', repeat: every90 }, '2026-12-08'), '2027-03-08');
+  const monthlyFixed = { every: 1, unit: 'months', from: 'due' };
+  assert.equal(nextOccurrence({ dueDate: '2027-01-31', repeat: monthlyFixed }, '2027-02-10'), '2027-02-28');
+  assert.equal(nextOccurrence({ dueDate: null, repeat: monthlyFixed }, '2026-12-08'), '2027-01-08', 'no due date: count from completion');
+  const weekly = { every: 2, unit: 'weeks', from: 'due' };
+  assert.equal(nextOccurrence({ dueDate: '2026-12-01', repeat: weekly }, '2026-12-20'), '2026-12-15', 'missed repeats are not back-filled');
+});
+
+test('PIN: hash and verify; the hash never contains the PIN', async () => {
+  const rec = await hashPin('4821');
+  assert.equal(await verifyPin('4821', rec), true);
+  assert.equal(await verifyPin('4822', rec), false);
+  assert.equal(JSON.stringify(rec).includes('4821'), false);
+});
+
+test('session: "Who are you?" resets after 10 minutes without use on a shared PC', () => {
+  const now = clock();
+  const s = createSession({ now, resetAfterMs: 600000 });
+  s.select('alex');
+  now.advance(9 * 60000); s.touch();
+  now.advance(9 * 60000);
+  assert.equal(s.current(), 'alex');
+  now.advance(2 * 60000);
+  assert.equal(s.current(), null);
+  const single = createSession({ now, resetAfterMs: null });
+  single.select('sam');
+  now.advance(10 * 3600000);
+  assert.equal(single.current(), 'sam');
+});
+
+test('admin PIN is set once, then changing it needs the old one', async () => {
+  const { admin } = await setup();
+  assert.equal(admin.hasAdminPin(), false);
+  await admin.setAdminPin('1234');
+  assert.equal(await admin.checkAdminPin('1234'), true);
+  await assert.rejects(() => admin.setAdminPin('9999'), /pin-exists/);
+  await assert.rejects(() => admin.changeAdminPin('0000', '9999'), /wrong-pin/);
+  await admin.changeAdminPin('1234', '9999');
+  assert.equal(await admin.checkAdminPin('9999'), true);
+});
+
+test('Task List: admin assigns to anyone; a team member adds only for themselves', async () => {
+  const { admin, team } = await setup();
+  const a = await admin.addTaskListItem({ title: 'Write CMM report', assignee: 'sam', dueDate: '2026-12-10' });
+  const t = admin.state.tasks.find((x) => x.id === a);
+  assert.equal(t.machine, TASK_LIST);
+  assert.equal(t.createdBy, 'lead');
+  assert.ok(t.createdAt && t.assignedAt);
+  await assert.rejects(() => team.addTaskListItem({ title: 'x', assignee: 'sam' }), /not-yours/);
+  const b = await team.addTaskListItem({ title: 'Clean fixture', assignee: 'alex' });
+  assert.equal(team.state.tasks.find((x) => x.id === b).createdBy, 'alex');
+});
+
+test('team members can only do what their role allows on Task List items', async () => {
+  const { admin, team } = await setup();
+  const fromLead = await admin.addTaskListItem({ title: 'Calibrate gauge', assignee: 'alex', dueDate: '2026-12-10' });
+  await team.updateCard(fromLead, { description: 'Use block set B' });
+  await assert.rejects(() => team.updateCard(fromLead, { dueDate: '2026-12-20' }), /not-allowed/);
+  await assert.rejects(() => team.setStatus(fromLead, 'in_progress'), /not-allowed/);
+  await assert.rejects(() => team.deleteTask(fromLead), /not-allowed/);
+  const own = await team.addTaskListItem({ title: 'Tidy bench', assignee: 'alex' });
+  await team.updateCard(own, { dueDate: '2026-12-12' });
+  const t = team.state.tasks.find((x) => x.id === own);
+  assert.equal(t.dueDate, '2026-12-12');
+  assert.deepEqual(t.dueLog.map((e) => [e.by, e.from, e.to]), [['alex', null, '2026-12-12']]);
+});
+
+test('comments: anyone adds; only the author edits; author or admin deletes', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Report', assignee: 'alex' });
+  const c = await team.addComment(id, 'Started on it');
+  await assert.rejects(() => admin.editComment(c, 'nope'), /not-allowed/);
+  await team.editComment(c, 'Started on it — half done');
+  const lc = await admin.addComment(id, 'Thanks');
+  await assert.rejects(() => team.deleteComment(lc), /not-allowed/);
+  await admin.deleteComment(c);
+  assert.deepEqual(admin.state.comments.map((x) => x.text), ['Thanks']);
+  assert.ok(admin.state.comments[0].at);
+});
+
+test('description saves record their base so a clash is kept (memory store too)', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Report', assignee: 'alex', description: 'v0' });
+  const base = admin.state.tasks.find((x) => x.id === id).descriptionRev;
+  await admin.updateCard(id, { description: 'Lead text' }, { descBase: base });
+  await team.updateCard(id, { description: 'Alex text' }, { descBase: base });
+  const t = admin.state.tasks.find((x) => x.id === id);
+  assert.equal(t.description, 'Alex text');
+  assert.deepEqual(t.descriptionConflicts.map((c) => c.text), ['Lead text']);
+  await admin.resolveDescription(id, 'Merged text');
+  const r = admin.state.tasks.find((x) => x.id === id);
+  assert.equal(r.description, 'Merged text');
+  assert.deepEqual(r.descriptionConflicts, []);
+});
+
+test('finishing a repeating item creates exactly one next item, even if two PCs do it', async () => {
+  const { admin, team, now } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Calibrate gauge', assignee: 'alex', dueDate: '2026-12-08', repeat: { every: 90, unit: 'days', from: 'completion' }, description: 'Use block set B' });
+  await team.completeOwn(id);
+  await team.createNextRepeat(id); // the second PC doing the same is harmless
+  const open = admin.state.tasks.filter((t) => t.machine === TASK_LIST && !isDone(t, admin.state.completions).done);
+  assert.equal(open.length, 1);
+  assert.equal(open[0].dueDate, '2027-03-08');
+  assert.equal(open[0].description, 'Use block set B');
+  assert.equal(open[0].seriesId, id);
+  assert.equal(open[0].occurrence, 2);
+  await admin.stopRepeat(open[0].id);
+  assert.equal(admin.state.tasks.find((t) => t.id === open[0].id).repeat, null);
+  void now;
+});
+
+test('folding keeps description, dates and comments; Task List items stay out of estimates', async () => {
+  const { store, admin, team } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Report', assignee: 'alex', dueDate: '2026-12-09', description: 'Weekly CMM report' });
+  await team.addComment(id, 'Done, emailed it');
+  await team.completeOwn(id);
+  assert.equal(historyRecords(admin.state).find((r) => r.taskId === id).title, 'Report', 'today\'s finished items show in History');
+  await foldFinished(admin, store, 'tab-1', { now: new Date('2026-12-08T10:00:00Z') });
+  const rec = historyRecords(admin.state).find((r) => r.taskId === id);
+  assert.equal(rec.machine, TASK_LIST);
+  assert.equal(rec.description, 'Weekly CMM report');
+  assert.equal(rec.dueDate, '2026-12-09');
+  assert.ok(rec.createdAt);
+  assert.deepEqual(rec.comments.map((c) => c.text), ['Done, emailed it']);
+  assert.equal(rec.estimatedMin, null);
+  assert.equal(admin.state.comments.length, 0, 'comment documents move into the record');
+});
+
+test('removing a person with open work moves it to Open or to someone else', async () => {
+  const { admin } = await setup();
+  await admin.addPerson({ userId: 'alex', label: 'Alex' });
+  await admin.addPerson({ userId: 'sam', label: 'Sam' });
+  const a = await admin.addTaskListItem({ title: 'A', assignee: 'alex' });
+  const b = await admin.addTaskListItem({ title: 'B', assignee: 'alex' });
+  assert.equal(admin.openWorkFor('alex'), 2);
+  await admin.removePerson('alex', { reassignTo: 'sam' });
+  assert.deepEqual(admin.state.tasks.filter((t) => [a, b].includes(t.id)).map((t) => t.assignee), ['sam', 'sam']);
+  assert.equal(admin.state.people.find((p) => p.id === 'alex').active, false);
+});
+
+test('"new" dot: a card is unread for its assignee after someone else comments', async () => {
+  const { admin, team, now } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Report', assignee: 'alex' });
+  assert.equal(team.isUnread(id), true, 'newly assigned');
+  now.advance(1000); await team.markSeen(id);
+  assert.equal(team.isUnread(id), false);
+  now.advance(1000); await admin.addComment(id, 'Any update?');
+  assert.equal(team.isUnread(id), true);
+  now.advance(1000); await team.markSeen(id);
+  now.advance(1000); await team.addComment(id, 'Tomorrow');
+  assert.equal(team.isUnread(id), false, 'your own comment is not news');
+});
+
+test('the person using the app can change at run time ("Who are you?")', async () => {
+  const { store, now } = await setup();
+  const app = createApp({ store, me: { userId: null }, role: 'team', now });
+  await app.ready;
+  await assert.rejects(() => app.addTaskListItem({ title: 'x', assignee: null }), /no-person/);
+  app.setMe('sam');
+  const id = await app.addTaskListItem({ title: 'x', assignee: 'sam' });
+  assert.equal(app.state.tasks.find((t) => t.id === id).createdBy, 'sam');
+});

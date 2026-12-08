@@ -17,10 +17,17 @@ export function isDone(task, completions, now) {
 }
 
 /** Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. */
-export function toHistoryRecord(task, job, doneInfo, estimateMin) {
-  const actualMin = actualMinutes(task.statusLog, doneInfo.at);
+export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = []) {
+  const actualMin = task.machine === 'Task List' ? null : actualMinutes(task.statusLog, doneInfo.at);
   return {
     taskId: task.id,
+    title: task.title ?? null,
+    description: task.description ?? '',
+    dueDate: task.dueDate ?? null,
+    createdAt: task.createdAt ?? null,
+    createdBy: task.createdBy ?? null,
+    repeat: task.repeat ?? null,
+    comments: [...comments].sort((a, b) => (a.at < b.at ? -1 : 1)).map((c) => ({ id: c.id, by: c.by, at: c.at, text: c.text, editedAt: c.editedAt ?? null })),
     machine: task.machine,
     jobNumber: task.jobNumber,
     parts: task.parts,

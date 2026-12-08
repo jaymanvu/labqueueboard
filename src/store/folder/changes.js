@@ -28,11 +28,11 @@ export function compareChanges(a, b) {
  * description moved on since then, the text being replaced is kept in descriptionConflicts, so
  * two people editing at once never silently lose a paragraph.
  */
-function withDescription(prev, data, change) {
+export function withDescription(prev, data, change) {
   if (!isPlainObject(data) || !('description' in data)) return data;
   const { descBase, ...rest } = data;
   const curRev = prev ? prev.descriptionRev ?? null : null;
-  const out = { ...rest, descriptionRev: change.id, descriptionBy: change.by ?? null, descriptionAt: change.at };
+  const out = { ...rest, descriptionRev: change.id, descriptionBy: rest.descriptionBy ?? change.by ?? null, descriptionAt: change.at };
   if (descBase !== undefined && descBase !== curRev && prev && prev.description) {
     out.descriptionConflicts = [
       ...(prev.descriptionConflicts || []),
