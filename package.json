@@ -19,7 +19,8 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
-    "lit-html": "3.3.3"
+    "lit-html": "3.3.3",
+    "playwright": "1.63.0"
   },
   "main": "electron/main.mjs",
   "build": {
