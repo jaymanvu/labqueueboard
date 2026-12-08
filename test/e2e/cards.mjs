@@ -1,0 +1,103 @@
+// Task List, card details (dates, description, comments, repeat) and the team member's own items.
+const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
+
+export const tests = {
+  'admin Task List: grouped by person, overdue tagged, add an item for someone': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="tasklist"]');
+    assert.equal(await page.locator('[data-tl-group="alex"] [data-item]').count(), 2);
+    assert.equal(await page.locator('[data-tl-group="open"] [data-item="l3"]').count(), 1);
+    assert.equal(await page.locator('[data-item="l1"] [data-due-tag="overdue"]').count(), 1);
+    assert.equal(await page.locator('[data-item="l2"] [data-due-tag="today"]').count(), 1);
+    assert.match(await page.textContent('[data-item="l1"] [data-repeat]'), /every 90 days/);
+    await shot(page, 'admin-tasklist');
+    await page.click('[data-add]');
+    await page.fill('[data-dialog="item"] input[name="title"]', 'Check granite plate');
+    await page.fill('[data-dialog="item"] textarea[name="description"]', 'Flatness check with the autocollimator.');
+    await page.fill('[data-dialog="item"] input[name="dueDate"]', '2026-12-15');
+    await page.selectOption('[data-dialog="item"] select[name="assignee"]', 'sam');
+    await page.check('[data-dialog="item"] input[name="repeatOn"]');
+    await page.fill('[data-dialog="item"] input[name="every"]', '6');
+    await page.selectOption('[data-dialog="item"] select[name="unit"]', 'months');
+    await page.click('[data-submit-item]');
+    await page.waitForSelector('[data-tl-group="sam"] [data-item]');
+    assert.match(await page.textContent('[data-tl-group="sam"]'), /Check granite plate[\s\S]*every 6 months/);
+  },
+  'card detail: description, due date, comments and the assigned date': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="tasklist"]');
+    await page.click('[data-item="l1"] [data-open-card]');
+    await page.waitForSelector('[data-dialog="card"]');
+    assert.match(await page.textContent('[data-assigned-date]'), /20 Nov by Lead/);
+    assert.match(await page.textContent('[data-desc]'), /100 mm block set/);
+    assert.match(await page.textContent('[data-comment="k1"]'), /Last one was done in August/);
+    await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Booked for Friday.');
+    await page.click('[data-add-comment]');
+    await page.waitForSelector('[data-dialog="card"] .comment >> text=Booked for Friday.');
+    await page.fill('[data-dialog="card"] input[name="dueDate"]', '2026-12-05');
+    await page.dispatchEvent('[data-dialog="card"] input[name="dueDate"]', 'change');
+    await page.waitForFunction(async () => (await window.__fake.doc('tasks/l1')).dueDate === '2026-12-05');
+    await page.waitForSelector('.activity >> text=changed the due date');
+    await shot(page, 'card-detail');
+  },
+  'machine tasks open the same detail panel and take comments': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-task="m2"] [data-open-card]');
+    await page.waitForSelector('[data-dialog="card"]');
+    await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Customer wants this by Thursday.');
+    await page.click('[data-add-comment]');
+    await page.click('[data-close-card]');
+    await page.waitForSelector('[data-task="m2"] [data-comment-count]');
+    assert.match(await page.textContent('[data-task="m2"] [data-comment-count]'), /1 comment/);
+  },
+  'two people edit a description at once: both versions are kept to choose from': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="tasklist"]');
+    await page.click('[data-item="l1"] [data-open-card]');
+    await page.click('[data-edit-desc]');
+    const rev = (await doc(page, 'tasks/l1')).descriptionRev ?? null;
+    await page.evaluate((base) => window.__fake.write('update', 'tasks/l1', { description: 'Alex: use block set B instead.', descBase: base, descriptionBy: 'alex' }), rev);
+    await page.waitForSelector('[data-changed-underneath]', { timeout: 10000 });
+    await page.fill('[data-dialog="card"] textarea[name="description"]', 'Lead: use block set A.');
+    await page.click('[data-save-desc]');
+    await page.waitForSelector('[data-desc-conflict]', { timeout: 10000 });
+    await shot(page, 'card-conflict');
+    assert.match(await page.textContent('[data-desc-conflict]'), /block set B[\s\S]*block set A|block set A[\s\S]*block set B/);
+    await page.click('[data-keep-other]');
+    await page.waitForFunction(async () => ((await window.__fake.doc('tasks/l1')).descriptionConflicts || []).length === 0);
+    assert.equal(await page.locator('[data-desc-conflict]').count(), 0);
+  },
+  'team member: due date set by the admin is read-only; their own item they can change': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'team' });
+    const mine = await page.$$eval('[data-my]', (els) => els.map((e) => e.dataset.my));
+    assert.deepEqual(mine.slice(0, 2), ['l1', 'l2'], 'overdue and due-today first');
+    await shot(page, 'team-tasklist');
+    await page.click('[data-my="l1"] [data-open-card]');
+    assert.equal(await page.locator('[data-dialog="card"] input[name="dueDate"]').count(), 0);
+    assert.match(await page.textContent('[data-due-readonly]'), /1 Dec/);
+    assert.equal(await page.locator('[data-stop-repeat]').count(), 0);
+    await page.click('[data-close-card]');
+    await page.click('[data-my="l2"] [data-open-card]');
+    assert.equal(await page.locator('[data-dialog="card"] input[name="dueDate"]').count(), 1);
+  },
+  'team member adds an item for themselves; finishing a repeating item creates the next one': async ({ open, assert }) => {
+    const page = await open({ role: 'team' });
+    await page.click('[data-add-own]');
+    assert.equal(await page.locator('[data-dialog="item"] select[name="assignee"]').count(), 0);
+    await page.fill('[data-dialog="item"] input[name="title"]', 'Clean the probe rack');
+    await page.click('[data-submit-item]');
+    await page.waitForSelector('[data-my] >> text=Clean the probe rack');
+    await page.click('[data-my="l1"] [data-complete]');
+    await page.waitForFunction(async () => Boolean(await window.__fake.doc('tasks/l1-r2')), null, { timeout: 10000 });
+    const next = await doc(page, 'tasks/l1-r2');
+    assert.equal(next.dueDate, '2027-03-02');
+    assert.equal(next.assignee, 'alex');
+  },
+  'the "new" dot shows on a card someone else commented on': async ({ open, assert }) => {
+    const page = await open({ role: 'team' });
+    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 1, 'never opened');
+    await page.click('[data-my="l2"] [data-open-card]');
+    await page.click('[data-close-card]');
+    await page.waitForFunction(() => !document.querySelector('[data-my="l2"] [data-unread]'), null, { timeout: 10000 });
+  },
+};

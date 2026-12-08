@@ -8,7 +8,9 @@
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "test": "npm run test:unit && npm run build && npm run e2e",
     "build": "node scripts/build.mjs",
-    "e2e": "node test/e2e/run.mjs"
+    "e2e": "node test/e2e/run.mjs",
+    "test:electron": "xvfb-run -a node test/electron/smoke.mjs",
+    "start": "npm run build && electron ."
   },
   "dependencies": {
     "lit-html": "3.3.3"
@@ -19,5 +21,6 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2"
-  }
+  },
+  "main": "electron/main.mjs"
 }

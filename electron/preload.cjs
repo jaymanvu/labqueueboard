@@ -3,15 +3,12 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 const OPS = ['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'stat', 'exists', 'createExclusive'];
-async function call(op, ...args) {
-  const r = await ipcRenderer.invoke('fs', op, ...args);
-  if (r.ok) return r.value;
-  const e = new Error(r.message);
-  e.code = r.code;
-  throw e;
-}
+// Results, not thrown errors: the bridge would drop an error's code (e.g. ENOENT). src/main.js
+// turns {ok: false, code, message} back into an error with its code.
+const call = (op, ...args) => ipcRenderer.invoke('fs', op, ...args);
 
 contextBridge.exposeInMainWorld('lab', {
+  fsResults: true,
   fs: Object.fromEntries(OPS.map((op) => [op, (...args) => call(op, ...args)])),
   config: {
     get: () => ipcRenderer.invoke('config:get'),

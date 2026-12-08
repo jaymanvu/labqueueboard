@@ -48,7 +48,7 @@ export function cardDetail(ctx) {
         <div class="panel-head"><h3>Description</h3>
           ${can('description') && !c.editing ? html`<button class="btn small" data-edit-desc @click=${() => { c.editing = true; c.draft = t.description || ''; c.base = t.descriptionRev ?? null; draw(); }}>Edit</button>` : nothing}</div>
         ${conflicts.length ? html`<div class="note missing" data-desc-conflict>
-          <strong>Changed by ${nameOf(state, t.descriptionBy)} at ${stamp(t.descriptionAt)} while ${nameOf(state, conflicts.at(-1).by)} was editing</strong>
+          <strong>${nameOf(state, conflicts.at(-1).by)} and ${nameOf(state, t.descriptionBy)} edited this at the same time (${stamp(t.descriptionAt)}) — choose what to keep</strong>
           <div class="versions">
             <div><span class="label">Current</span><pre>${t.description}</pre></div>
             ${conflicts.map((v) => html`<div><span class="label">${nameOf(state, v.by)}'s version</span><pre>${v.text}</pre>
@@ -64,14 +64,14 @@ export function cardDetail(ctx) {
         : html`<p class="desc" data-desc>${t.description || html`<span class="muted">No description.</span>`}</p>`}
       </section>
 
-      ${app.role === 'admin' && isItem ? html`<section class="detail-block controls">
+      ${app.role === 'admin' && isItem ? html`<section class="detail-block"><div class="controls">
         <label class="field">Assigned to<select data-item-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
           <option value="" ?selected=${!t.assignee}>Open</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}</select></label>
         <label class="field">Status<select data-item-status .value=${done.done ? 'done' : t.status} @change=${(e) => run(app.setStatus(t.id, e.target.value))}>
           ${['waiting', 'in_progress', 'paused', 'done'].map((s) => html`<option value=${s} ?selected=${s === (done.done ? 'done' : t.status)}>${STATUS_LABEL[s]}</option>`)}</select></label>
         <button class="btn small urgent-btn" aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
         <button class="btn small" data-delete-item @click=${() => { ui.card = null; run(app.deleteTask(t.id)); }}>Delete</button>
-      </section>` : nothing}
+      </div></section>` : nothing}
 
       ${(t.dueLog || []).length ? html`<section class="detail-block"><h3>Activity</h3>
         <ul class="activity">${t.dueLog.map((e) => html`<li>${stamp(e.at)} · ${nameOf(state, e.by)} changed the due date from ${e.from ? shortDate(e.from) : 'none'} to ${e.to ? shortDate(e.to) : 'none'}</li>`)}</ul></section>` : nothing}

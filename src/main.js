@@ -24,7 +24,24 @@ const TEAM_RESET_MS = 10 * 60000;
 const RETRY_FOLDER_MS = 10000;
 
 const root = document.getElementById('app');
-const lab = window.lab;
+const lab = window.lab ? withFs(window.lab) : null;
+
+/**
+ * Electron's context bridge passes only an error's message, not its code, so the preload returns
+ * plain {ok, value, code, message} results and they are turned back into errors here.
+ */
+function withFs(raw) {
+  if (!raw.fsResults) return raw;
+  const fs = {};
+  for (const [op, fn] of Object.entries(raw.fs)) {
+    fs[op] = async (...args) => {
+      const r = await fn(...args);
+      if (r.ok) return r.value;
+      throw Object.assign(new Error(r.message), { code: r.code });
+    };
+  }
+  return { ...raw, fs };
+}
 let config = {};
 let version = '';
 const screen = (tpl) => render(html`<div data-ready>${tpl}</div>`, root);
