@@ -1,6 +1,6 @@
 # Lab Queue Board — standalone desktop app — design
 
-Date: 2026-12-07 · Status: for the lab lead's approval
+Date: 2026-12-07 (updated 2026-12-08) · Status: for the lab lead's approval
 Builds on: `2026-12-02-lab-queue-board-design.md` (the board's behaviour: queues, jobs, estimates,
 history, backups). This document covers only what changes when the board becomes a Windows app
 that keeps its data in a shared folder.
@@ -28,6 +28,9 @@ live board; nothing the artifact version does is lost.
 - Live sharing between PCs through that folder, with no lost or overwritten edits.
 - Admin screens unlocked by an admin PIN; team members pick their name; TV mode read-only.
 - Daily dated backups and yearly history archives inside the same folder.
+- A **Task List** (personal queue) for work that isn't a machine job, and richer cards everywhere:
+  assigned date, due date, completed date, a description and a comment thread (§8a).
+- Shared PCs: a quick "Who are you?" switch so actions are credited to the right person (§7).
 
 **Non-goals**
 - Accounts, passwords per person, or security against a determined colleague (the PIN stops
@@ -48,6 +51,10 @@ live board; nothing the artifact version does is lost.
   path). Network shares are slower than local disk and have no reliable file locking or change
   notifications; files can appear a few seconds late on other PCs.
 - PC clocks can differ by seconds to minutes.
+- All lab PCs run Windows 10 or 11 (confirmed by the lead), so current Electron is fine.
+- IT is expected to allow the app (lead: "they should be okay"). Both an installer and a portable zip
+  (no install, no admin rights) are shipped in case a PC can't install software.
+- Some PCs are shared by several people (lead).
 - The app is unsigned: Windows SmartScreen will warn on first run and IT policy may block it. The
   lead should check with IT before rollout.
 - Repository: `jaymanvu/labqueueboard` on GitHub, private. Lab PCs can't download from a private
@@ -118,8 +125,13 @@ A change file: `{ formatVersion, id, at, pc, by, ops: [ {op: "set"|"update"|"del
 - **First run:** choose the data folder (folder picker; must be writable), then "How is this PC
   used?": **Team member**, **Admin**, or **TV**. Choice stored in the app's local settings on that PC
   **[my call]**; changeable from a menu.
-- **Team member:** picks their name from the People list (once per PC; changeable). Sees My tasks
-  with Mark complete/Undo and the whole board. Trust-based: anyone could pick any name.
+- **Team member:** picks their name from the People list. Because some PCs are shared, the current
+  name is always shown at the top with a one-click **"Who are you?"** switch, and on a Team PC the
+  name resets to "Who are you?" after 10 minutes without use **[my call]** (a PC used by one person
+  can turn the reset off in its menu). Mark complete, comments and new tasks are credited to the name
+  selected at that moment; actions that need a name are disabled while none is selected. Sees My
+  tasks (machine tasks and Task List) with Mark complete/Undo and the whole board. Trust-based:
+  anyone could pick any name.
 - **Admin:** also picks a name from People (the lead adds themselves), so `createdBy`, `doneBy` and
   status changes are recorded under a person, not a generic "Admin" **[my call]**. Asks for the PIN each time the app starts (and after 30 minutes idle **[my call]**). If
   no PIN exists yet, the first person to choose Admin sets it. Settings has Change PIN (needs the old
@@ -139,6 +151,41 @@ Preview TV/Team, all estimate/history/fold rules, the review fixes and the minor
 Changes: backups are written by whichever app takes the daily lease (no "desktop app on the admin PC"
 dependency); the backup status shows the last successful daily backup and warns after 2 days;
 "Restore from backup" picks a file from `backups/`.
+
+## 8a. Task List and richer cards (added 2026-12-08)
+
+**Task List.** A fourth queue beside Atos Q, Atos C and CMM for non-machine work (reports,
+calibrations, fixtures, follow-ups). Everyone can see everyone's list (the lead accepted this over
+private lists). The admin can add a task for anyone; a team member can add tasks for themselves
+**[my call]**. Statuses, reorder, urgent and Done work as for machine tasks; Task List items have no
+job number, parts or time estimate, and don't count in machine backlog hours or in job history.
+
+Views **[my call]**:
+- Admin: a **Task List** tab grouped by person (Open/unassigned first), filter by person, sorted by
+  due date (overdue first), with Add task-list item.
+- Team: "My tasks" shows machine tasks and Task List items together, overdue and due-today first;
+  the whole-board section gains a Task List column.
+- TV: unchanged (machine queues only), plus an "Overdue" count in the header when any item is overdue.
+
+**Card fields (machine tasks and Task List items alike):**
+- **Assigned date** — set automatically when created (`createdAt`); shown on the card.
+- **Due date** — optional date picked from a calendar; overdue cards get a red "Overdue" tag, due
+  today an amber tag.
+- **Completed date** — set automatically when the task is finished (`doneAt`, or the completion
+  time for a team completion); shown on finished cards and in History.
+- **Description** — free text, multi-line, shown when a card is opened (a short preview on the
+  card). Plain text only.
+- **Comments** — a thread under the card: author (the selected name), time and text. Anyone can add
+  a comment; the author can edit or delete their own, the admin can delete any **[my call]**.
+  Each comment is its own document (`comments/<id>` with `taskId`), so two people commenting at once
+  never overwrite each other.
+
+Opening a card (click) shows a detail panel with all fields, the description editor and comments.
+Who may edit what: admin edits everything; a team member edits description and due date on their own
+Task List items, and comments anywhere **[my call]**.
+
+History: Task List items are listed in History (filter "Task List") with assigned, due and completed
+dates, but have no estimated/actual time.
 
 ## 9. Building, releasing, installing
 
@@ -168,10 +215,13 @@ to scan.
 
 ## 12. Decisions log
 
-From the lab lead: standalone app now; select the data folder; admin PIN; Electron.
+From the lab lead: standalone app now; select the data folder; admin PIN; Electron; some PCs are
+shared; Windows 10/11; IT should allow it; a Task List; assigned/due/completed dates, description and
+comments on Task List items and machine tasks; everyone sees everyone's Task List.
 
 From Claude (open to change): change files + daily snapshot; ~3 s refresh; per-PC role chosen on first
 run; PIN asked at each start and after 30 min idle; first Admin sets the PIN; TV exit needs the PIN;
 saves refused (not queued) when the folder is unreachable; newer-format → read-only; clock-skew
 warning at 2 min; backups by whichever app holds the daily lease; artifact version retired; no
-auto-update.
+auto-update; "Who are you?" switch with 10-minute reset on Team PCs; team members add Task List items
+for themselves only; comment edit/delete rules; Task List views per role; TV shows an overdue count only.
