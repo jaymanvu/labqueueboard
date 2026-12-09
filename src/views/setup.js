@@ -100,7 +100,7 @@ export function tvExitScreen({ error, onSubmit, onCancel }) {
     </div></div>`;
 }
 
-/** "This PC" panel: role, data folder, start with Windows, name reset on shared PCs. */
+/** "This PC" panel: role, data folder, start with Windows, pop-up notifications, name reset on shared PCs. */
 export function pcPanel({ config, version, needsPin = false, onRole, onFolder, onToggle, onClose }) {
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pc-title" data-pc-menu>
@@ -111,6 +111,8 @@ export function pcPanel({ config, version, needsPin = false, onRole, onFolder, o
         <button class="btn" data-change-folder @click=${onFolder}>Change data folder…</button>
       </div>
       <label class="check"><input type="checkbox" data-start-windows .checked=${Boolean(config.startWithWindows)} @change=${(e) => onToggle('startWithWindows', e.target.checked)}> Start with Windows</label>
+      ${config.role === 'admin' || config.role === 'team' ? html`<label class="check"><input type="checkbox" data-notifications .checked=${Boolean(config.notifications)} @change=${(e) => onToggle('notifications', e.target.checked)}> Show pop-up notifications</label>
+        <p class="status-note pc-hint" data-notifications-hint>For the person using this PC: work newly given to you, new comments on your cards, and urgent work on a machine where you are running a job${config.role === 'admin' ? '; on this admin PC also a machine marked down and a job that becomes At risk or Late' : ''}. Click one to open the card.</p>` : nothing}
       ${config.role === 'team' ? html`<label class="check"><input type="checkbox" data-reset-name .checked=${config.resetTeamName !== false} @change=${(e) => onToggle('resetTeamName', e.target.checked)}> Shared PC: forget who is using it after 10 minutes without use</label>` : nothing}
     </div></div>`;
 }

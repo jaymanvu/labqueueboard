@@ -25,7 +25,7 @@ test('toHistoryRecord fills estimate and actual time', () => {
   assert.deepEqual(r, {
     taskId: 't1', title: null, description: '', dueDate: null, createdAt: null, createdBy: null, repeat: null, dueLog: [], descriptionConflicts: [], comments: [],
     machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'First article', reasonOther: null,
-    assignee: alexId, finishedAt: at, doneBy: alexId, estimatedMin: 24, actualMin: 20, excluded: false,
+    assignee: alexId, startedAt: '2026-12-02T10:00:00Z', finishedAt: at, doneBy: alexId, estimatedMin: 24, actualMin: 20, excluded: false,
   });
 });
 

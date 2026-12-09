@@ -267,7 +267,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const rank = beforeId !== undefined && t.status === 'waiting'
         ? rankAt([...others, { ...t, machine }], machine, id, beforeId)
         : rankAtEnd(others, machine, t.urgent);
-      await store.updateDoc(`tasks/${id}`, { machine, rank });
+      // Who moved it and when: the person running the new machine is told if urgent work arrives there.
+      await store.updateDoc(`tasks/${id}`, { machine, rank, movedAt: iso(), movedBy: me.userId });
     },
     /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
     async moveTo(id, beforeId) {
@@ -300,7 +301,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async toggleUrgent(id) {
       adminOnly();
       const t = task(id);
-      await store.updateDoc(`tasks/${id}`, { urgent: !t.urgent });
+      await store.updateDoc(`tasks/${id}`, { urgent: !t.urgent, urgentAt: iso(), urgentBy: me.userId });
     },
     async setOverride(id, minutes) {
       task(id);
@@ -494,6 +495,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         ...(cur.adminPin ? { adminPin: cur.adminPin } : {}),
         ...(cur.lastDailyBackupAt ? { lastDailyBackupAt: cur.lastDailyBackupAt } : {}),
         lastArchiveError: cur.lastArchiveError ?? null,
+        // Pop-up notifications start over from the restored board instead of reporting all of it as new.
+        restoredAt: iso(),
       });
       for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
       for (const t of s.tasks) if (!keepTasks.has(t.id)) await store.deleteDoc(`tasks/${t.id}`);

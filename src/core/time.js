@@ -22,6 +22,16 @@ export function actualMinutes(statusLog, doneAt) {
   return ran ? Math.max(0, Math.round(ms / 60000)) : null;
 }
 
+/** The earliest In progress time in a status log (ISO), or null when the task never ran. */
+export function firstStarted(statusLog) {
+  if (!Array.isArray(statusLog)) return null;
+  let first = null;
+  for (const e of statusLog) {
+    if (e && e.status === 'in_progress' && Number.isFinite(Date.parse(e.at)) && (first === null || Date.parse(e.at) < Date.parse(first))) first = e.at;
+  }
+  return first;
+}
+
 /** ISO week of the local calendar date, e.g. "2026-W49". */
 export function isoWeekId(date) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));

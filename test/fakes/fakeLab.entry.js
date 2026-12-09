@@ -6,6 +6,7 @@ import { createFolderStore } from '../../src/store/folder/folderStore.js';
 import { hashPin } from '../../src/core/pin.js';
 import { FORMAT_VERSION } from '../../src/store/folder/changes.js';
 import { linkAction } from '../../src/node/linkPath.js';
+import { isoWeekId } from '../../src/core/time.js';
 
 const q = new URLSearchParams(location.search);
 // Kept in window.name: it survives reloads of this tab (storage for file:// pages doesn't, reliably).
@@ -15,6 +16,9 @@ const fs = createMemFs();
 let config;
 const tv = { on: false };
 const downloads = [];
+// Pop-up notifications: every one the page asks for (shown only while this PC has them on, as in electron/main.mjs).
+const notes = [];
+let noteClick = null;
 // File links: every call is recorded; paths in `missing` are reported as gone; Browse returns `pick`.
 const links = { calls: [], missing: new Set(), pick: { file: 'S:\\Jobs\\2238\\GOM report 2238.pdf', folder: '\\\\lab-server\\metrology\\2238\\CAD' } };
 const linkOs = {
@@ -33,6 +37,7 @@ async function seed() {
   const role = q.get('role') || 'admin';
   config = { pcId: 'pc-test', folder: q.get('folder') === 'none' ? undefined : 'S:/Queue', role: q.get('role') === 'none' ? undefined : role };
   if (role === 'admin') config.person = q.get('person') || 'lead';
+  if (q.get('notify') === '1') config.notifications = true;
   if (q.get('seed') === 'empty') { if (q.get('pin') !== 'none') await seedPin({}); return; }
   const docs = {};
   seedMockup({ setDoc: (p, d) => { docs[p] = structuredClone(d); } }, { extraCmm: Number(q.get('extraCmm') || 0) });
@@ -46,6 +51,7 @@ async function seed() {
   }
   if (q.get('taskList') !== '0') seedTaskList(docs);
   if (q.get('seed') === 'busy') seedBusy(docs);
+  if (q.get('stats') === '1') seedStats(docs);
   if (q.get('pin') !== 'none') docs['settings/app'] = { adminPin: await hashPin('1234'), lastDailyBackupAt: '2026-12-02T07:00:00Z' };
   if (q.get('backup') === '1') fs._files.set('backups/board-2026-12-01.json', { text: JSON.stringify(backupSnapshot()), mtimeMs: 1 });
   fs._files.set('board.json', { text: JSON.stringify({ formatVersion: FORMAT_VERSION, savedAt: null, docs, folded: {} }), mtimeMs: 1 });
@@ -74,6 +80,45 @@ function seedBusy(docs) {
       createdAt: '2026-12-01T08:00:00Z', createdBy: 'lead', assignedAt: '2026-12-01T08:00:00Z', doneAt: null, doneBy: null, excludeFromHistory: true,
     };
   });
+}
+/**
+ * ?stats=1: about 12 weeks of finished work (with added and started times), finished Task List items and
+ * past machine down time, for the Lab stats page. Made-up data.
+ */
+function seedStats(docs) {
+  const machines = ['Atos Q', 'Atos C', 'CMM'];
+  const jobs = ['2238', '1513', '3071', '2894'];
+  const end = Date.parse('2026-12-01T15:00:00Z');
+  const weeks = {};
+  const put = (r) => { const w = isoWeekId(new Date(r.finishedAt)); (weeks[w] ||= {})[r.taskId] = r; };
+  for (let i = 0; i < 60; i += 1) {
+    const fin = end - i * 31 * 3600000;
+    const created = fin - (8 + (i % 6) * 9) * 3600000;
+    const est = 40 + (i % 5) * 20;
+    const act = Math.round(est * (0.75 + ((i * 7) % 10) / 20));
+    put({
+      taskId: `s${i}`, machine: machines[i % 3], jobNumber: jobs[i % 4], parts: 4 + (i % 4) * 4, reason: 'Re-check', reasonOther: null,
+      assignee: 'sam', doneBy: 'sam', createdAt: new Date(created).toISOString(), startedAt: new Date(created + (2 + (i % 4)) * 3600000).toISOString(),
+      finishedAt: new Date(fin).toISOString(), estimatedMin: est, actualMin: act, excluded: i % 9 === 0,
+    });
+  }
+  for (let i = 0; i < 14; i += 1) {
+    const fin = new Date(end - i * 5 * 86400000);
+    const due = new Date(fin.getTime() + ((i % 3) - 1) * 2 * 86400000);
+    put({
+      taskId: `st${i}`, machine: 'Task List', jobNumber: '0000', title: `Weekly check ${i + 1}`, parts: undefined, reason: undefined,
+      assignee: 'alex', doneBy: 'alex', createdAt: new Date(fin.getTime() - 3 * 86400000).toISOString(), dueDate: due.toISOString().slice(0, 10),
+      finishedAt: fin.toISOString(), estimatedMin: null, actualMin: null, excluded: true,
+    });
+  }
+  for (const [w, records] of Object.entries(weeks)) {
+    const prev = docs[`history/${w}`];
+    docs[`history/${w}`] = { records: { ...(prev ? prev.records : {}), ...records } };
+  }
+  docs['settings/downtime'] = { list: [
+    { id: 'sd1', machine: 'CMM', from: '2026-11-24T08:00:00Z', to: '2026-11-24T14:00:00Z', reason: 'Calibration', note: '', by: 'lead', at: '2026-11-24T08:00:00Z' },
+    { id: 'sd2', machine: 'Atos C', from: '2026-08-03T08:00:00Z', to: '2026-08-04T12:00:00Z', reason: 'Breakdown', note: 'Turntable', by: 'lead', at: '2026-08-03T08:00:00Z' },
+  ] };
 }
 async function seedPin(docs) {
   docs['settings/app'] = { adminPin: await hashPin('1234') };
@@ -126,13 +171,22 @@ window.lab = {
     open: async (p) => { links.calls.push(['open', p]); return linkAction('open', p, linkOs); },
     show: async (p) => { links.calls.push(['show', p]); return linkAction('show', p, linkOs); },
   },
+  notify: {
+    show: async (note) => {
+      const shown = Boolean(config.notifications) && config.role !== 'tv';
+      if (shown) notes.push({ id: note.id, title: note.title, body: note.body });
+      return shown ? { shown: true } : { shown: false, code: 'off' };
+    },
+    onClick: (fn) => { noteClick = fn; },
+  },
   setTvMode: async (on) => { tv.on = on; },
   mirrorBackup: async () => ({ copied: null }),
   version: async () => '1.0.0-test',
   reload: async () => { location.reload(); },
 };
 window.__fake = {
-  fs, downloads, tv, ready, links,
+  fs, downloads, tv, ready, links, notes,
+  clickNote: (id) => { if (noteClick) noteClick(id); },
   setMissing: (p) => { links.missing.add(p); },
   denyWrites: (prefix) => { deny = { prefix }; },
   setPresent: (v) => fs.setPresent(v),

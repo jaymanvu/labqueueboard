@@ -14,7 +14,7 @@ data lives only in the data folder and its backups — never in git.
 
 | Role | For | Notes |
 |---|---|---|
-| **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Job library, History, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
+| **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Calendar View, Job library, History, Stats, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
 | **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. |
 | **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today jobs; the header names the overdue jobs (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). |
 
@@ -138,6 +138,52 @@ same moment both keep theirs. Opening goes through the main process (`link:open`
 (`src/node/linkPath.js`), refuses anything else, never opens programs or scripts, and only opens or shows the
 item: the app does not read or copy it. Older versions of the app ignore the links.
 
+## Pop-up notifications
+
+Each admin or team PC can show Windows pop-up notifications for **the person signed in on it**. They are off
+until switched on in **This PC → Show pop-up notifications** (stored in that PC's own settings, not in the
+data folder); the TV never shows them. When on, the PC tells you about:
+
+- a machine task or Task List item **newly assigned to you** by someone else;
+- a **new comment** by someone else on a card assigned to you (the pop-up names who and which card, not the text);
+- **urgent work** added to, moved to, or marked urgent on a machine where you have a job **In progress**;
+- on the **admin PC** also: a machine **marked down** (by someone else), and a machine task that becomes
+  **At risk** or **Late**.
+
+Clicking a pop-up brings the app to the front and opens that card (a "machine down" pop-up opens the Calendar
+View, where the down time panel is). If the name on a shared PC has timed out or changed since, the click just
+shows the board.
+
+How it decides (`src/core/notify.js`, pure and unit-tested): each new board state is compared with the last one.
+The first state after the app starts or reloads is only remembered, so nothing that happened before pops up;
+restoring a backup (which marks `restoredAt` in `settings/app`) starts over the same way. Nothing is shown for
+your own actions, for anything older than 10 minutes, or twice for the same event. At most one pop-up of each
+kind every 30 seconds: more in between are joined into one, e.g. "3 new comments on your cards". The next item of
+a repeating Task List series is not "newly assigned". To tell who moved a task or made it urgent, tasks now keep
+`movedAt/movedBy` and `urgentAt/urgentBy`. The pop-up itself is shown by the main process (`notify:show` in
+`electron/main.mjs`, which also checks that the PC has them on and only takes short plain text).
+
+## Lab stats
+
+**Stats** (an admin tab) shows, for the last **4, 12 or 26 weeks** and for all machines or one, by the week the
+work was finished (weeks start on Monday; this week so far is included):
+
+- **jobs completed** and **parts measured**, and **measured hours** (time In progress);
+- **average wait from added to started** and **average time from added to finished** (clock time, nights and
+  weekends included);
+- **estimate accuracy**: the median difference between the estimate and the actual time (+10% = took 10%
+  longer), and the share of jobs within ±20% of their estimate;
+- **down time hours** from the machine down time list (clock time, up to now);
+- **Task List**: items completed, how many were overdue when completed (finished after the due date), and the
+  average days late of those.
+
+Three small charts (jobs per week; measured hours with down time; share within ±20%) are drawn as inline SVG
+with a text description, and every number is in the tables underneath. **Export CSV** saves all machines, every
+week and the totals. Jobs marked **Not counted** in History, and jobs that never ran, are left out of estimate
+accuracy but still count for jobs, parts and hours (the page says so in a footnote). History records now keep
+`startedAt` (when the task was first put In progress); records finished before this version have none and are
+left out of the wait average. All figures come from `src/core/stats.js`.
+
 ## Job numbers and the Job library
 
 - **0000 · General / odd jobs** is built in, for Task List items only: it can be renamed but never put on
@@ -202,12 +248,15 @@ npm start               # run the app
 npm run dist:win        # Windows installer + zip into release/
 ```
 
-- `src/core/` — pure logic (estimates, queues, cards, repeats, PIN hashing, backups, lab hours and the calendar forecast)
+- `src/core/` — pure logic (estimates, queues, cards, repeats, PIN hashing, backups, lab hours and the calendar forecast,
+  pop-up notification events `notify.js`, lab stats `stats.js`)
 - `src/store/` — storage interface; `folder/` is the shared-folder engine (change files, snapshot, leases)
 - `src/app/` — live app state and actions, roles and permissions, folding, daily backup, "Who are you?"
 - `src/views/` — lit-html screens; `src/main.js` — start-up, first-run, PIN lock
 - `electron/` — main process (PC settings, file access limited to the data folder) and the preload bridge
-- `test/fakes/` — in-memory data folder and a fake `window.lab` with the sample data for browser tests
+- `test/fakes/` — in-memory data folder and a fake `window.lab` with the sample data for browser tests (`?seed=busy` lots of queued work,
+  `?stats=1` twelve-plus weeks of finished work and down time for Stats, `?notify=1` pop-up notifications on;
+  `window.__fake.notes` lists the pop-ups asked for and `__fake.clickNote(id)` clicks one)
 
 **Releases:** bump `version` in `package.json`, merge to `main`, then publish a GitHub Release with a new tag
 (e.g. `v1.0.0`); the Release workflow builds the installer and zip and attaches them.

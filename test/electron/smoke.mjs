@@ -72,6 +72,30 @@ await step('admin PC sees the completion within a few seconds', async () => {
   await a.win.waitForFunction(() => !document.querySelector('[data-item]'), null, { timeout: 15000 });
 });
 
+await step('pop-up notifications: off until switched on in This PC; then a new item for Alex pops up and a click opens it', async () => {
+  const off = await b.win.evaluate(() => window.lab.notify.show({ id: 'x', title: 'Test', body: '' }));
+  assert.equal(off.shown, false);
+  assert.equal(off.code, 'off');
+  await b.win.click('[data-open-pc]');
+  await b.win.check('[data-notifications]');
+  await b.win.click('[data-pc-menu] .top button');
+  const cfg = await b.win.evaluate(() => window.lab.config.get());
+  assert.equal(cfg.notifications, true, 'the main process keeps the new setting');
+  const bad = await b.win.evaluate(() => window.lab.notify.show({ id: '', title: 'x' }));
+  assert.equal(bad.code, 'bad-note');
+  await a.win.click('[data-add]');
+  await a.win.fill('[data-dialog="item"] input[name="title"]', 'Check the granite plate');
+  await a.win.selectOption('[data-dialog="item"] select[name="assignee"]', { label: 'Alex' });
+  await a.win.click('[data-submit-item]');
+  await b.app.evaluate(async () => {
+    for (let i = 0; i < 60 && !(globalThis.__lqbNotes && globalThis.__lqbNotes.size); i += 1) await new Promise((r) => setTimeout(r, 250));
+  });
+  const titles = await b.app.evaluate(() => [...globalThis.__lqbNotes.values()].map((n) => `${n.title}|${n.body}`));
+  assert.deepEqual(titles, ['New Task List item for you|Check the granite plate (Task List), from Lead']);
+  await b.app.evaluate(() => { [...globalThis.__lqbNotes.values()][0].emit('click'); });
+  await b.win.waitForSelector('[data-dialog="card"] >> text=Check the granite plate');
+});
+
 await step('the page has no Node access', async () => {
   const leaked = await a.win.evaluate(() => [typeof require, typeof process].join(','));
   assert.equal(leaked, 'undefined,undefined');

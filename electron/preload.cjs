@@ -1,5 +1,6 @@
 // The only bridge between the page and this PC: data-folder file operations (limited to the chosen
-// folder by the main process), this PC's settings, a few window actions, and opening linked files.
+// folder by the main process), this PC's settings, a few window actions, opening linked files and
+// pop-up notifications.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const OPS = ['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive'];
@@ -22,6 +23,11 @@ contextBridge.exposeInMainWorld('lab', {
     pick: (kind) => ipcRenderer.invoke('link:pick', kind === 'folder' ? 'folder' : 'file'),
     open: (path) => ipcRenderer.invoke('link:open', path),
     show: (path) => ipcRenderer.invoke('link:show', path),
+  },
+  // Pop-up notifications: show one (the main process checks this PC has them on), and hear which was clicked.
+  notify: {
+    show: (note) => ipcRenderer.invoke('notify:show', note),
+    onClick: (fn) => { ipcRenderer.on('notify:click', (_e, id) => fn(String(id))); },
   },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),

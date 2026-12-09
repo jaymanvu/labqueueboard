@@ -1,0 +1,150 @@
+// Admin → Stats: per machine and per week, how much was measured, how long work waited, how close the
+// estimates were and how much down time there was; the Task List too. Numbers come from src/core/stats.js.
+import { html, svg, nothing } from 'lit-html';
+import { MACHINES } from '../core/constants.js';
+import { fmtIsoDate } from '../core/format.js';
+import { labStats, csvForStats, STAT_RANGES, CLOSE_PCT, hoursNum, pctText, shareText, spanText } from '../core/stats.js';
+import { historyRecords } from '../app/app.js';
+
+const W = 640;
+const H = 200;
+const PAD = { l: 48, r: 12, t: 14, b: 30 };
+
+/** Nice round top for an axis: 0..max -> 1, 2, 5, 10, 20, 50 … */
+function niceMax(max) {
+  if (!(max > 0)) return 1;
+  const p = 10 ** Math.floor(Math.log10(max));
+  for (const m of [1, 2, 5, 10]) if (max <= m * p) return m * p;
+  return 10 * p;
+}
+const fmtAxis = (v) => (Math.abs(v) >= 10 || Number.isInteger(v) ? String(Math.round(v)) : v.toFixed(1));
+
+/**
+ * A small chart in inline SVG: bars for `bars`, an optional line for `line` (null values leave a gap).
+ * The picture is described in its aria-label; the same numbers are in the table below it.
+ */
+function chart({ id, title, labels, bars = null, line = null, max = null, unit = '', barName = '', lineName = '', describe }) {
+  const vals = [...(bars ? bars.values : []), ...(line ? line.values.filter((v) => v !== null) : [])];
+  const top = max ?? niceMax(Math.max(0, ...vals));
+  const n = labels.length;
+  const iw = W - PAD.l - PAD.r;
+  const ih = H - PAD.t - PAD.b;
+  const step = iw / n;
+  const y = (v) => PAD.t + ih - (Math.max(0, Math.min(v, top)) / top) * ih;
+  const xMid = (i) => PAD.l + step * i + step / 2;
+  const every = n > 13 ? Math.ceil(n / 9) : 1;
+  const ticks = [0, top / 2, top];
+  let path = '';
+  if (line) {
+    let pen = false;
+    line.values.forEach((v, i) => {
+      if (v === null) { pen = false; return; }
+      path += `${pen ? 'L' : 'M'}${xMid(i).toFixed(1)},${y(v).toFixed(1)} `;
+      pen = true;
+    });
+  }
+  return html`<figure class="chart" data-chart=${id}>
+    <figcaption><strong>${title}</strong>
+      ${bars && line ? html`<span class="chart-key"><span class="key-bar ${bars.cls}"></span>${barName}<span class="key-line ${line.cls}"></span>${lineName}</span>` : nothing}</figcaption>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label=${describe} class="chart-svg">
+      ${ticks.map((t) => svg`<line class="grid" x1=${PAD.l} x2=${W - PAD.r} y1=${y(t)} y2=${y(t)}></line>
+        <text class="axis" x=${PAD.l - 6} y=${y(t) + 4} text-anchor="end">${fmtAxis(t)}${unit}</text>`)}
+      ${bars ? bars.values.map((v, i) => svg`<rect class="bar ${bars.cls}" x=${PAD.l + step * i + step * 0.18} width=${step * 0.64}
+        y=${y(v)} height=${Math.max(0, PAD.t + ih - y(v))}><title>${labels[i]}: ${bars.fmt ? bars.fmt(v) : v}</title></rect>`) : nothing}
+      ${line && path ? svg`<path class="line ${line.cls}" d=${path}></path>` : nothing}
+      ${line ? line.values.map((v, i) => (v === null ? nothing : svg`<circle class="dot ${line.cls}" cx=${xMid(i)} cy=${y(v)} r="3.5"><title>${labels[i]}: ${line.fmt ? line.fmt(v) : v}</title></circle>`)) : nothing}
+      ${labels.map((l, i) => (i % every === 0 || i === n - 1 ? svg`<text class="axis" x=${xMid(i)} y=${H - 10} text-anchor="middle">${l}</text>` : nothing))}
+    </svg></figure>`;
+}
+
+const listOf = (labels, values, fmt) => labels.map((l, i) => `${l}: ${fmt(values[i])}`).join('; ');
+
+/** The Stats tab. */
+export function statsView(ctx) {
+  const { app, ui, draw, run } = ctx;
+  const state = app.state;
+  const f = (ui.stats ||= { weeks: 12, machine: '' });
+  const now = new Date();
+  const s = labStats({ records: historyRecords(state), downtime: state.downtime || [], now, weeks: f.weeks });
+  const pick = f.machine ? s.machines[f.machine] : s.all;
+  const name = f.machine || 'All machines';
+  const t = pick.total;
+  const labels = s.weeks.map((w) => w.label);
+  const rows = pick.byWeek;
+  const exportCsv = () => run(ctx.saveFile({ defaultName: `lab-stats-${f.weeks}-weeks-${fmtIsoDate(now)}.csv`, data: csvForStats(s) }));
+  const hoursFmt = (v) => `${hoursNum(v)} h`;
+  const within = rows.map((r) => (r.withinShare === null ? null : Math.round(r.withinShare * 100)));
+  const tl = s.taskList;
+  return html`<section class="panel stats-page" data-stats>
+    <div class="panel-head"><h2>Lab stats</h2><span class="status-note">Finished work by the week it was finished (weeks start on Monday). This week so far is included.</span></div>
+    <div class="controls">
+      <label class="field">Period<select name="statsWeeks" @change=${(e) => { f.weeks = Number(e.target.value); draw(); }}>
+        ${STAT_RANGES.map((n) => html`<option value=${n} ?selected=${n === f.weeks}>Last ${n} weeks</option>`)}</select></label>
+      <label class="field">Machine<select name="statsMachine" @change=${(e) => { f.machine = e.target.value; draw(); }}>
+        <option value="" ?selected=${!f.machine}>All machines</option>${MACHINES.map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
+      <span style="flex:1"></span>
+      <button class="btn small" data-export-stats @click=${exportCsv}>Export CSV</button>
+    </div>
+    <div class="stats" data-stats-totals>
+      <div class="stat" data-stat="jobs"><span>Jobs completed</span><strong>${t.jobs}</strong></div>
+      <div class="stat" data-stat="parts"><span>Parts measured</span><strong>${t.parts}</strong></div>
+      <div class="stat" data-stat="hours"><span>Measured hours</span><strong>${hoursNum(t.hours) || '0'} h</strong></div>
+      <div class="stat" data-stat="wait"><span>Average wait, added to started</span><strong>${spanText(t.avgWaitH)}</strong></div>
+      <div class="stat" data-stat="flow"><span>Average time, added to finished</span><strong>${spanText(t.avgFlowH)}</strong></div>
+      <div class="stat" data-stat="accuracy"><span>Estimates: median difference*</span><strong>${t.compared ? pctText(t.medianPct) : '—'}</strong></div>
+      <div class="stat" data-stat="within"><span>Within ±${CLOSE_PCT}% of the estimate*</span><strong>${t.compared ? shareText(t.withinShare) : '—'}</strong></div>
+      <div class="stat" data-stat="down"><span>Down time</span><strong>${hoursNum(t.downHours) || '0'} h</strong></div>
+    </div>
+    <div class="charts">
+      ${chart({
+        id: 'jobs', title: `Jobs completed per week · ${name}`, labels, bars: { values: rows.map((r) => r.jobs), cls: 'c-accent' },
+        describe: `Bar chart of jobs completed per week, ${name}. ${listOf(labels, rows.map((r) => r.jobs), String)}.`,
+      })}
+      ${chart({
+        id: 'hours', title: `Measured hours and down time per week · ${name}`, labels, unit: ' h', barName: 'Measured', lineName: 'Down time',
+        bars: { values: rows.map((r) => r.hours), cls: 'c-accent', fmt: hoursFmt }, line: { values: rows.map((r) => r.downHours), cls: 'c-bad', fmt: hoursFmt },
+        describe: `Bars: measured hours per week; line: down time hours per week, ${name}. ${labels.map((l, i) => `${l}: ${hoursNum(rows[i].hours)} h measured, ${hoursNum(rows[i].downHours)} h down`).join('; ')}.`,
+      })}
+      ${chart({
+        id: 'accuracy', title: `Share of jobs within ±${CLOSE_PCT}% of the estimate · ${name}*`, labels, unit: '%', max: 100,
+        line: { values: within, cls: 'c-good', fmt: (v) => `${v}%` },
+        describe: `Line chart of the share of jobs finished within ${CLOSE_PCT} percent of the estimate per week, ${name}. ${listOf(labels, within, (v) => (v === null ? 'no jobs to compare' : `${v}%`))}.`,
+      })}
+    </div>
+
+    <h3>By machine · last ${f.weeks} weeks</h3>
+    <div class="table-wrap"><table class="table stats-table" data-stats-machines>
+      <thead><tr><th>Machine</th><th>Jobs completed</th><th>Parts measured</th><th>Measured hours</th><th>Average wait, added to started</th>
+        <th>Average time, added to finished</th><th>Estimates compared*</th><th>Median difference*</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
+      <tbody>${[...MACHINES.map((m) => [m, s.machines[m].total]), ['All machines', s.all.total]].map(([m, r]) => html`<tr data-stats-row=${m} class=${m === 'All machines' ? 'total' : ''}>
+        <th scope="row">${m}</th><td>${r.jobs}</td><td>${r.parts}</td><td>${hoursNum(r.hours) || '0'} h</td><td>${spanText(r.avgWaitH)}</td><td>${spanText(r.avgFlowH)}</td>
+        <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`)}</tbody>
+    </table></div>
+
+    <h3>Week by week · ${name}</h3>
+    <div class="table-wrap"><table class="table stats-table" data-stats-weeks>
+      <thead><tr><th>Week starting</th><th>Jobs completed</th><th>Parts measured</th><th>Measured hours</th><th>Average wait, added to started</th>
+        <th>Average time, added to finished</th><th>Estimates compared*</th><th>Median difference*</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
+      <tbody>${s.weeks.map((w, i) => { const r = rows[i]; return html`<tr data-stats-week=${w.id}>
+        <th scope="row">${w.label}</th><td>${r.jobs}</td><td>${r.parts}</td><td>${hoursNum(r.hours) || '0'} h</td><td>${spanText(r.avgWaitH)}</td><td>${spanText(r.avgFlowH)}</td>
+        <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`; })}</tbody>
+    </table></div>
+
+    <h3>Task List · last ${f.weeks} weeks</h3>
+    <div class="stats" data-stats-tasklist>
+      <div class="stat"><span>Items completed</span><strong>${tl.total.done}</strong></div>
+      <div class="stat"><span>Overdue when completed</span><strong>${tl.total.overdue}${tl.total.withDue ? html` <small>of ${tl.total.withDue} with a due date</small>` : nothing}</strong></div>
+      <div class="stat"><span>Average days late (overdue items)</span><strong>${tl.total.avgDaysLate === null ? '—' : `${hoursNum(tl.total.avgDaysLate)} days`}</strong></div>
+    </div>
+    <div class="table-wrap"><table class="table stats-table narrow" data-stats-tl-weeks>
+      <thead><tr><th>Week starting</th><th>Items completed</th><th>With a due date</th><th>Overdue when completed</th><th>Average days late</th></tr></thead>
+      <tbody>${s.weeks.map((w, i) => { const r = tl.byWeek[i]; return html`<tr>
+        <th scope="row">${w.label}</th><td>${r.done}</td><td>${r.withDue}</td><td>${r.overdue}</td><td>${r.avgDaysLate === null ? '—' : hoursNum(r.avgDaysLate)}</td></tr>`; })}</tbody>
+    </table></div>
+
+    <p class="status-note stats-foot" data-stats-footnote>* Estimate accuracy compares the estimate with the time actually spent In progress.
+      Jobs marked "Not counted" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
+      Waits and times from added to finished are clock time (nights and weekends included); jobs finished before this version of the app have no start time and are left out of the wait.
+      Down time is clock time from the machine down time list, up to now.</p>
+  </section>`;
+}

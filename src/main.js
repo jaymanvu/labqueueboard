@@ -8,7 +8,8 @@ import { createSession } from './app/session.js';
 import { foldFinished } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { restorableBackups } from './core/backup.js';
-import { activePeople } from './views/shared.js';
+import { activePeople, forecastFor } from './views/shared.js';
+import { createNotifier, notifySnapshot } from './core/notify.js';
 import { closeSearch } from './views/search.js';
 import { tvView, fitTv } from './views/tv.js';
 import { adminView } from './views/admin.js';
@@ -18,6 +19,7 @@ import { peopleView } from './views/people.js';
 import { teamView } from './views/team.js';
 import { settingsView, backupStatus } from './views/settings.js';
 import { taskListView } from './views/taskList.js';
+import { statsView } from './views/stats.js';
 import { calendarView, leaveCalendar } from './views/calendar.js';
 import { createFlip } from './views/flip.js';
 import { installDragDrop } from './views/dnd.js';
@@ -31,6 +33,8 @@ const TEAM_RESET_MS = 10 * 60000;
 const KEEP_PLACE_IDLE_MS = 45000;
 const RETRY_FOLDER_MS = 10000;
 const TV_EXIT_IDLE_MS = 60000;
+// Pop-up notifications held back by the burst limit are let out this often.
+const NOTIFY_TICK_MS = 5000;
 
 const root = document.getElementById('app');
 const lab = window.lab ? withFs(window.lab) : null;
@@ -53,6 +57,9 @@ function withFs(raw) {
 }
 let config = {};
 let version = '';
+// A clicked pop-up notification: the main process brought the window to the front; the running board opens the card.
+let onNoteClick = null;
+if (lab && lab.notify) lab.notify.onClick((id) => { if (onNoteClick) onNoteClick(id); });
 const screen = (tpl) => render(html`<div data-ready>${tpl}</div>`, root);
 
 let retryTimer = null;
@@ -132,7 +139,7 @@ async function startBoard(probe) {
   let lastActivity = Date.now();
   const ctx = {
     app, ui, store, config, draw: () => draw(), run: null, session,
-    tabs: { tasklist: taskListView, calendar: calendarView, jobs: jobsView, history: historyView, people: peopleView, settings: settingsView },
+    tabs: { tasklist: taskListView, calendar: calendarView, jobs: jobsView, history: historyView, stats: statsView, people: peopleView, settings: settingsView },
     backup: null,
     saveFile: (opts) => lab.saveFile(opts),
     // File links on cards: Browse, Open and Show in folder (electron/main.mjs checks every path).
@@ -370,6 +377,7 @@ async function startBoard(probe) {
           config = await lab.config.set({ [key]: value });
           ctx.config = config;
           if (key === 'resetTeamName') session.setResetAfter(value ? TEAM_RESET_MS : null);
+          if (key === 'notifications' && value) { notifier.reset(); checkNotes(); } // start from now: nothing earlier pops up
           draw();
         },
         onClose: () => { ui.pcMenu = false; draw(); },
@@ -413,14 +421,53 @@ async function startBoard(probe) {
     if (role === 'tv' || location.hash === '#tv') fitTv(root);
   }
 
-  const unsubscribe = app.subscribe(() => { if (!stopped) draw(); });
-  stopBoard = () => { stopped = true; clearTimeout(tvExitTimer); unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); window.removeEventListener('keydown', onEscape, { capture: true }); window.removeEventListener('keydown', onSearchKey); };
+  // ---- pop-up notifications (This PC → Show pop-up notifications; never on the TV) ----
+  // Each new board state is compared with the last one (src/core/notify.js). The first state after start-up
+  // (or a reload) is only remembered, so nothing that happened before is reported.
+  const notifier = createNotifier();
+  const noteTargets = new Map(); // notification id -> {kind, taskId, forUser}
+  let notesReady = false;
+  const notesOn = () => role !== 'tv' && Boolean(config.notifications) && Boolean(lab.notify);
+  const showNotes = (notes) => {
+    if (!notesOn()) return;
+    for (const n of notes) {
+      noteTargets.set(n.id, { kind: n.kind, taskId: n.taskId, forUser: n.forUser });
+      while (noteTargets.size > 50) noteTargets.delete(noteTargets.keys().next().value);
+      Promise.resolve(lab.notify.show({ id: n.id, title: n.title, body: n.body })).catch(() => {});
+    }
+  };
+  const checkNotes = () => {
+    if (stopped || !notesReady || role === 'tv') return;
+    const now = new Date();
+    // The admin PC is also told when a task becomes At risk or Late: that needs the forecast, worked out only while notifications are on.
+    const risks = role === 'admin' && notesOn() ? forecastFor(app.state, now).risks : null;
+    showNotes(notifier.update(notifySnapshot(app.state, risks), { me: app.state.me.userId, role, now: now.getTime() }));
+  };
+  app.confirmed.then(() => { notifier.reset(); notesReady = true; checkNotes(); });
+  if (role !== 'tv') timers.push(setInterval(() => { if (notesReady && notesOn()) showNotes(notifier.tick({ me: app.state.me.userId, now: Date.now() })); }, NOTIFY_TICK_MS));
+  onNoteClick = (id) => {
+    const n = noteTargets.get(id);
+    if (!n || stopped) return;
+    // Only for the person it was meant for: if the name has timed out or changed, just show the board.
+    if (n.forUser && n.forUser !== app.state.me.userId) { draw(); return; }
+    if (n.kind === 'down' && role === 'admin') {
+      if (ui.tab !== 'calendar') leaveCalendar(ui);
+      ui.tab = 'calendar'; ui.card = null; ui.histCard = null;
+    } else if (n.taskId && app.state.tasks.some((t) => t.id === n.taskId)) {
+      ui.histCard = null; ui.card = { id: n.taskId };
+    }
+    draw();
+  };
+
+  const unsubscribe = app.subscribe(() => { if (!stopped) { draw(); checkNotes(); } });
+  stopBoard = () => { stopped = true; onNoteClick = null; clearTimeout(tvExitTimer); unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); window.removeEventListener('keydown', onEscape, { capture: true }); window.removeEventListener('keydown', onSearchKey); };
   setTimeout(() => { if (!stopped) { ui.timedOut = true; draw(); } }, LOADING_LIMIT_MS);
   timers.push(setInterval(() => {
     if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) ui.locked = true;
     // Nobody is touching the screen: finished cards can move down to "Done today" without moving under a finger.
     if (ui.placed && Object.keys(ui.placed).length && Date.now() - lastActivity >= KEEP_PLACE_IDLE_MS) ui.placed = {};
     draw();
+    checkNotes(); // a task can become Late (or At risk) just with time passing
   }, 30000));
   window.addEventListener('resize', draw);
   draw();

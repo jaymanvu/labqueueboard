@@ -9,7 +9,7 @@ import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { leaveCalendar } from './calendar.js';
 
-export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar View'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
+export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar View'], ['jobs', 'Job library'], ['history', 'History'], ['stats', 'Stats'], ['people', 'People & reasons'], ['settings', 'Settings']];
 
 /** The person the Task List is filtered to ('' for Everyone or Unassigned): a new item starts assigned to them. */
 const filteredPerson = (ui) => (ui.tl && ui.tl.person && ui.tl.person !== 'open' ? ui.tl.person : '');

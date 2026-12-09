@@ -1,4 +1,4 @@
-import { actualMinutes } from './time.js';
+import { actualMinutes, firstStarted } from './time.js';
 import { linkList } from './links.js';
 
 /**
@@ -40,6 +40,8 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [])
     reason: task.reason,
     reasonOther: task.reasonOther ?? null,
     assignee: task.assignee ?? null,
+    // When it was first put In progress (Lab stats: wait from added to started); null if it never ran.
+    startedAt: task.machine === 'Task List' ? null : firstStarted(task.statusLog),
     finishedAt: doneInfo.at,
     doneBy: doneInfo.by ?? null,
     estimatedMin: estimateMin ?? null,
