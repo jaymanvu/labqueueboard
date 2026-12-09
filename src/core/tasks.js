@@ -17,9 +17,10 @@ export function isDone(task, completions, now) {
   return { done: true, at, by: task.assignee };
 }
 
-/** Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. */
-export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = []) {
-  const actualMin = task.machine === 'Task List' ? null : actualMinutes(task.statusLog, doneInfo.at);
+/** Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. downtime: the machine down time list. */
+export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [], downtime = null) {
+  // Time the machine was down while the job was In progress is not time worked on it.
+  const actualMin = task.machine === 'Task List' ? null : actualMinutes(task.statusLog, doneInfo.at, { downtime, machine: task.machine });
   const links = linkList(task).map((l) => ({ id: l.id, path: l.path, label: l.label || '', addedBy: l.addedBy ?? null, addedAt: l.addedAt ?? null }));
   return {
     taskId: task.id,

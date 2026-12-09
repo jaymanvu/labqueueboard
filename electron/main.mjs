@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createNodeFs } from '../src/node/nodeFs.js';
-import { mirrorLatestBackup } from '../src/node/mirror.js';
+import { mirrorLatestBackup, listLocalBackups, readLocalBackup } from '../src/node/mirror.js';
 import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -127,6 +127,12 @@ ipcMain.handle('tv:set', (_e, on) => {
 ipcMain.handle('backup:mirror', async () => (config.folder
   ? mirrorLatestBackup(config.folder, path.join(app.getPath('userData'), 'backups'))
   : { copied: null }));
+// This PC's own copies of the daily backups (Settings → Restore lists them; only daily copy names are read).
+const localBackupDir = () => path.join(app.getPath('userData'), 'backups');
+ipcMain.handle('backup:local:list', async () => ({ dir: localBackupDir(), files: await listLocalBackups(localBackupDir()) }));
+ipcMain.handle('backup:local:read', async (_e, name) => {
+  try { return { ok: true, value: await readLocalBackup(localBackupDir(), name) }; } catch (e) { return { ok: false, code: e.code || 'error', message: String(e.message || e) }; }
+});
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:reload', () => { if (win) win.reload(); });
 

@@ -2,7 +2,7 @@ import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { TASK_LIST, GENERAL_JOB, OPEN_LABEL } from '../core/constants.js';
 import { itemJobInfo } from '../core/jobs.js';
-import { canEditField, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
+import { canEditField, canSetProgress, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
@@ -22,6 +22,12 @@ export function cardDetail(ctx) {
   const t = state.tasks.find((x) => x.id === c.id);
   const close = () => { ui.card = null; draw(); };
   if (!t) { ui.card = null; return nothing; }
+  // Comment drafts belong to a person and a card: closing the panel keeps them, and another person on a shared
+  // PC never sees (or sends) them. They come back when the same person opens the same card.
+  const drafts = (ui.drafts ||= {});
+  const dkey = `${state.me.userId || ''}|${t.id}`;
+  const draft = drafts[dkey] || '';
+  const setDraft = (v) => { if (v) drafts[dkey] = v; else delete drafts[dkey]; };
   if (!c.seen) { c.seen = true; app.markSeen(t.id).catch(() => {}); }
   const who = { role: app.role, me: state.me.userId };
   const can = (f) => canEditField(f, t, who);
@@ -128,13 +134,27 @@ export function cardDetail(ctx) {
     </div>`;
   };
   const addComment = () => {
-    const text = (c.comment || '').trim();
+    const text = (drafts[dkey] || '').trim();
     if (!text || c.posting) return;
     c.posting = true; draw();
     // The box is emptied once the comment is saved; if saving needs a name first, the text stays.
     run(app.addComment(t.id, text).finally(() => { c.posting = false; })
-      .then(() => { if ((c.comment || '').trim() === text) c.comment = ''; draw(); }));
+      .then(() => { if ((drafts[dkey] || '').trim() === text) delete drafts[dkey]; draw(); }));
   };
+  // Typed but not saved: the comment box, a description or comment being edited, a new title. A tap beside the
+  // panel then doesn't close it (Close or Esc still do, and a comment is kept as a draft).
+  const isUnsaved = () => Boolean((drafts[dkey] || '').trim()) || (c.editing && (c.draft || '') !== (t.description || ''))
+    || (c.editComment && c.editComment.text !== (comments.find((x) => x.id === c.editComment.id) || {}).text) || (c.renaming && (c.titleDraft || '') !== (t.title || ''));
+  const backdrop = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (isUnsaved()) { c.keepOpenNote = true; draw(); return; }
+    close();
+  };
+  // Who is using this PC, said where it matters on a shared PC: what is saved here is saved under this name.
+  const teamWho = app.role === 'team' && state.me.userId;
+  const switchWho = () => { ui.switchFromCard = t.id; ctx.whoSwitch(); };
+  const asWho = (what) => (teamWho ? html`<span class="as-who" data-as-who>${what} as <strong>${nameOf(state, state.me.userId)}</strong> ·
+    <button class="link-btn" data-not-you @click=${switchWho}>Not you? Switch</button></span>` : nothing);
   const saveTitle = () => {
     const title = (c.titleDraft || '').trim();
     if (!title) return;
@@ -153,8 +173,11 @@ export function cardDetail(ctx) {
     if (app.role === 'team' && mine) return html`<div class="detail-actions"><button class="btn complete" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button></div>`;
     return nothing;
   };
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="card-title" data-dialog="card">
+      ${teamWho ? html`<div class="panel-who" data-panel-who>Using this PC: <strong>${nameOf(state, state.me.userId)}</strong> ·
+        <button class="link-btn" data-panel-switch @click=${switchWho}>Not you? Switch</button></div>` : nothing}
+      ${c.keepOpenNote && isUnsaved() ? html`<p class="form-error" role="alert" data-keep-open>You have typed something that isn't saved yet, so the panel stayed open. Save it, or use Close (a comment is kept for you as a draft).</p>` : nothing}
       <div class="top">${c.renaming
         ? html`<div class="rename"><input name="title" aria-label="Title" .value=${live(c.titleDraft)} @input=${(e) => { c.titleDraft = e.target.value; }}
               @keydown=${(e) => { if (e.key === 'Enter') saveTitle(); }}>
@@ -194,7 +217,7 @@ export function cardDetail(ctx) {
           ? html`<input name="requestedBy" class="requested-input" placeholder="e.g. engineer, customer, production" .value=${t.requestedBy || ''}
               @blur=${(e) => saveRequested(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveRequested(e.target); }}>`
           : html`<span data-requested-readonly>${t.requestedBy || '—'}</span>`}</dd>
-        ${t.status === 'in_progress' && !done.done ? html`<dt>Parts done</dt><dd data-panel-progress>${progressControls(ctx, t)}${t.partsDone === undefined || t.partsDone === null ? html`<span class="status-note"> Not recorded yet: time left comes from the time worked.</span>` : nothing}</dd>` : nothing}`}
+        ${t.status === 'in_progress' && !done.done ? html`<dt>Parts done</dt><dd data-panel-progress>${progressControls(ctx, t)}${canSetProgress(t, who) ? asWho('Recorded') : nothing}${t.partsDone === undefined || t.partsDone === null ? html`<span class="status-note"> Not recorded yet: time left comes from the time worked.</span>` : nothing}</dd>` : nothing}`}
         <dt>Completed</dt><dd data-completed-date>${done.done ? stamp(done.at) : '—'}</dd>
         ${isItem ? html`<dt>Repeat</dt><dd data-repeat-row>${c.repeatEdit ? repeatEditor() : html`<span data-repeat-value>${t.repeat ? repeatLabel(t.repeat) : 'Off'}</span>
           ${can('repeat') ? html` <button class="link-btn" data-change-repeat @click=${startRepeatEdit}>${t.repeat ? 'Change…' : 'Make it repeat…'}</button>
@@ -261,9 +284,9 @@ export function cardDetail(ctx) {
             : html`<p>${x.text}</p>`}
         </div>`)}
         ${comments.length ? nothing : html`<p class="empty">No comments yet.</p>`}</div>
-        ${state.me.userId ? html`<textarea name="comment" rows="3" placeholder="Write a comment…" .value=${live(c.comment || '')} @input=${(e) => { c.comment = e.target.value; }}></textarea>
-          <div class="actions"><button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
-          : html`<div class="controls" data-need-who><span class="status-note">To comment, first choose who you are.${c.comment ? ' What you typed is kept.' : ''}</span>
+        ${state.me.userId ? html`<textarea name="comment" rows="3" placeholder="Write a comment…" .value=${live(draft)} @input=${(e) => { const had = Boolean(draft.trim()); setDraft(e.target.value); if (had !== Boolean(e.target.value.trim()) || c.keepOpenNote) { c.keepOpenNote = false; draw(); } }}></textarea>
+          <div class="actions">${asWho('Commenting')}<button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
+          : html`<div class="controls" data-need-who><span class="status-note">To comment, first choose who you are.${draft ? ' What you typed is kept.' : ''}</span>
               <button class="btn small primary" data-choose-who @click=${() => ctx.whoSwitch()}>Choose who you are</button></div>`}
       </section>
     </div></div>`;

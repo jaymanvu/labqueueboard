@@ -18,6 +18,9 @@ const partName = (state, jn) => {
   return job ? job.partName : jn === GENERAL_JOB ? 'General / odd jobs' : '';
 };
 
+/** The words a flagged job is found by: "late", or "at risk". */
+const riskWords = (r) => (!r ? null : r.state === 'late' ? 'late' : 'at risk');
+
 /**
  * Search results for the query, grouped: On the board, Task List, History.
  * @returns {{key: string, title: string, items: object[], more: number}[]}
@@ -42,7 +45,8 @@ export function searchGroups(state, query) {
     {
       key: 'board', title: 'On the board',
       found: quickSearch(query, board, (t) => ({
-        job: t.jobNumber, texts: [partName(state, t.jobNumber), reasonText(t), t.requestedBy, t.assignee ? nameOf(state, t.assignee) : null, t.machine],
+        // "at risk" and "late" find the jobs flagged At risk / Late for their Needed by date.
+        job: t.jobNumber, texts: [partName(state, t.jobNumber), reasonText(t), t.requestedBy, t.assignee ? nameOf(state, t.assignee) : null, t.machine, riskWords(risks.get(t.id))],
       }), boardTie(placeOf)),
       item: (t) => ({
         kind: 'task', id: t.id, task: t, title: titleOf(state, t), status: STATUS_LABEL[t.status], statusKey: t.status, risk: risks.get(t.id) || null,

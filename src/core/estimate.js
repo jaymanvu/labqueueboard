@@ -15,9 +15,42 @@ function median(xs) {
   return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
 }
 
+/** An estimate counts as close when the actual time is within this many percent of it (Stats and the Job library). */
+export const CLOSE_PCT = 20;
+
+/**
+ * How close estimates were, the one measure for Stats and the Job library: each finished record's actual time
+ * against that record's own estimate (the estimate it had when it was done, override or history included).
+ * Records marked "not counted", never run or with no estimate are left out.
+ * @returns {{compared: number, medianPct: number|null, withinShare: number|null}} medianPct: + = took longer
+ */
+export function estimateAccuracy(records) {
+  const diffs = [];
+  for (const r of records) {
+    if (r.excluded || r.actualMin == null || !(Number(r.estimatedMin) > 0)) continue;
+    diffs.push(((r.actualMin - r.estimatedMin) / r.estimatedMin) * 100);
+  }
+  return {
+    compared: diffs.length,
+    medianPct: diffs.length ? median(diffs) : null,
+    withinShare: diffs.length ? diffs.filter((d) => Math.abs(d) <= CLOSE_PCT).length / diffs.length : null,
+  };
+}
+
+/** The newest HISTORY_WINDOW counted, timed finished records of this job and machine group (newest first). */
+export function historyWindow(records, jobNumber, group, job) {
+  return records
+    .filter((r) => r.jobNumber === jobNumber && !r.excluded && r.actualMin != null
+      && groupFor(r.machine, job) === group)
+    .sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : a.finishedAt > b.finishedAt ? -1 : 0))
+    .slice(0, HISTORY_WINDOW);
+}
+
 /**
  * Median of actual / entered over the newest HISTORY_WINDOW counted finished tasks of this
- * job and machine group. Entered is computed with the job's current times.
+ * job and machine group. Entered is computed with the job's current times: this is what the History
+ * estimate multiplies the entered time by. How close past estimates were is estimateAccuracy (each record's
+ * own estimate).
  * @returns {{n:number, ratio:number|null}}
  */
 export function historyStats(records, jobNumber, group, job) {
@@ -64,23 +97,28 @@ export function progressOf(task) {
  * share of parts still to do: estimate × (1 − partsDone / parts). Otherwise an In progress task needs its
  * estimate minus the time worked so far, never below 0. `over` says how far a running task has run past
  * its estimate (with progress it can be over and still have parts left). Any other task without progress
- * needs its whole estimate.
+ * needs its whole estimate. Time worked leaves out the time the task's machine was down (downtime: the
+ * settings/downtime list), and while the machine is down now the task is `stopped`.
  * @returns {{minutes: number|null, worked: number, over: number, running: boolean, progress?: {done, of}}} minutes: null with no estimate
  */
-export function timeLeft(task, estimate, now) {
+export function timeLeft(task, estimate, now, downtime = null) {
   const running = task.status === 'in_progress';
-  if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running };
+  // While the task's machine is down the job is stopped: it is not worked on, so it doesn't run over either.
+  const stopped = running && Boolean(downtime) && (downtime || []).some((e) => e.machine === task.machine
+    && Date.parse(e.from) <= now.getTime() && (!e.to || now.getTime() < Date.parse(e.to)));
+  const extra = stopped ? { stopped: true } : {};
+  if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running, ...extra };
   const progress = progressOf(task);
-  const worked = running ? actualMinutes(task.statusLog, now.toISOString()) || 0 : 0;
+  const worked = running ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine }) || 0 : 0;
   if (progress) {
     const minutes = Math.max(0, estimate * (1 - progress.done / progress.of));
-    return { minutes, worked, over: running ? Math.max(0, worked - estimate) : 0, running, progress };
+    return { minutes, worked, over: running ? Math.max(0, worked - estimate) : 0, running, progress, ...extra };
   }
   if (!running) return { minutes: Math.max(0, estimate), worked: 0, over: 0, running };
-  return { minutes: Math.max(0, estimate - worked), worked, over: Math.max(0, worked - estimate), running };
+  return { minutes: Math.max(0, estimate - worked), worked, over: Math.max(0, worked - estimate), running, ...extra };
 }
 
-/** Minutes of work left in a queue (tasks with no estimate count as 0). */
-export function queueMinutes(tasks, estimateOf, now) {
-  return tasks.reduce((sum, t) => sum + (timeLeft(t, estimateOf(t), now).minutes || 0), 0);
+/** Minutes of work left in a queue (tasks with no estimate count as 0); downtime: the machine down time list. */
+export function queueMinutes(tasks, estimateOf, now, downtime = null) {
+  return tasks.reduce((sum, t) => sum + (timeLeft(t, estimateOf(t), now, downtime).minutes || 0), 0);
 }

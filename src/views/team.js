@@ -8,7 +8,7 @@ import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
 import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
-import { addItemDialog, newItemForm } from './taskList.js';
+import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
@@ -24,11 +24,11 @@ function whereLabel(t, m, done, pos) {
 }
 
 /** A machine card's estimate and, while it runs, the time left ("25 min left" or "over by 1 h 2 min"). */
-function estWithLeft(t, est, now, finished) {
-  const left = timeLeft(t, est(t), now);
+function estWithLeft(t, est, now, finished, downtime) {
+  const left = timeLeft(t, est(t), now, downtime);
   const words = finished ? null : leftText(left);
   return html`<span class="est-wrap"><span class="card-est">${fmtMinutes(est(t))}</span>
-    ${words ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left title=${LEFT_TITLE}>${words}</span>` : nothing}</span>`;
+    ${words ? html`<span class="run-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left title=${LEFT_TITLE}>${words}</span>` : nothing}</span>`;
 }
 
 /**
@@ -77,7 +77,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
           <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
             <span class="chips"><span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}</span></div>
           <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
-            ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done)}</div>
+            ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done, state.downtime)}</div>
           ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
           <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
           ${t.machine !== TASK_LIST && !done.done && t.status === 'in_progress' ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
@@ -110,7 +110,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
   return html`<div class="page">${connectionBanner(state, ui)}
     <div class="page-in">
-      <header class="top"><h1>Metrology queue</h1>
+      <header class="top ${preview ? '' : 'team-head'}" ?data-team-head=${!preview}><h1>Metrology queue</h1>
         ${preview
           ? html`<span class="controls"><label class="field">Previewing the team view as
               <select data-preview-person .value=${me || ''} @change=${(e) => { ui.previewPerson = e.target.value; draw(); }}>
@@ -126,8 +126,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
               <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${ui.teamCal ? calendarView(ctx, { me }) : html`<section class="panel">
-        <div class="panel-head"><h2>My tasks</h2>
-          ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = newItemForm(state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
+        <div class="panel-head"><h2>My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
+          ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
         ${!me ? html`<p class="empty">Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
         <div class="my-list">${groups.open.map((x) => myCard(x, 'open'))}</div>
         ${me && mine.length && !groups.open.length ? html`<p class="empty" data-all-done>Nothing left to do right now.</p>` : nothing}
@@ -140,10 +140,10 @@ export function teamView(ctx, { previewAs = null } = {}) {
           const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
           return html`<div class="col mini" data-col=${m}>
             <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
-              : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now))} of work`
-              : hoursLeft(queueMinutes(q, est, now))}</span></div>
+              : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now, state.downtime))} of work`
+              : hoursLeft(queueMinutes(q, est, now, state.downtime))}</span></div>
             ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
-            ${m === TASK_LIST || f.machines[m].down ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
+            ${m === TASK_LIST ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
             ${q.map((t) => {
               const isMine = Boolean(me) && t.assignee === me;
               const overdue = dueState(t, today, state.completions) === 'overdue';

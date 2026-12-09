@@ -65,7 +65,7 @@ export function statsView(ctx) {
   const state = app.state;
   const f = (ui.stats ||= { weeks: 12, machine: '' });
   const now = new Date();
-  const s = labStats({ records: historyRecords(state), downtime: state.downtime || [], now, weeks: f.weeks });
+  const s = labStats({ records: historyRecords(state), downtime: state.downtime || [], hours: state.hours, now, weeks: f.weeks });
   const pick = f.machine ? s.machines[f.machine] : s.all;
   const name = f.machine || 'All machines';
   const t = pick.total;
@@ -93,7 +93,8 @@ export function statsView(ctx) {
       <div class="stat" data-stat="flow"><span>Average time, added to finished</span><strong>${spanText(t.avgFlowH)}</strong></div>
       <div class="stat" data-stat="accuracy"><span>Estimates: median difference* <small data-plus-means>(+ = took longer than estimated)</small></span><strong>${t.compared ? pctText(t.medianPct) : '—'}</strong></div>
       <div class="stat" data-stat="within"><span>Within ±${CLOSE_PCT}% of the estimate*</span><strong>${t.compared ? shareText(t.withinShare) : '—'}</strong></div>
-      <div class="stat" data-stat="down"><span>Down time</span><strong>${hoursNum(t.downHours) || '0'} h</strong></div>
+      <div class="stat" data-stat="down-lab"><span>Down time in lab working hours</span><strong>${hoursNum(t.downLabHours) || '0'} h</strong></div>
+      <div class="stat" data-stat="down"><span>Down time, clock hours <small>(nights and weekends included)</small></span><strong>${hoursNum(t.downHours) || '0'} h</strong></div>
     </div>
     <div class="charts">
       ${chart({
@@ -101,9 +102,9 @@ export function statsView(ctx) {
         describe: `Bar chart of jobs completed per week, ${name}. ${listOf(labels, rows.map((r) => r.jobs), String)}.`,
       })}
       ${chart({
-        id: 'hours', title: `Measured hours and down time per week · ${name}`, labels, unit: ' h', barName: 'Measured', lineName: 'Down time',
-        bars: { values: rows.map((r) => r.hours), cls: 'c-accent', fmt: hoursFmt }, line: { values: rows.map((r) => r.downHours), cls: 'c-bad', fmt: hoursFmt },
-        describe: `Bars: measured hours per week; line: down time hours per week, ${name}. ${labels.map((l, i) => `${l}: ${hoursNum(rows[i].hours)} h measured, ${hoursNum(rows[i].downHours)} h down`).join('; ')}.`,
+        id: 'hours', title: `Measured hours and down time per week · ${name}`, labels, unit: ' h', barName: 'Measured', lineName: 'Down time (lab working hours)',
+        bars: { values: rows.map((r) => r.hours), cls: 'c-accent', fmt: hoursFmt }, line: { values: rows.map((r) => r.downLabHours), cls: 'c-bad', fmt: hoursFmt },
+        describe: `Bars: measured hours per week; line: down time per week in lab working hours, ${name}. ${labels.map((l, i) => `${l}: ${hoursNum(rows[i].hours)} h measured, ${hoursNum(rows[i].downLabHours)} h down in working hours`).join('; ')}.`,
       })}
       ${chart({
         id: 'accuracy', title: `Share of jobs within ±${CLOSE_PCT}% of the estimate · ${name}*`, labels, unit: '%', max: 100,
@@ -115,19 +116,19 @@ export function statsView(ctx) {
     <h3>By machine · last ${f.weeks} weeks</h3>
     <div class="table-wrap"><table class="table stats-table" data-stats-machines>
       <thead><tr><th>Machine</th><th>Jobs completed</th><th>Parts measured</th><th>Measured hours</th><th>Average wait, added to started</th>
-        <th>Average time, added to finished</th><th>Estimates compared*</th><th title="+ = took longer than estimated">Median difference* (+ = longer)</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
+        <th>Average time, added to finished</th><th>Estimates compared*</th><th title="+ = took longer than estimated">Median difference* (+ = longer)</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time, lab hours</th><th>Down time, clock hours</th></tr></thead>
       <tbody>${[...MACHINES.map((m) => [m, s.machines[m].total]), ['All machines', s.all.total]].map(([m, r]) => html`<tr data-stats-row=${m} class=${m === 'All machines' ? 'total' : ''}>
         <th scope="row">${m}</th><td>${r.jobs}</td><td>${r.parts}</td><td>${hoursNum(r.hours) || '0'} h</td><td>${spanText(r.avgWaitH)}</td><td>${spanText(r.avgFlowH)}</td>
-        <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`)}</tbody>
+        <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td data-down-lab>${hoursNum(r.downLabHours) || '0'} h</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`)}</tbody>
     </table></div>
 
     <h3>Week by week · ${name}</h3>
     <div class="table-wrap"><table class="table stats-table" data-stats-weeks>
       <thead><tr><th>Week starting</th><th>Jobs completed</th><th>Parts measured</th><th>Measured hours</th><th>Average wait, added to started</th>
-        <th>Average time, added to finished</th><th>Estimates compared*</th><th title="+ = took longer than estimated">Median difference* (+ = longer)</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
+        <th>Average time, added to finished</th><th>Estimates compared*</th><th title="+ = took longer than estimated">Median difference* (+ = longer)</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time, lab hours</th><th>Down time, clock hours</th></tr></thead>
       <tbody>${s.weeks.map((w, i) => { const r = rows[i]; return html`<tr data-stats-week=${w.id}>
         <th scope="row">${w.label}</th><td>${r.jobs}</td><td>${r.parts}</td><td>${hoursNum(r.hours) || '0'} h</td><td>${spanText(r.avgWaitH)}</td><td>${spanText(r.avgFlowH)}</td>
-        <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`; })}</tbody>
+        <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td data-down-lab>${hoursNum(r.downLabHours) || '0'} h</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`; })}</tbody>
     </table></div>
 
     <h3>Task List · last ${f.weeks} weeks</h3>
@@ -146,6 +147,7 @@ export function statsView(ctx) {
       In the median difference + means the job took longer than estimated (+10% = 10% longer) and − means it was quicker.
       Jobs marked "Not counted" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
       Waits and times from added to finished are clock time (nights and weekends included); jobs finished before this version of the app have no start time and are left out of the wait.
-      Down time is clock time from the machine down time list, up to now.</p>
+      Down time comes from the machine down time list, up to now: the chart and "lab hours" count only the lab's working hours (Lab hours under the Calendar View),
+      "clock hours" count the whole time (a breakdown over a night counts the night too).</p>
   </section>`;
 }

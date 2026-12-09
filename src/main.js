@@ -8,8 +8,9 @@ import { createSession } from './app/session.js';
 import { foldFinished } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { restorableBackups } from './core/backup.js';
-import { activePeople, forecastFor } from './views/shared.js';
-import { createNotifier, notifySnapshot } from './core/notify.js';
+import { activePeople, forecastFor, flushPartsDrafts } from './views/shared.js';
+import { putItemAway } from './views/taskList.js';
+import { createNotifier, notifySnapshot, ownChangeScope, OWN_CHANGE_MS } from './core/notify.js';
 import { closeSearch, placeSearchResults } from './views/search.js';
 import { tvView, fitTv } from './views/tv.js';
 import { adminView } from './views/admin.js';
@@ -122,21 +123,31 @@ function chooseRole({ fromBoard = false, cancelLabel } = {}) {
 async function startBoard(probe) {
   const role = config.role;
   let stopped = false;
-  let ownChangeAt = null; // when this PC last saved a change (pop-ups: a risk it just caused is not news)
+  // What this PC changed lately, and when (pop-ups: a risk it just caused on that task or machine is not news;
+  // one caused by someone else at the same moment still is).
+  let ownChanges = [];
   const timers = [];
   const session = createSession({ resetAfterMs: role === 'team' && config.resetTeamName !== false ? TEAM_RESET_MS : null });
   if (role === 'admin' && config.person) session.select(config.person);
   const store = createFolderStore({ fs: lab.fs, pc: config.pcId, by: () => session.current(), canDelete: probe.canDelete, onStatus: (st) => app && app.setStoreStatus(st) });
   let app = null;
   await store.start();
-  // Every save made by this PC's app notes the time (pop-ups: a task this change made At risk is not news here);
-  // "seen" marks (opening a card) change nothing on the board, so they don't count.
+  // Every save made by this PC's app notes what it can have moved (core/notify.js ownChangeScope): a task this
+  // change made At risk is not news here. Comments, "seen" marks and the like move no forecast, so they don't count.
   const ownStore = new Proxy(store, {
     get(target, key) {
       const v = target[key];
       if (typeof v !== 'function') return v;
       const fn = v.bind(target);
-      return key === 'setDoc' || key === 'updateDoc' || key === 'deleteDoc' ? (...args) => { if (!String(args[0]).startsWith('seen/')) ownChangeAt = Date.now(); return fn(...args); } : fn;
+      if (key !== 'setDoc' && key !== 'updateDoc' && key !== 'deleteDoc') return fn;
+      return (...args) => {
+        const scope = app ? ownChangeScope(key === 'setDoc' ? 'set' : key === 'updateDoc' ? 'update' : 'delete', args[0], args[1], app.state) : null;
+        if (scope) {
+          const at = Date.now();
+          ownChanges = [...ownChanges.filter((c) => at - c.at <= OWN_CHANGE_MS), { at, ...scope }];
+        }
+        return fn(...args);
+      };
     },
   });
   app = createApp({ store: ownStore, me: { userId: session.current() }, role: role === 'tv' ? 'tv' : role });
@@ -155,7 +166,23 @@ async function startBoard(probe) {
     saveFile: (opts) => lab.saveFile(opts),
     // File links on cards: Browse, Open and Show in folder (electron/main.mjs checks every path).
     links: lab.links || null,
-    listBackups: async () => restorableBackups((await lab.fs.list('backups')).map((f) => f.name)),
+    listBackups: async () => {
+      const files = (await lab.fs.list('backups')).filter((f) => !f.isDir);
+      // The file time says when a daily copy was made ("Tue 1 Dec 2026, 7:02 am").
+      const timed = await Promise.all(files.map(async (f) => ({ name: f.name, mtimeMs: await lab.fs.stat(`backups/${f.name}`).then((st) => st && st.mtimeMs, () => null) })));
+      return restorableBackups(timed);
+    },
+    // This PC's own copies of the daily backups (admin PCs keep the last 14): {dir, list}.
+    listLocalBackups: async () => {
+      if (!lab.localBackups) return null;
+      const r = await lab.localBackups.list();
+      return { dir: r.dir, list: restorableBackups(r.files || []) };
+    },
+    readLocalBackup: async (name) => {
+      const r = await lab.localBackups.read(name);
+      if (!r.ok) throw Object.assign(new Error(r.message), { code: r.code });
+      return r.value;
+    },
     saveBeforeRestore: () => saveBeforeRestore({ app, fs: lab.fs }),
     readBackup: (name) => lab.fs.readText(`backups/${name}`),
     openPcMenu: () => { ui.pcMenu = true; draw(); },
@@ -165,13 +192,19 @@ async function startBoard(probe) {
     // last person had open when their name timed out comes back only if the same person picks their name.
     whoPicked: () => {
       const before = app.state.me.userId;
+      // "Not you? Switch" in a card panel: the person who is really here carries on with that card (with their own
+      // comment box; what was typed under the other name stays that person's draft).
+      const fromCard = ui.switchFromCard; ui.switchFromCard = null;
       ui.who = false; syncMe();
       const now = app.state.me.userId;
       if (putAway && putAway.who === now) {
         ui.card = ui.card || putAway.card; ui.addItem = ui.addItem || putAway.addItem; ui.toast = null;
       } else if (putAway || (before && before !== now)) {
-        ui.card = null; ui.addItem = null; ui.toast = null; ui.confirmComplete = null; // someone else's open card and form are not theirs
+        // Someone else's open card and form are not theirs: the form is kept for the person who typed it.
+        if (before && ui.addItem) putItemAway(ui, before);
+        ui.card = null; ui.addItem = null; ui.toast = null; ui.confirmComplete = null;
       }
+      if (fromCard && now && app.state.tasks.some((t) => t.id === fromCard)) ui.card = { id: fromCard };
       putAway = null;
       ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
       draw(); window.scrollTo(0, 0);
@@ -212,6 +245,8 @@ async function startBoard(probe) {
     const who = session.current();
     const before = app.state.me.userId;
     if (before === who) return false;
+    // A parts-done number typed but not yet saved belongs to the person leaving: save it under their name first.
+    if (before) flushPartsDrafts();
     app.setMe(who);
     if (!before || who) return false;
     // The name timed out: close everything that belonged to that person, so the next person to walk up
@@ -264,13 +299,13 @@ async function startBoard(probe) {
     if (role === 'admin' && (ui.locked || !app.hasAdminPin())) return undefined; // the PIN screen can't be dismissed
     if (ui.who) {
       if (role === 'admin' && !session.current()) return undefined; // the admin must pick a name
-      return close(() => { ui.who = false; });
+      return close(() => { ui.who = false; ui.switchFromCard = null; });
     }
     if (ui.pcMenu) return close(() => { ui.pcMenu = false; });
     if (ui.search && ui.search.open) return close(() => closeSearch(ui));
     if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
     if (ui.add) return close(() => { ui.add = null; });
-    if (ui.addItem) return close(() => { ui.addItem = null; });
+    if (ui.addItem) return close(() => { putItemAway(ui, app.state.me.userId); });
     if (c) {
       const inner = ['confirmDelete', 'confirmRemoveLink', 'linkAdd', 'repeatEdit', 'jobEdit', 'renaming', 'editComment', 'editing'].find((k) => c[k]);
       if (inner) {
@@ -373,7 +408,7 @@ async function startBoard(probe) {
       return whoScreen({
         people, note: ui.who === 'to-save' ? 'Choose your name to save this change.' : null,
         onPick: (id) => { session.select(id); ctx.whoPicked(); },
-        onCancel: () => { ui.who = false; draw(); },
+        onCancel: () => { ui.who = false; ui.switchFromCard = null; draw(); },
       });
     }
     if (ui.pcMenu) {
@@ -454,7 +489,7 @@ async function startBoard(probe) {
     // A task becoming At risk or Late (any task on the admin PC, the person's own on a team PC) needs the
     // forecast, worked out only while notifications are on.
     const risks = notesOn() ? forecastFor(app.state, now).risks : null;
-    showNotes(notifier.update(notifySnapshot(app.state, risks), { me: app.state.me.userId, role, now: now.getTime(), ownChangeAt }));
+    showNotes(notifier.update(notifySnapshot(app.state, risks), { me: app.state.me.userId, role, now: now.getTime(), ownChanges }));
   };
   app.confirmed.then(() => { notifier.reset(); notesReady = true; checkNotes(); });
   if (role !== 'tv') timers.push(setInterval(() => { if (notesReady && notesOn()) showNotes(notifier.tick({ me: app.state.me.userId, now: Date.now() })); }, NOTIFY_TICK_MS));

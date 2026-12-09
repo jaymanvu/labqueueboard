@@ -116,10 +116,13 @@ test('#9 before a restore the board is saved as a before-restore copy that the d
   assert.equal(snap.tasks.length, 1);
   assert.deepEqual(snapshotCounts(snap), { machineTasks: 0, items: 1, people: 0, comments: 0 });
   assert.deepEqual(restorableBackups(['board-2026-12-01.json', 'before-restore-2026-12-08-104205.json', 'board-2026-12-07.json', 'notes.txt', 'board-2026-12-07.json.tmp']), [
-    { name: 'before-restore-2026-12-08-104205.json', label: '2026-12-08 10:42 am · saved before a restore' },
-    { name: 'board-2026-12-07.json', label: '2026-12-07' },
-    { name: 'board-2026-12-01.json', label: '2026-12-01' },
+    { name: 'before-restore-2026-12-08-104205.json', label: 'Tue 8 Dec 2026, 10:42 am · saved before a restore' },
+    { name: 'board-2026-12-07.json', label: 'Mon 7 Dec 2026 · daily copy' },
+    { name: 'board-2026-12-01.json', label: 'Tue 1 Dec 2026 · daily copy' },
   ]);
+  // n2 L7: with the file time, a daily copy says when it was made.
+  assert.deepEqual(restorableBackups([{ name: 'board-2026-12-07.json', mtimeMs: new Date(2026, 11, 7, 7, 2).getTime() }]),
+    [{ name: 'board-2026-12-07.json', label: 'Mon 7 Dec 2026, 7:02 am · daily copy' }]);
 });
 
 test('#10 header counts, plurals, the year on dates and people in name order', () => {

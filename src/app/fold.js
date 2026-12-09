@@ -32,7 +32,7 @@ export async function foldFinished(app, store, holder, { finishedBefore, now = n
     if (finishedBefore && new Date(info.at) >= finishedBefore) continue;
     const job = state.jobs.get(task.jobNumber);
     const comments = (state.comments || []).filter((c) => c.taskId === task.id);
-    const record = toHistoryRecord(task, job, info, recordEstimate(state, task), comments);
+    const record = toHistoryRecord(task, job, info, recordEstimate(state, task), comments, state.downtime || []);
     const path = `history/${isoWeekId(new Date(info.at))}`;
     if (await store.getDoc(path)) await store.updateDoc(path, { records: { [task.id]: record } });
     else await store.setDoc(path, { records: { [task.id]: record } });

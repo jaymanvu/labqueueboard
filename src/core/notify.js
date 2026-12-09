@@ -68,12 +68,13 @@ const isRepeatFollowUp = (t) => (t.occurrence || 1) > 1 || /-r\d+$/.test(t.id ||
  * - down: a machine marked down now: on the admin PC any machine, on a team PC a machine holding `me`'s jobs;
  * - risk: a task newly At risk or Late: on the admin PC any task, on a team PC `me`'s own.
  * Nothing on the first snapshot (prev null), after a restore, for what `me` did, or older than 10 minutes;
- * no risk events just after a change saved on this PC (ownChangeAt, see OWN_CHANGE_MS).
+ * no risk event on a task or machine this PC itself changed just before (ownChanges, see OWN_CHANGE_MS and
+ * ownChangeScope; ownChangeAt, the older form, counts as a change to everything).
  * @param {object|null} prev  @param {object} next  notifySnapshot() results
- * @param {{me: string|null, role: string, now: number, ownChangeAt?: number|null}} ctx  now in ms
+ * @param {{me: string|null, role: string, now: number, ownChangeAt?: number|null, ownChanges?: Array<{at: number, tasks: string[], machines: string[], all: boolean}>}} ctx  now in ms
  * @returns {Array<{key, kind, taskId, at, forUser, title, body, label}>}
  */
-export function detectEvents(prev, next, { me, role, now, ownChangeAt = null }) {
+export function detectEvents(prev, next, { me, role, now, ownChangeAt = null, ownChanges = [] }) {
   if (!prev || !next || role === 'tv') return [];
   if (next.restoredAt !== prev.restoredAt) return []; // a backup was restored: everything changed at once
   const out = [];
@@ -146,13 +147,16 @@ export function detectEvents(prev, next, { me, role, now, ownChangeAt = null }) 
       });
     }
     // ---- a task becoming At risk or Late (team PC: only my own) ----
-    const ownRecent = ownChangeAt !== null && ownChangeAt !== undefined && now - ownChangeAt >= -CLOCK_SLACK_MS && now - ownChangeAt <= OWN_CHANGE_MS;
-    if (prev.risks && next.risks && !ownRecent) {
+    const recent = (at) => at !== null && at !== undefined && now - at >= -CLOCK_SLACK_MS && now - at <= OWN_CHANGE_MS;
+    const scopes = [...(recent(ownChangeAt) ? [{ all: true, tasks: [], machines: [] }] : []), ...(ownChanges || []).filter((c) => c && recent(c.at))];
+    // Made At risk by this PC's own change (the task itself, or its machine's queue, hours or down time): not news here.
+    const ownCause = (t) => scopes.some((c) => c.all || (c.tasks || []).includes(t.id) || (c.machines || []).includes(t.machine));
+    if (prev.risks && next.risks) {
       for (const [id, r] of next.risks) {
         const was = prev.risks.get(id);
         if (was && (was.state === r.state || was.state === 'late')) continue;
         const t = next.tasks.get(id);
-        if (!t || next.done.has(id)) continue;
+        if (!t || next.done.has(id) || ownCause(t)) continue;
         if (!admin && t.assignee !== me) continue;
         const word = r.state === 'late' ? 'Late' : 'At risk';
         const label = taskLabel(next, t);
@@ -164,6 +168,49 @@ export function detectEvents(prev, next, { me, role, now, ownChangeAt = null }) 
     }
   }
   return out;
+}
+
+/** Task fields whose change can move the other jobs on the same machine later (and so make them At risk). */
+const QUEUE_FIELDS = ['status', 'rank', 'machine', 'urgent', 'parts', 'estimateOverrideMin', 'jobNumber'];
+
+/**
+ * Which tasks and machines a change saved on this PC can have made At risk, from the document it wrote:
+ * {tasks, machines, all}, or null when it can't move any forecast (a comment, a "seen" mark, people…).
+ *  - a task: that task; and its machine (old and new) when its place, status, size or estimate changed,
+ *    or it was added or deleted;
+ *  - a completion entry: those tasks and their machines (undoing one puts the work back in the queue);
+ *  - machine down time: the machines whose entries changed; lab hours or a job's times: everything.
+ * @param {'set'|'update'|'delete'} op  @param {string} path  @param {object|undefined} data  @param {object} state  the app state before the change
+ */
+export function ownChangeScope(op, path, data, state) {
+  const p = String(path || '');
+  const tasks = (state && state.tasks) || [];
+  const machineOf = (id) => { const t = tasks.find((x) => x.id === id); return t ? t.machine : null; };
+  if (p.startsWith('tasks/')) {
+    const id = p.slice(6);
+    const machines = new Set();
+    if (op !== 'update' || Object.keys(data || {}).some((k) => QUEUE_FIELDS.includes(k))) {
+      if (machineOf(id)) machines.add(machineOf(id));
+      if (data && data.machine) machines.add(data.machine);
+    }
+    return { tasks: [id], machines: [...machines], all: false };
+  }
+  if (p.startsWith('completions/')) {
+    const ids = Object.keys((data && data.tasks) || {});
+    return { tasks: ids, machines: [...new Set(ids.map(machineOf).filter(Boolean))], all: false };
+  }
+  if (p === 'settings/downtime') {
+    const before = new Map((((state && state.downtimeDoc) || {}).list || []).map((e) => [e.id, JSON.stringify(e)]));
+    const after = (data && data.list) || [];
+    const machines = new Set();
+    for (const e of after) if (before.get(e.id) !== JSON.stringify(e)) machines.add(e.machine);
+    const kept = new Set(after.map((e) => e.id));
+    for (const e of (((state && state.downtimeDoc) || {}).list || [])) if (!kept.has(e.id)) machines.add(e.machine);
+    if (op === 'delete') return { tasks: [], machines: [], all: true };
+    return { tasks: [], machines: [...machines], all: false };
+  }
+  if (p === 'settings/hours' || p.startsWith('jobs/')) return { tasks: [], machines: [], all: true };
+  return null;
 }
 
 /** Empty memory for notifyStep. */
@@ -224,16 +271,36 @@ export function notifyStep(mem, events, { now, me }) {
 
 /**
  * The notifier a PC keeps: the last snapshot and the memory. The first snapshot (start-up, a reload) is
- * only remembered, never reported.
+ * only remembered, never reported. On a shared PC, events that happened while the person wasn't signed in on
+ * it (nobody was, or someone else was) are looked for again when they pick their name: from the board as it
+ * was when they were last signed in, or else as it was about 10 minutes ago (older events aren't shown).
  */
 export function createNotifier() {
   let prev = null;
   let mem = newNotifyMemory();
+  let lastMe = null;
+  let ring = []; // {at, snap}: about one a minute, back to just before 10 minutes ago
+  const lastFor = new Map(); // person -> {at, snap}: the board when they were last signed in here
+  const baselineFor = (me, now) => {
+    const own = lastFor.get(me);
+    if (own && now - own.at <= MAX_AGE_MS) return own.snap;
+    return ring.length ? ring[0].snap : null;
+  };
   return {
     /** A new board snapshot: the notifications to show now. */
-    update(snap, { me, role, now, ownChangeAt = null }) {
-      const events = detectEvents(prev, snap, { me, role, now, ownChangeAt });
+    update(snap, { me, role, now, ownChangeAt = null, ownChanges = [] }) {
+      const ctx = { me, role, now, ownChangeAt, ownChanges };
+      let events = detectEvents(prev, snap, ctx);
+      if (prev && me && me !== lastMe) {
+        const base = baselineFor(me, now);
+        if (base && base !== prev) events = [...detectEvents(base, snap, ctx), ...events];
+      }
+      if (prev === null) ring = [];
       prev = snap;
+      lastMe = me || null;
+      if (me) lastFor.set(me, { at: now, snap });
+      if (!ring.length || now - ring[ring.length - 1].at >= 60000) ring.push({ at: now, snap });
+      while (ring.length > 1 && ring[1].at <= now - MAX_AGE_MS) ring.shift();
       const r = notifyStep(mem, events, { now, me });
       mem = r.mem;
       return r.notes;
@@ -245,7 +312,7 @@ export function createNotifier() {
       return r.notes;
     },
     /** Start over from the next snapshot (nothing before it is reported). */
-    reset() { prev = null; mem = { ...mem, pending: [] }; },
+    reset() { prev = null; ring = []; lastFor.clear(); lastMe = null; mem = { ...mem, pending: [] }; },
     get pending() { return mem.pending.length; },
   };
 }

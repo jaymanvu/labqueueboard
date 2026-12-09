@@ -22,3 +22,20 @@ export async function mirrorLatestBackup(dataRoot, localDir) {
   for (const old of local.slice(0, Math.max(0, local.length - KEEP))) await fsp.rm(path.join(localDir, old)).catch(() => {});
   return { copied: copied ?? latest };
 }
+
+/** This PC's own copies (newest first), for Settings → Restore: [{name, mtimeMs}]. */
+export async function listLocalBackups(localDir) {
+  let names;
+  try { names = (await fsp.readdir(localDir)).filter((n) => DAILY_RE.test(n)); } catch { return []; }
+  const out = [];
+  for (const name of names) {
+    try { out.push({ name, mtimeMs: (await fsp.stat(path.join(localDir, name))).mtimeMs }); } catch { /* gone meanwhile */ }
+  }
+  return out.sort((a, b) => (a.name < b.name ? 1 : -1));
+}
+
+/** Read one of this PC's own copies; only a daily copy's plain file name is accepted. */
+export async function readLocalBackup(localDir, name) {
+  if (typeof name !== 'string' || !DAILY_RE.test(name)) throw Object.assign(new Error('Not a backup name'), { code: 'bad-name' });
+  return fsp.readFile(path.join(localDir, name), 'utf8');
+}

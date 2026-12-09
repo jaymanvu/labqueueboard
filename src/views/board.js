@@ -6,7 +6,7 @@ import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText, forecastFor, riskChip, progressControls, downLine, LEFT_TITLE } from './shared.js';
+import { liveTasks, hours, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText, forecastFor, riskChip, progressControls, downLine, LEFT_TITLE } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar } from './calendar.js';
 import { upIcon, downIcon, openIcon, gripIcon } from './icons.js';
@@ -92,7 +92,7 @@ function revealMoveTime(m) {
 function card(ctx, t, est, q, now, risk = null) {
   const { app, ui, run, draw } = ctx;
   const state = app.state;
-  const left = timeLeft(t, est(t), now);
+  const left = timeLeft(t, est(t), now, state.downtime);
   const leftWords = leftText(left);
   const people = activePeople(state, t.assignee);
   const waiting = t.status === 'waiting';
@@ -111,7 +111,7 @@ function card(ctx, t, est, q, now, risk = null) {
           <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
           ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}${riskChip(risk)}</div>
         <span class="est-wrap"><span class="card-est" data-est>${fmtMinutes(est(t))}</span>
-          ${leftWords ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left title=${LEFT_TITLE}>${leftWords}</span>` : nothing}</span>
+          ${leftWords ? html`<span class="run-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left title=${LEFT_TITLE}>${leftWords}</span>` : nothing}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
       ${t.status === 'in_progress' ? progressControls(ctx, t, { onComplete: () => run(app.setStatus(t.id, 'done')) }) : nothing}
@@ -166,17 +166,31 @@ export function boardView(ctx) {
     }
     const down = f.machines[m].down;
     const ahead = downAhead(state.downtime, m, now)[0];
+    // At risk / Late for their Needed by date in this column: counted in the header, which shows only those cards.
+    const flagged = q.filter((t) => risks.has(t.id));
+    const nLate = flagged.filter((t) => risks.get(t.id).state === 'late').length;
+    const nRisk = flagged.length - nLate;
+    const only = ctx.ui.riskOnly === m && flagged.length > 0;
+    const shownHere = only ? shown.filter((x) => x.pending || risks.has(x.t.id)) : shown;
+    const mins = queueMinutes(q, est, now, state.downtime);
     return html`<section class="col ${down ? 'is-down' : ''}" data-col=${m} data-drop=${m} data-drop-kind="machine" ?data-machine-down=${Boolean(down)}>
       <div class="col-top">
         <div class="col-head"><h2>${m}</h2>
-          <div class="col-meta"><strong data-hours title="Work left in this queue. A running job counts what is left of it: once parts done are recorded, the share of parts still to do">${hoursLeft(queueMinutes(q, est, now))}</strong> · <span data-counts>${queueCounts(q)}</span>
+          <div class="col-meta">${down && f.machines[m].unknown
+            ? html`<strong data-hours class="down-word" title="The machine is down with no back time, so no finish can be given">Finish unknown · ${hours(mins)} of work</strong>`
+            : html`<strong data-hours title="Work left in this queue. A running job counts what is left of it: once parts done are recorded, the share of parts still to do">${hoursLeft(mins)}</strong>`} · <span data-counts>${queueCounts(q)}</span>
             ${down ? nothing : html` · <button class="link-btn down-mark" data-mark-down=${m} aria-label=${`Mark ${m} down…`}
               @click=${() => { leaveCalendar(ctx.ui); openDownForm(ctx.ui, m); ctx.ui.tab = 'calendar'; draw(); }}>Mark down…</button>`}</div></div>
         ${down ? html`<div class="down-box" data-down=${m}>${downLine(down, now, 'down-word')}
             <button class="btn small" data-end-down=${down.id} @click=${() => run(app.endDowntime(down.id))}>Back up — end down time</button></div>`
           : ahead ? html`<div class="down-ahead" data-down-ahead=${m}>${plannedText(ahead, now)}</div>` : nothing}
+        ${flagged.length ? html`<div class="risk-sum" data-risk-sum=${m}>
+          <button class="btn small ${nLate ? 'late' : 'atrisk'}" data-risk-filter=${m} aria-pressed=${only ? 'true' : 'false'}
+            title=${only ? 'Show every card in this column again' : 'Show only the jobs that are At risk or Late for their Needed by date'}
+            @click=${() => { ctx.ui.riskOnly = only ? null : m; draw(); }}>${[nRisk ? `${nRisk} at risk` : '', nLate ? `${nLate} late` : ''].filter(Boolean).join(' · ')}</button>
+          ${only ? html`<span class="status-note" data-risk-only>Showing only these · <button class="link-btn" data-risk-all @click=${() => { ctx.ui.riskOnly = null; draw(); }}>Show all ${q.length}</button></span>` : nothing}</div>` : nothing}
       </div>
-      ${repeat(shown, (x) => (x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.pending ? pendingCard(ctx, x.t) : card(ctx, x.t, est, q, now, risks.get(x.t.id))))}
+      ${repeat(shownHere, (x) => (x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.pending ? pendingCard(ctx, x.t) : card(ctx, x.t, est, q, now, risks.get(x.t.id))))}
       ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       ${done.length ? html`<div class="done-list" data-done><div class="label">Done today</div>
         ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>

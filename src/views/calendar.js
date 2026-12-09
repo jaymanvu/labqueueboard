@@ -120,6 +120,21 @@ function bookedUntil(when) {
   return cut < 0 ? `Booked until ${when}` : html`Booked until ${when.slice(0, cut + 2)}<span class="nowrap">${when.slice(cut + 2)}</span>`;
 }
 
+/**
+ * A machine down with no back time can't place its jobs on the timeline (the lane is shaded as down), so the
+ * lane says how many are waiting and how many of those are At risk or Late ("5 of yours waiting · 1 at risk"),
+ * and in All machines links to that machine's list.
+ */
+function waitingWhileDown(ctx, fm, m, { onlyMine, isMine, risks, big }) {
+  const waiting = fm.blocks.filter((b) => b.unknown && (!onlyMine || isMine(b.task)));
+  if (!waiting.length) return onlyMine ? html`<span class="status-note" data-down-waiting>none of yours waiting</span>` : nothing;
+  const late = waiting.filter((b) => risks.get(b.id) && risks.get(b.id).state === 'late').length;
+  const risk = waiting.filter((b) => risks.get(b.id) && risks.get(b.id).state === 'risk').length;
+  const words = [`${waiting.length} ${onlyMine ? 'of yours ' : ''}waiting`, risk ? `${risk} at risk` : '', late ? `${late} late` : ''].filter(Boolean).join(' · ');
+  return html`<span class="status-note down-waiting ${risk || late ? 'bad' : ''}" data-down-waiting=${m}>${words}${big ? nothing : html` · <button class="link-btn" data-down-list=${m}
+    @click=${() => { ctx.ui.cal.mode = m; ctx.draw(); }}>List them</button>`}</span>`;
+}
+
 function laneSummary(fm) {
   const missing = fm.blocks.filter((b) => b.noEstimate).length;
   // The same words as the TV ("Booked until …"); the time is kept on one line here.
@@ -188,8 +203,9 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
 
   const months = f.days.map((d, i) => ({ d, i })).filter(({ d, i }) => i === 0 || d.date.endsWith('-01'));
   const nowX = x(now);
-  const lanes = machines.map((m) => ({ m, h: laneH, fm: f.machines[m] }));
-  const totalH = lanes.length * laneH + (big ? 0 : tlH);
+  // A machine down with no back time gets room for its "N waiting · N at risk" line.
+  const lanes = machines.map((m) => ({ m, h: laneH + (f.machines[m].unknown && !big ? 26 : 0), fm: f.machines[m] }));
+  const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH);
 
   const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off" style="left:${i * W}px;width:${W}px"></div>`));
   // A running block drawn wider than its time left lies over the start of the next one: that one's label
@@ -241,6 +257,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           <span class="cal-until ${fm.beyond || fm.unknown ? 'bad' : ''}" data-booked-until>${s.until}</span>
           <span class="status-note" data-work>${s.work}${s.missing ? html` · <span class="noest-note" data-missing>${s.missing} with no estimate</span>` : nothing}</span>
           ${big ? downLine(fm.down, now, 'down-word cal-down-head') : nothing}
+          ${fm.unknown ? waitingWhileDown(ctx, fm, m, { onlyMine, isMine, risks, big }) : nothing}
         </div>`;
       })}
       ${big ? nothing : html`<div class="cal-head" data-lane-head=${TASK_LIST} style="height:${tlH}px">

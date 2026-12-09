@@ -4,7 +4,7 @@ import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
 import { plusIcon } from './icons.js';
 import { nameOf } from './shared.js';
-import { addItemDialog, newItemForm } from './taskList.js';
+import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { leaveCalendar } from './calendar.js';
@@ -37,7 +37,7 @@ export function adminView(ctx) {
           <button class="btn small" data-preview="team" @click=${() => { location.hash = 'team'; }}>Team</button>
           <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button>
           <button class="btn small" data-lock @click=${ctx.lock}>Lock</button>
-          <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = newItemForm(state, filteredPerson(ui)); } else { ui.add = newAddForm(state); } draw(); }}>${plusIcon} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
+          <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = openItemForm(ui, state, filteredPerson(ui)); } else { ui.add = newAddForm(state); } draw(); }}>${plusIcon} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
         </div>
       </header>
       ${ui.foldError ? html`<div class="toast" role="alert" data-fold-error>Couldn't move finished tasks into history (${ui.foldError}). They stay on the board, and this is tried again every 5 minutes.</div>` : nothing}

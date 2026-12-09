@@ -3,8 +3,8 @@ import { canEditField, canSetProgress, isTaskList, validDueDate } from '../core/
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
-import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
-import { estimateFor, historyStats } from '../core/estimate.js';
+import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor } from '../core/jobs.js';
+import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
@@ -757,7 +757,7 @@ export function historyRecords(state) {
     const job = state.jobs.get(t.jobNumber);
     if (!job && !isTaskList(t)) continue;
     const comments = (state.comments || []).filter((c) => c.taskId === t.id);
-    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments), weekId: null });
+    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments, state.downtime || []), weekId: null });
   }
   return [...live, ...state.history];
 }
@@ -782,4 +782,37 @@ export function estimateFn(state) {
     if (!job) return null;
     return estimateFor(task, job, statsFor(state, task.jobNumber, groupFor(task.machine, job))).minutes;
   };
+}
+
+/**
+ * The Job library's figures for one job and machine group, and what the Entered / History switch would do,
+ * so the admin sees the effect before choosing:
+ *  - accuracy: how close the last (up to 10) counted tasks were to their own estimates (as on the Stats page);
+ *  - ratio, n: the History estimate is the entered time × ratio (median of actual / entered, current times);
+ *  - change: per machine, minutes of queued work that History adds compared with Entered (live tasks of
+ *    this job without a hand-set estimate; a running task counts what is left of it);
+ *  - suggestMinPerPart: the min per part that would make the entered time match history (setup kept).
+ */
+export function historySwitchEffect(state, jobNumber, group) {
+  const job = state.jobs.get(jobNumber);
+  if (!job) return null;
+  const records = historyRecords(state);
+  const accuracy = estimateAccuracy(historyWindow(records, jobNumber, group, job));
+  const { n, ratio } = statsFor(state, jobNumber, group);
+  const change = {};
+  const now = new Date();
+  if (ratio) {
+    for (const t of state.tasks) {
+      if (t.jobNumber !== jobNumber || !MACHINES.includes(t.machine) || groupFor(t.machine, job) !== group) continue;
+      if (t.estimateOverrideMin != null || isDone(t, state.completions).done) continue;
+      const entered = enteredMinutes(job, t.machine, t.parts);
+      if (entered == null) continue;
+      const a = timeLeft(t, entered, now, state.downtime).minutes || 0;
+      const b = timeLeft(t, Math.round(entered * ratio), now, state.downtime).minutes || 0;
+      change[t.machine] = (change[t.machine] || 0) + (b - a);
+    }
+  }
+  const times = timesFor(job, group === 'cmm' ? 'CMM' : group === 'atosC' ? 'Atos C' : 'Atos Q');
+  const suggestMinPerPart = ratio && times ? Math.round(Number(times.minPerPart) * ratio * 10) / 10 : null;
+  return { accuracy, n, ratio, change, suggestMinPerPart, times };
 }

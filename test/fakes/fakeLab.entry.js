@@ -181,6 +181,12 @@ window.lab = {
   },
   setTvMode: async (on) => { tv.on = on; },
   mirrorBackup: async () => ({ copied: null }),
+  // ?localBackups=1: this PC holds its own copy of the 1 Dec backup.
+  localBackups: {
+    list: async () => ({ dir: 'C:\\Users\\lead\\AppData\\Roaming\\Lab Queue Board\\backups',
+      files: q.get('localBackups') === '1' ? [{ name: 'board-2026-11-30.json', mtimeMs: new Date(2026, 10, 30, 7, 5).getTime() }] : [] }),
+    read: async (name) => (name === 'board-2026-11-30.json' ? { ok: true, value: JSON.stringify(backupSnapshot()) } : { ok: false, code: 'ENOENT', message: 'missing' }),
+  },
   version: async () => '1.0.0-test',
   reload: async () => { location.reload(); },
 };

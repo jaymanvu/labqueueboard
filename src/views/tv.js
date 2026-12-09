@@ -30,10 +30,10 @@ function card(state, t, est, today, now, risk) {
   const at = since(t);
   const note = t.status === 'paused' && at ? ` · Paused since ${fmtClock(new Date(at))}` : '';
   // A running job shows what is left of it (or that it is over its estimate), not its whole estimate.
-  const left = timeLeft(t, est(t), now);
+  const left = timeLeft(t, est(t), now, state.downtime);
   const words = leftText(left);
   // The running time ("Over by 1 h 48 min · 15 min left") gets its own line, so the job name never wraps around it.
-  const time = words ? html`<div class="tv-left ${left.over ? 'overrun' : ''}" data-left>${left.over ? words.replace(/^over/, 'Over') : `~${words}`}</div>` : nothing;
+  const time = words ? html`<div class="tv-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left>${left.stopped || !left.over ? (left.stopped ? words : `~${words}`) : words.replace(/^over/, 'Over')}</div>` : nothing;
   return html`<div class="tv-card ${t.status}" data-card=${t.id}>
     <div class="tv-card-top"><span class="tv-chips"><span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>${dueChip(state, t, today)}${riskChip(risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
     <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleOf(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
@@ -86,6 +86,12 @@ export function lateJobsText(list) {
   return list.length > 2 ? `${shown} and ${list.length - 2} more` : shown;
 }
 
+/** "Booked until Wed 2 Dec, 2:30 pm" with the time kept on one line, so "pm" is never left alone when it wraps. */
+export function keepClock(text) {
+  const m = /(\d{1,2}:\d\d [ap]m)$/.exec(text);
+  return m ? html`${text.slice(0, m.index)}<span class="nowrap" data-clock>${m[1]}</span>` : text;
+}
+
 /** Read-only board for the lab TV. */
 export function tvView(state, { now, timedOut }) {
   const est = estimateFn(state);
@@ -99,7 +105,7 @@ export function tvView(state, { now, timedOut }) {
   const lateNeeded = []; // jobs Late for their Needed by date, named the same way
   const cols = MACHINES.map((m) => {
     const q = orderQueue(live, m);
-    const mins = queueMinutes(q, est, now);
+    const mins = queueMinutes(q, est, now, state.downtime);
     count += q.length;
     const active = q.filter((t) => t.status !== 'waiting');
     const waiting = q.filter((t) => t.status === 'waiting');
@@ -113,14 +119,15 @@ export function tvView(state, { now, timedOut }) {
     const down = fm.down;
     // Down with no back time: no finish can be given, so the big figure says so and the hours go to the small line.
     const unknown = Boolean(down && fm.unknown);
-    const soon = down ? [] : downSoon(state.downtime, m, now);
+    // Planned down time still shows while the machine is down now (under the red line), so it isn't a surprise later.
+    const soon = downSoon(state.downtime, m, now);
     return html`<section class="tv-col ${down ? 'down' : ''}" data-col=${m} ?data-machine-down=${Boolean(down)}>
       <div class="tv-col-head">
         <h2>${m}</h2>
         ${q.length ? html`<div><div class="tv-hours ${unknown ? 'bad' : ''}" data-hours>${unknown ? 'Finish unknown' : hoursLeft(mins)}</div>
           <div class="tv-count" data-counts>${queueCounts(q)}</div></div>` : nothing}
       </div>
-      ${q.length ? html`<div class="tv-until ${fm.beyond || fm.unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : untilText(fm)}</div>` : nothing}
+      ${q.length ? html`<div class="tv-until ${fm.beyond || fm.unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : keepClock(untilText(fm))}</div>` : nothing}
       ${downLine(down, now, 'tv-down')}
       ${soon.map((e) => html`<div class="tv-planned" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
       ${active.length ? active.map((t) => card(state, t, est, today, now, risks.get(t.id))) : down ? nothing : freeCard(state, waiting[0])}

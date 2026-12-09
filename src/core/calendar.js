@@ -140,6 +140,26 @@ export function hoursOn(hours, date, machine) {
   return { open: day ? { start: toMin(day.start), end: toMin(day.end) } : null, change };
 }
 
+/**
+ * Minutes of a machine's lab working hours (weekly hours and schedule changes) inside [from, to) — e.g. how
+ * much of a down time fell in working time. A night or a weekend counts 0.
+ */
+export function labMinutesIn(hours, machine, from, to) {
+  const h = hours && hours.week ? hours : normalizeHours(hours);
+  const a = from.getTime();
+  const b = to.getTime();
+  if (!(b > a)) return 0;
+  let ms = 0;
+  for (let date = fmtIsoDate(from); parseDate(date).getTime() < b; date = addDays(date, 1)) {
+    const { open } = hoursOn(h, date, machine);
+    if (!open) continue;
+    const s = Math.max(a, at(date, open.start).getTime());
+    const e = Math.min(b, at(date, open.end).getTime());
+    if (e > s) ms += e - s;
+  }
+  return ms / 60000;
+}
+
 /** Schedule changes that touch a date (for any machine), in the order they were added. */
 export const changesOn = (hours, date) => hours.changes.filter((c) => c.from <= date && date <= (c.to || c.from));
 
@@ -208,8 +228,8 @@ function lay(hours, machine, from, minutes, limit, down = []) {
  * Minutes a task still needs: its estimate, or for an In progress task the estimate minus the time
  * already worked, never below 0 (the shared timeLeft rule). Null when the task has no estimate.
  */
-export function remainingMinutes(task, estimate, now) {
-  return timeLeft(task, estimate, now).minutes;
+export function remainingMinutes(task, estimate, now, downtime = null) {
+  return timeLeft(task, estimate, now, downtime).minutes;
 }
 
 /**
@@ -239,12 +259,12 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
     let unknown = false;
     for (const task of orderQueue(live, m)) {
       const estimate = estimateOf(task);
-      const left = timeLeft(task, estimate, now);
+      const left = timeLeft(task, estimate, now, downtime);
       const minutes = left.minutes;
       const noEstimate = minutes === null;
       total += noEstimate ? 0 : minutes;
       if (unknown) {
-        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: null, end: null, segments: [], noEstimate, beyond: false, unknown: true, running: left.running, over: left.over });
+        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: null, end: null, segments: [], noEstimate, beyond: false, unknown: true, running: left.running, over: left.over, stopped: Boolean(left.stopped) });
         continue;
       }
       // Where the next working minute is: a block with no time sits there with no length.
@@ -252,7 +272,7 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       if (placed.blocked) {
         // Down with no back time: this task (and everything after it) can't be given a finish.
         unknown = true;
-        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: placed.segments.length ? placed.segments[0].start : null, end: null, segments: placed.segments, noEstimate, beyond: false, unknown: true, running: left.running, over: left.over });
+        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: placed.segments.length ? placed.segments[0].start : null, end: null, segments: placed.segments, noEstimate, beyond: false, unknown: true, running: left.running, over: left.over, stopped: Boolean(left.stopped) });
         continue;
       }
       const startAt = placed.segments.length ? placed.segments[0].start : placed.end;
@@ -260,7 +280,7 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       blocks.push({
         task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes,
         start: startAt, end: late ? null : placed.end, segments: placed.segments, noEstimate, beyond: late, unknown: false,
-        running: left.running, over: left.over,
+        running: left.running, over: left.over, stopped: Boolean(left.stopped),
       });
       if (late) beyond = true;
       cursor = placed.end;

@@ -28,10 +28,19 @@ export const hoursLeft = (min) => `${hours(min)} left`;
 /**
  * For a running task (from timeLeft in core/estimate.js): "25 min left", or "over by 1 h 2 min" once it has
  * run past its estimate ("over by 10 min · 15 min left" when parts done say some are still to do). Null for
- * a task that isn't running or has no estimate.
+ * a task that isn't running or has no estimate. While its machine is down: "Stopped — machine down · 25 min left"
+ * (the time worked leaves the down time out, so it doesn't run over while it can't be worked on).
  */
 export function leftText(info) {
-  if (!info || !info.running || info.minutes === null) return null;
+  if (!info || !info.running) return null;
+  // The machine is down: the job is not being worked on, so its time stands still. Say so first.
+  if (info.stopped) return info.minutes === null ? STOPPED_WORDS : `${STOPPED_WORDS} · ${leftWords(info)}`;
+  if (info.minutes === null) return null;
+  return leftWords(info);
+}
+/** What a running job's card says while its machine is down. */
+export const STOPPED_WORDS = 'Stopped — machine down';
+function leftWords(info) {
   // With parts done recorded, a job can be over its estimate and still have parts to do: say both.
   if (info.over > 0) return info.progress && info.minutes > 0 ? `over by ${_fmtMinutes(info.over)} · ${_fmtMinutes(info.minutes)} left` : `over by ${_fmtMinutes(info.over)}`;
   return `${_fmtMinutes(info.minutes)} left`;
@@ -194,19 +203,40 @@ export function progressControls(ctx, t, { onComplete = null } = {}) {
   const of = t.parts || 0;
   const pct = of ? Math.round((done / of) * 100) : 0;
   const set = (e) => {
+    clearPartsDraft(t.id);
     const n = Number(e.target.value);
     if (e.target.value.trim() === '' || !Number.isInteger(n) || n < 0) { e.target.value = String(done); return; }
     run(app.setPartsDone(t.id, Math.min(n, of)));
+  };
+  // A number typed without Enter is saved after a short pause (and before the name times out on a shared PC),
+  // so it is never silently dropped.
+  const typed = (e) => {
+    const input = e.target;
+    clearPartsDraft(t.id);
+    const save = () => { partsDrafts.delete(t.id); if (input.isConnected || input.value.trim() !== '') set({ target: input }); };
+    partsDrafts.set(t.id, { timer: setTimeout(save, PARTS_SAVE_MS), save });
   };
   return _html`<div class="progress edit" data-progress-edit=${t.id} data-progress=${`${done}/${of}`}>
     <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${of} aria-valuenow=${done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
     <span class="progress-set">
       <button class="btn small" data-parts-minus aria-label="One part fewer done" ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−1</button>
       <input name="partsDone" type="number" inputmode="numeric" min="0" max=${of} aria-label="Parts done" .value=${String(done)}
-        @change=${set} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
+        @input=${typed} @change=${set} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
       <span class="progress-words">of ${of} parts done</span>
       <button class="btn small" data-parts-plus aria-label="One more part done" ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+1</button>
     </span>${of > 0 && done >= of ? allPartsDone(of, onComplete) : _nothing}</div>`;
+}
+
+/** Parts-done numbers typed but not saved yet, by task id: {timer, save}. */
+const partsDrafts = new Map();
+const PARTS_SAVE_MS = 1500;
+function clearPartsDraft(id) {
+  const d = partsDrafts.get(id);
+  if (d) { clearTimeout(d.timer); partsDrafts.delete(id); }
+}
+/** Save every parts-done number typed but not saved yet (before the name on a shared PC is cleared). */
+export function flushPartsDrafts() {
+  for (const [id, d] of [...partsDrafts]) { clearTimeout(d.timer); partsDrafts.delete(id); d.save(); }
 }
 
 /** At N of N parts done the job is still In progress until someone marks it complete: say so. */
@@ -216,7 +246,7 @@ function allPartsDone(of, onComplete) {
 }
 
 /** The words on a running job's time left. */
-export const LEFT_TITLE = 'Time left: the estimate minus the time worked, or once parts done are recorded, the share of parts still to do';
+export const LEFT_TITLE = 'Time left: the estimate minus the time worked (time the machine was down does not count), or once parts done are recorded, the share of parts still to do';
 
 /** The red "Down — Calibration, back 2:00 pm" line for a machine that is down now (nothing otherwise). */
 export function downLine(entry, now, cls = 'down-line') {

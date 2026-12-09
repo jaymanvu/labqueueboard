@@ -62,6 +62,26 @@ export function repeatFromFields(f, dueDate) {
   return { repeat, error: problem ? REPEAT_PROBLEM[problem] : null };
 }
 
+const itemTyped = (f) => Boolean(f && ((f.title || '').trim() || (f.description || '').trim()));
+
+/**
+ * Close the Add item form without losing what was typed: it is kept for the person using the PC and comes back
+ * the next time they open Add item (another person on a shared PC gets an empty form).
+ */
+export function putItemAway(ui, who) {
+  const f = ui.addItem;
+  if (f && who && itemTyped(f)) { f.keepOpenNote = false; (ui.itemDrafts ||= {})[who] = f; }
+  ui.addItem = null;
+}
+
+/** The Add item form: this person's unsaved one if there is one, else a new one. */
+export function openItemForm(ui, state, assignee = '') {
+  const me = state.me.userId;
+  const kept = me && ui.itemDrafts && ui.itemDrafts[me];
+  if (kept) { delete ui.itemDrafts[me]; kept.restored = true; return kept; }
+  return newItemForm(state, assignee);
+}
+
 /** Add a Task List item (admin: for anyone; team: for themselves). */
 export function addItemDialog(ctx) {
   const { app, ui, draw, run } = ctx;
@@ -84,7 +104,15 @@ export function addItemDialog(ctx) {
     : newJob && !f.newJobPart.trim() ? `Job ${jn} is new: enter its part name.`
     : !validDueDate(f.dueDate || null) ? 'That due date is not a real date: pick it again, or leave it blank.'
     : rep.error;
-  const close = () => { ui.addItem = null; draw(); };
+  // Close (×, Esc) keeps what was typed for this person; Cancel throws it away; a tap beside the form does
+  // nothing while something is typed (it is too easy to do by accident on a tablet).
+  const close = () => { putItemAway(ui, state.me.userId); draw(); };
+  const cancel = () => { ui.addItem = null; draw(); };
+  const backdrop = (e) => {
+    if (e.target !== e.currentTarget) return;
+    if (itemTyped(f)) { f.keepOpenNote = true; draw(); return; }
+    close();
+  };
   const submit = (confirmed = false) => {
     f.tried = true;
     if (error || f.busy) { draw(); return; }
@@ -101,9 +129,11 @@ export function addItemDialog(ctx) {
     }).then(() => { if (ui.addItem === f) ui.addItem = null; draw(); }).finally(() => { f.busy = false; }));
   };
   const people = activePeople(state);
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="item-title" data-dialog="item">
       <div class="top"><h2 id="item-title">Add Task List item</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
+      ${f.restored ? html`<p class="status-note" data-item-restored>What you typed before is back.</p>` : nothing}
+      ${f.keepOpenNote && itemTyped(f) ? html`<p class="form-error" role="alert" data-keep-open>What you typed isn't saved yet, so the form stayed open. Use Add item, or Close to keep it for later, or Cancel to throw it away.</p>` : nothing}
       <label class="big-field">Title<input name="title" .value=${f.title} @input=${set('title')} placeholder="e.g. Calibrate height gauge"></label>
       <div class="grid2">
         <div class="big-field"><label class="big-field">Job number<input name="jobNumber" inputmode="numeric" placeholder="${GENERAL_JOB} = odd jobs" .value=${f.jobNumber} @input=${set('jobNumber')}></label>
@@ -127,7 +157,7 @@ export function addItemDialog(ctx) {
       ${f.confirmNewJob && newJob && !error ? newJobConfirm(j, f.newJobPart.trim(), {
         yesLabel: 'Add the job and the item', onYes: () => submit(true), onNo: () => { f.confirmNewJob = false; draw(); },
       }) : nothing}
-      <div class="actions"><button class="btn" @click=${close}>Cancel</button><button class="btn primary" data-submit-item ?disabled=${f.busy || (f.confirmNewJob && newJob && !error)} @click=${() => submit()}>Add item</button></div>
+      <div class="actions"><button class="btn" data-cancel-item @click=${cancel}>Cancel</button><button class="btn primary" data-submit-item ?disabled=${f.busy || (f.confirmNewJob && newJob && !error)} @click=${() => submit()}>Add item</button></div>
     </div></div>`;
 }
 

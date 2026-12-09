@@ -22,6 +22,19 @@ export function newAddForm(state) {
 const positive = (s) => s.trim() !== '' && Number.isFinite(Number(s)) && Number(s) > 0;
 const wholePositive = (s) => /^\d+$/.test(s.trim()) && Number(s) > 0;
 
+/**
+ * Parts typed as parts, in shots, without ever saying "0.5 shots": "= 2 shots at 16 per shot", "8 of 16 cavities
+ * (1 shot)", or "= 2 shots and 4 parts at 16 per shot".
+ */
+export function shotsWords(parts, perShot) {
+  const n = Math.floor(parts / perShot);
+  const r = parts % perShot;
+  const shots = (k) => `${k} shot${k === 1 ? '' : 's'}`;
+  if (!r) return `= ${shots(n)} at ${perShot} per shot`;
+  if (!n) return `${parts} of ${perShot} cavities (1 shot)`;
+  return `= ${shots(n)} and ${r} part${r === 1 ? '' : 's'} at ${perShot} per shot`;
+}
+
 /** Everything the dialog shows, worked out from the form and the board state. */
 export function deriveAddForm(state, f) {
   const jobNumber = normalizeJobNumber(f.job);
@@ -169,7 +182,7 @@ export function addTaskDialog(ctx) {
           <div class="seg two" role="group" aria-label="Quantity unit">
             ${['parts', 'shots'].map((u) => html`<button type="button" data-unit=${u} aria-pressed=${f.unit === u ? 'true' : 'false'} @click=${() => { f.unit = u; draw(); }}>${u === 'parts' ? 'Parts' : 'Shots'}</button>`)}
           </div></div>
-        <span class="status-note" data-parts-line>${d.parts && f.unit === 'shots' ? `= ${d.parts} parts` : d.parts && d.job && d.job.partsPerShot ? `= ${Math.round((d.parts / d.job.partsPerShot) * 10) / 10} shots at ${d.job.partsPerShot} per shot` : ''}</span>
+        <span class="status-note" data-parts-line>${d.parts && f.unit === 'shots' ? `= ${d.parts} parts` : d.parts && d.job && d.job.partsPerShot ? shotsWords(d.parts, d.job.partsPerShot) : ''}</span>
       </div>
       <div class="grid2">
         <label class="big-field">Reason<select name="reason" .value=${f.reason} @change=${set('reason')}>

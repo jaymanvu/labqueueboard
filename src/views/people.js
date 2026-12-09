@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { OTHER_REASON, OPEN_LABEL } from '../core/constants.js';
-import { upIcon } from './icons.js';
+import { upIcon, downIcon } from './icons.js';
 import { activePeople, plural } from './shared.js';
 
 /** People & reasons tab. */
@@ -62,6 +62,7 @@ export function peopleView(ctx) {
       <div class="list">${reasons.map((r, i) => html`<div class="list-row" data-reason=${r}>
         <span class="grow">${r}</span>
         <button class="icon-btn" data-reason-up aria-label="Move ${r} up" ?disabled=${i === 0} @click=${() => { const a = [...reasons]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setReasons(a); }}>${upIcon}</button>
+        <button class="icon-btn" data-reason-down aria-label="Move ${r} down" ?disabled=${i === reasons.length - 1} @click=${() => { const a = [...reasons]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; setReasons(a); }}>${downIcon}</button>
         <button class="btn small" data-reason-remove aria-label="Remove ${r}" @click=${() => setReasons(reasons.filter((x) => x !== r))}>Remove</button>
       </div>`)}
         <div class="list-row" data-reason-other><span class="grow muted">${OTHER_REASON} (always last)</span></div></div>

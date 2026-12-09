@@ -9,14 +9,22 @@ export { backupStatus } from '../app/backupStatus.js';
 export function settingsView(ctx) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
-  const s = (ui.settings ||= { backups: null, restoreError: null, pending: null, pinMsg: null, restored: null });
+  const s = (ui.settings ||= { backups: null, local: null, restoreError: null, pending: null, pinMsg: null, restored: null });
   if (s.backups === null) {
     s.backups = [];
     ctx.listBackups().then((list) => { s.backups = list; draw(); }, () => { s.backups = []; draw(); });
   }
+  if (s.local === null && ctx.listLocalBackups) {
+    s.local = { dir: null, list: [] };
+    ctx.listLocalBackups().then((r) => { s.local = r || { dir: null, list: [] }; draw(); }, () => { s.local = { dir: null, list: [] }; draw(); });
+  }
   const size = Math.round(JSON.stringify(buildSnapshot(state)).length / 1024);
-  async function pickBackup(b) {
-    const snap = parseSnapshot(await ctx.readBackup(b.name));
+  async function pickBackup(b, { local = false } = {}) {
+    let text;
+    try { text = await (local ? ctx.readLocalBackup(b.name) : ctx.readBackup(b.name)); } catch (e) {
+      s.restoreError = `Couldn't read that backup (${e.code || e.message}).`; s.pending = null; draw(); return;
+    }
+    const snap = parseSnapshot(text);
     s.restored = null;
     if (snap.error) { s.restoreError = snap.error; s.pending = null; } else { s.restoreError = null; s.pending = { ...b, snap }; }
     draw();
@@ -61,8 +69,14 @@ export function settingsView(ctx) {
       <p class="status-note">Every day one PC saves a dated copy in <code>backups/</code> (kept 90 days) and moves history older than 12 months to <code>archive/</code>. Admin PCs also keep the last 14 copies on their own disk.</p>
       <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>Change folder or how this PC is used…</button>
       <div class="panel-head"><h2>Restore from a backup</h2></div>
-      ${s.backups.length ? html`<div class="list">${s.backups.slice(0, 14).map((b) => html`<div class="list-row"><span class="grow">${b.label}</span>
+      <h3 class="sub-head">In the data folder</h3>
+      ${s.backups.length ? html`<div class="list" data-backup-list>${s.backups.slice(0, 14).map((b) => html`<div class="list-row"><span class="grow" data-backup-label>${b.label}</span>
         <button class="btn small" data-restore=${b.name} @click=${() => pickBackup(b)}>Restore…</button></div>`)}</div>` : html`<p class="empty">No daily backups yet.</p>`}
+      ${s.local ? html`<h3 class="sub-head">This PC's copies</h3>
+        <p class="status-note" data-local-dir>The last 14 daily copies this admin PC keeps on its own disk${s.local.dir ? html`, in <code>${s.local.dir}</code>` : ''}, in case the data folder is lost.</p>
+        ${s.local.list.length ? html`<div class="list" data-local-backups>${s.local.list.map((b) => html`<div class="list-row"><span class="grow">${b.label}</span>
+          <button class="btn small" data-restore-local=${b.name} @click=${() => pickBackup(b, { local: true })}>Restore…</button></div>`)}</div>`
+          : html`<p class="empty" data-no-local>No copies on this PC yet.</p>`}` : nothing}
       ${s.restoreError ? html`<p class="form-error" role="alert" data-import-error>${s.restoreError}</p>` : nothing}
       ${s.restored ? html`<p class="status-note" data-restored>Board restored from ${s.restored.label}. The board as it was before is kept in the list above ("saved before a restore") if you need to go back.</p>` : nothing}
       ${s.pending ? html`<div class="restore-confirm" data-restore-confirm>

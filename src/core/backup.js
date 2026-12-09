@@ -145,17 +145,33 @@ export function beforeRestoreName(now) {
   return `before-restore-${fmtIsoDate(now)}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
 }
 
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 'YYYY-MM-DD' -> "Tue 1 Dec 2026". */
+const dayLabel = (iso) => { const [y, m, d] = iso.split('-').map(Number); const dt = new Date(y, m - 1, d); return `${DAY_SHORT[dt.getDay()]} ${d} ${MONTH_SHORT[m - 1]} ${y}`; };
+/** A real file time (not a test counter or a missing one), as "7:02 am" when it is on that day. */
+const timeOnDay = (ms, iso) => {
+  if (!(Number(ms) > Date.UTC(2000, 0, 1))) return null;
+  const d = new Date(Number(ms));
+  return fmtIsoDate(d) === iso ? fmtHhmm(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`) : null;
+};
+
 /**
- * The backups a restore can pick from, newest first: daily copies and copies saved before a restore.
+ * The backups a restore can pick from, newest first: daily copies and copies saved before a restore, in words
+ * ("Tue 1 Dec 2026, 7:02 am · daily copy", "Tue 8 Dec 2026, 10:42 am · saved before a restore"). Takes file names,
+ * or {name, mtimeMs} so a daily copy can say what time it was made.
  * @returns {{name: string, label: string}[]}
  */
-export function restorableBackups(names) {
+export function restorableBackups(files) {
   const out = [];
-  for (const name of names) {
-    const m = BACKUP_FILE_RE.exec(name);
+  for (const f of files) {
+    const name = typeof f === 'string' ? f : f && f.name;
+    const m = BACKUP_FILE_RE.exec(name || '');
     if (!m) continue;
-    if (m[1]) out.push({ name, key: `${m[1]} 99`, label: m[1] });
-    else out.push({ name, key: `${m[2]} ${m[3]}${m[4]}${m[5]}`, label: `${m[2]} ${fmtHhmm(`${m[3]}:${m[4]}`)} · saved before a restore` });
+    if (m[1]) {
+      const time = timeOnDay(f && f.mtimeMs, m[1]);
+      out.push({ name, key: `${m[1]} 99`, label: `${dayLabel(m[1])}${time ? `, ${time}` : ''} · daily copy` });
+    } else out.push({ name, key: `${m[2]} ${m[3]}${m[4]}${m[5]}`, label: `${dayLabel(m[2])}, ${fmtHhmm(`${m[3]}:${m[4]}`)} · saved before a restore` });
   }
   return out.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0)).map(({ name, label }) => ({ name, label }));
 }

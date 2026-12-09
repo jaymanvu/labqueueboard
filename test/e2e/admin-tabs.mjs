@@ -6,7 +6,8 @@ export const tests = {
     assert.equal(await est(page, 'm2'), '1 h 8 min');
     await page.click('[data-tab="jobs"]');
     const cmm2238 = page.locator('[data-job="2238"] [data-group="cmm"]');
-    assert.equal((await cmm2238.locator('[data-hist]').textContent()).trim(), '+18% vs entered · 4 tasks');
+    // n2 L4: measured against each task's own estimate, as on the Stats page (was "+18% vs entered").
+    assert.equal((await cmm2238.locator('[data-hist]').textContent()).trim(), '+18% vs their estimates · 4 tasks');
     assert.equal(await cmm2238.locator('[data-from="history"]').isDisabled(), false);
     const cmm3071 = page.locator('[data-job="3071"] [data-group="cmm"]');
     assert.equal((await cmm3071.locator('[data-hist]').textContent()).trim(), '0 of 3 tasks');

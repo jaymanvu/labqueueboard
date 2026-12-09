@@ -4,22 +4,17 @@ import { MACHINES, TASK_LIST } from './constants.js';
 import { fmtIsoDate } from './format.js';
 import { isoWeekId } from './time.js';
 import { csvCell } from './backup.js';
+import { labMinutesIn } from './calendar.js';
+import { estimateAccuracy, CLOSE_PCT } from './estimate.js';
 
+export { CLOSE_PCT };
 export const STAT_RANGES = [4, 12, 26];
-/** An estimate counts as close when the actual time is within this many percent of it. */
-export const CLOSE_PCT = 20;
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const timeOf = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 
-function median(xs) {
-  if (!xs.length) return null;
-  const a = [...xs].sort((p, q) => p - q);
-  const n = a.length;
-  return n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2;
-}
 const mean = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 /** Monday 00:00 (local) of the week holding `d`. */
@@ -66,16 +61,31 @@ export function downHoursIn(downtime, machine, from, to, now) {
 }
 
 /**
+ * Hours of down time for a machine inside [from, to) that fell in the lab's working hours (settings/hours),
+ * up to now: a breakdown over a night counts only the working hours it took, not the 16 hours of the night.
+ */
+export function downLabHoursIn(downtime, hours, machine, from, to, now) {
+  const end = Math.min(to.getTime(), now.getTime());
+  let min = 0;
+  for (const e of downtime || []) {
+    if (e.machine !== machine) continue;
+    const a = Math.max(timeOf(e.from) ?? Infinity, from.getTime());
+    const b = Math.min(e.to ? (timeOf(e.to) ?? end) : end, end);
+    if (b > a) min += labMinutesIn(hours, machine, new Date(a), new Date(b));
+  }
+  return min / 60;
+}
+
+/**
  * Figures for one machine (or all machines) over a set of finished records.
  * Every record counts for throughput (jobs, parts, hours, times); records marked "not counted" in History
  * (excluded) are left out of estimate accuracy only.
  */
-export function machineRow(records, downHours = 0) {
+export function machineRow(records, downHours = 0, downLabHours = null) {
   let parts = 0;
   let minutes = 0;
   const waits = [];
   const flows = [];
-  const diffs = [];
   let excluded = 0;
   for (const r of records) {
     parts += Number(r.parts) || 0;
@@ -85,9 +95,10 @@ export function machineRow(records, downHours = 0) {
     const finished = timeOf(r.finishedAt);
     if (added !== null && started !== null && started >= added) waits.push((started - added) / HOUR_MS);
     if (added !== null && finished !== null && finished >= added) flows.push((finished - added) / HOUR_MS);
-    if (r.excluded) { excluded += 1; continue; }
-    if (r.actualMin != null && Number(r.estimatedMin) > 0) diffs.push(((r.actualMin - r.estimatedMin) / r.estimatedMin) * 100);
+    if (r.excluded) excluded += 1;
   }
+  // Estimate accuracy: each record against its own estimate, the same measure as the Job library.
+  const acc = estimateAccuracy(records);
   return {
     jobs: records.length,
     parts,
@@ -96,11 +107,12 @@ export function machineRow(records, downHours = 0) {
     waitN: waits.length,
     avgFlowH: mean(flows),
     flowN: flows.length,
-    compared: diffs.length,
-    medianPct: median(diffs),
-    withinShare: diffs.length ? diffs.filter((d) => Math.abs(d) <= CLOSE_PCT).length / diffs.length : null,
+    compared: acc.compared,
+    medianPct: acc.medianPct,
+    withinShare: acc.withinShare,
     excluded,
     downHours,
+    downLabHours: downLabHours ?? downHours,
   };
 }
 
@@ -119,11 +131,12 @@ export function taskListRow(records) {
 
 /**
  * Lab stats for the last `weeks` weeks (this week included).
- * @param {{records: object[], downtime: object[], now: Date, weeks?: number}} opts
- *   records: finished work (historyRecords); downtime: the machine down time list (settings/downtime).
+ * @param {{records: object[], downtime: object[], hours?: object, now: Date, weeks?: number}} opts
+ *   records: finished work (historyRecords); downtime: the machine down time list (settings/downtime);
+ *   hours: the lab hours (settings/hours, normal hours when missing) for down time in working hours.
  * @returns {{weeks, machines: {[m]: {byWeek: row[], total: row}}, all: {byWeek, total}, taskList: {byWeek, total}, excluded: number}}
  */
-export function labStats({ records, downtime = [], now, weeks = 12 }) {
+export function labStats({ records, downtime = [], hours = null, now, weeks = 12 }) {
   const ws = statWeeks(now, weeks);
   const from = ws[0].start.getTime();
   const to = ws[ws.length - 1].end.getTime();
@@ -135,15 +148,18 @@ export function labStats({ records, downtime = [], now, weeks = 12 }) {
   const machines = {};
   const allWeeks = ws.map(() => []);
   const downAll = ws.map(() => 0);
+  const labAll = ws.map(() => 0);
   for (const m of MACHINES) {
     const mine = inRange.filter((r) => r.machine === m);
     const byWeekRecs = ws.map(() => []);
     for (const r of mine) { const i = weekIndex(r); byWeekRecs[i].push(r); allWeeks[i].push(r); }
     const downs = ws.map((w) => downHoursIn(downtime, m, w.start, w.end, now));
+    const labs = ws.map((w) => downLabHoursIn(downtime, hours, m, w.start, w.end, now));
     downs.forEach((h, i) => { downAll[i] += h; });
+    labs.forEach((h, i) => { labAll[i] += h; });
     machines[m] = {
-      byWeek: byWeekRecs.map((rs, i) => machineRow(rs, downs[i])),
-      total: machineRow(mine, downs.reduce((s, h) => s + h, 0)),
+      byWeek: byWeekRecs.map((rs, i) => machineRow(rs, downs[i], labs[i])),
+      total: machineRow(mine, downs.reduce((s, h) => s + h, 0), labs.reduce((s, h) => s + h, 0)),
     };
   }
   const allRecs = inRange.filter((r) => MACHINES.includes(r.machine));
@@ -153,7 +169,7 @@ export function labStats({ records, downtime = [], now, weeks = 12 }) {
   return {
     weeks: ws,
     machines,
-    all: { byWeek: allWeeks.map((rs, i) => machineRow(rs, downAll[i])), total: machineRow(allRecs, downAll.reduce((s, h) => s + h, 0)) },
+    all: { byWeek: allWeeks.map((rs, i) => machineRow(rs, downAll[i], labAll[i])), total: machineRow(allRecs, downAll.reduce((s, h) => s + h, 0), labAll.reduce((s, h) => s + h, 0)) },
     taskList: { byWeek: itemWeeks.map(taskListRow), total: taskListRow(items) },
     excluded: allRecs.filter((r) => r.excluded).length,
   };
@@ -194,9 +210,9 @@ export function axisLabelIndexes(n, step, minGap = 72) {
 /** The stats as CSV: one row per machine (and All machines) per week plus a Total row, then the Task List. */
 export function csvForStats(stats) {
   const head = ['Week starting', 'Week', 'Machine', 'Jobs completed', 'Parts measured', 'Measured hours', 'Average wait from added to started (h)',
-    'Average time from added to finished (h)', 'Estimates compared', 'Median difference from estimate (%; + = took longer than estimated)', 'Within ±20% of estimate (%)', 'Down time (h)'];
+    'Average time from added to finished (h)', 'Estimates compared', 'Median difference from estimate (%; + = took longer than estimated)', 'Within ±20% of estimate (%)', 'Down time, clock hours (h)', 'Down time in lab working hours (h)'];
   const line = (wk, id, m, r) => [wk, id, m, r.jobs, r.parts, hoursNum(r.hours), hoursNum(r.avgWaitH), hoursNum(r.avgFlowH), r.compared,
-    r.medianPct === null ? '' : Math.round(r.medianPct), r.withinShare === null ? '' : Math.round(r.withinShare * 100), hoursNum(r.downHours)];
+    r.medianPct === null ? '' : Math.round(r.medianPct), r.withinShare === null ? '' : Math.round(r.withinShare * 100), hoursNum(r.downHours), hoursNum(r.downLabHours)];
   const rows = [head];
   for (const [m, s] of [...Object.entries(stats.machines), ['All machines', stats.all]]) {
     stats.weeks.forEach((w, i) => rows.push(line(fmtIsoDate(w.start), w.id, m, s.byWeek[i])));

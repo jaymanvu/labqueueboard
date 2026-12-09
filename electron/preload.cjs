@@ -31,6 +31,11 @@ contextBridge.exposeInMainWorld('lab', {
   },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),
+  // This PC's own copies of the daily backups: {dir, files: [{name, mtimeMs}]}, and reading one ({ok, value}).
+  localBackups: {
+    list: () => ipcRenderer.invoke('backup:local:list'),
+    read: (name) => ipcRenderer.invoke('backup:local:read', name),
+  },
   version: () => ipcRenderer.invoke('app:version'),
   reload: () => ipcRenderer.invoke('app:reload'),
 });
