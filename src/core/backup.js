@@ -22,6 +22,8 @@ export function buildSnapshot(state, now = new Date()) {
     comments: state.comments || [],
     // Lab hours for the Calendar View (absent while the lab still uses the normal hours).
     ...(state.hoursDoc ? { hours: state.hoursDoc } : {}),
+    // Machine down time (absent while none was ever entered).
+    ...(state.downtimeDoc ? { downtime: state.downtimeDoc } : {}),
   };
 }
 
@@ -67,6 +69,14 @@ export function parseSnapshot(text) {
       if (!isObj(c) || typeof c.id !== 'string' || !SAFE.test(c.id) || typeof c.from !== 'string') return { error: 'A schedule change in the backup is invalid.' };
     }
   } else delete snap.hours;
+  // Older backups have no machine down time either (restoring one keeps the current down time).
+  if (snap.downtime !== undefined && snap.downtime !== null) {
+    const d = snap.downtime;
+    if (!isObj(d) || (d.list !== undefined && !Array.isArray(d.list))) return { error: 'The machine down time in the backup is invalid.' };
+    for (const e of d.list || []) {
+      if (!isObj(e) || typeof e.id !== 'string' || !SAFE.test(e.id) || !MACHINES.includes(e.machine) || typeof e.from !== 'string') return { error: 'A down time entry in the backup is invalid.' };
+    }
+  } else delete snap.downtime;
   return snap;
 }
 

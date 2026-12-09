@@ -46,8 +46,11 @@ export function splitDone(items, { isDone, idOf, placed = {} }) {
  * them, the description and comments; the due date and repeat only on items they added themselves
  * (a due date the admin set stays fixed — they comment to ask for a new one). Machine tasks: nothing.
  * Title and job number: Task List items only; the admin, or the assignee on an item they added themselves.
+ * Needed by and Requested by: machine tasks only, the admin.
  */
 export function canEditField(field, task, { role, me }) {
+  // Needed by and Requested by: machine tasks only, set by the admin.
+  if (field === 'neededBy' || field === 'requestedBy') return role === 'admin' && Boolean(task) && !isTaskList(task);
   if (field === 'title' || field === 'jobNumber') {
     // Only Task List items have their own title (a machine task shows its job and part).
     if (!isTaskList(task)) return false;
@@ -74,4 +77,14 @@ export function validDueDate(v) {
   const [y, m, d] = v.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+/**
+ * Who may record parts done on a task: the admin, or the person it is assigned to (team member), and only
+ * while it is In progress on a machine.
+ */
+export function canSetProgress(task, { role, me }) {
+  if (!task || isTaskList(task) || task.status !== 'in_progress') return false;
+  if (role === 'admin') return true;
+  return role === 'team' && Boolean(me) && task.assignee === me;
 }

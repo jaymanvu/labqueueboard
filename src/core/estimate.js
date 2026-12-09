@@ -48,16 +48,35 @@ export function estimateFor(task, job, stats) {
 }
 
 /**
+ * Parts done on a task as {done, of}, or null when no progress has been recorded (no partsDone, 0, or a
+ * task with no part count). `done` is kept within 0..of.
+ */
+export function progressOf(task) {
+  const of = Number(task && task.parts);
+  const done = Number(task && task.partsDone);
+  if (!Number.isInteger(of) || of <= 0 || !Number.isInteger(done) || done <= 0) return null;
+  return { done: Math.min(done, of), of };
+}
+
+/**
  * Time left on a task, the one rule every screen uses (board and team column totals, the TV and the
- * Calendar View). An In progress task needs its estimate minus the time worked so far, never below 0;
- * once it has run past its estimate, `over` says by how much. Any other task needs its whole estimate.
- * @returns {{minutes: number|null, worked: number, over: number, running: boolean}} minutes: null with no estimate
+ * Calendar View). When parts done have been recorded (partsDone), what is left is the estimate times the
+ * share of parts still to do: estimate × (1 − partsDone / parts). Otherwise an In progress task needs its
+ * estimate minus the time worked so far, never below 0. `over` says how far a running task has run past
+ * its estimate (with progress it can be over and still have parts left). Any other task without progress
+ * needs its whole estimate.
+ * @returns {{minutes: number|null, worked: number, over: number, running: boolean, progress?: {done, of}}} minutes: null with no estimate
  */
 export function timeLeft(task, estimate, now) {
   const running = task.status === 'in_progress';
   if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running };
+  const progress = progressOf(task);
+  const worked = running ? actualMinutes(task.statusLog, now.toISOString()) || 0 : 0;
+  if (progress) {
+    const minutes = Math.max(0, estimate * (1 - progress.done / progress.of));
+    return { minutes, worked, over: running ? Math.max(0, worked - estimate) : 0, running, progress };
+  }
   if (!running) return { minutes: Math.max(0, estimate), worked: 0, over: 0, running };
-  const worked = actualMinutes(task.statusLog, now.toISOString()) || 0;
   return { minutes: Math.max(0, estimate - worked), worked, over: Math.max(0, worked - estimate), running };
 }
 

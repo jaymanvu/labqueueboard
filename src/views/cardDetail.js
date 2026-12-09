@@ -6,7 +6,7 @@ import { canEditField, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural, statusLabel, doneByText } from './shared.js';
+import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { closeIcon, checkIcon, editIcon } from './icons.js';
 
@@ -43,6 +43,24 @@ export function cardDetail(ctx) {
     try { e.preventDefault(); e.target.focus(); e.target.showPicker(); } catch { /* not allowed here: typing still works */ }
   };
   const people = activePeople(state);
+  const risk = isItem || done.done ? null : forecastFor(state).risks.get(t.id);
+  // Needed by and Requested by (machine tasks, admin): saved on leaving the box or Enter, like the due date.
+  const saveNeeded = (input) => {
+    const v = input.value || null;
+    if ((input.validity && input.validity.badInput) || !validDueDate(v)) {
+      input.value = t.neededBy || '';
+      c.neededError = true; draw();
+      return;
+    }
+    if (c.neededError) { c.neededError = false; draw(); }
+    if (v === (t.neededBy || null)) return;
+    run(app.updateCard(t.id, { neededBy: v }));
+  };
+  const saveRequested = (input) => {
+    const v = input.value.trim();
+    if (v === (t.requestedBy || '')) return;
+    run(app.updateCard(t.id, { requestedBy: v }));
+  };
   // Due date: saved when the person leaves the field or presses Enter, not on every keystroke, so a
   // half-typed year (0002, 0020, 0202…) is never saved. Unchanged or impossible dates are not saved.
   const saveDue = (input) => {
@@ -144,6 +162,7 @@ export function cardDetail(ctx) {
           ${can('title') ? html`<button class="btn small" data-rename @click=${() => { c.renaming = true; c.titleDraft = t.title || ''; draw(); }}>${editIcon} Rename</button>` : nothing}`}
         <button class="icon-btn" aria-label="Close" data-close-card @click=${close}>${closeIcon}</button></div>
       <div class="tags">${cardTags(state, t)}</div>
+      ${risk ? html`<div class="risk-line" data-risk-line>${riskChip(risk, { long: true })}</div>` : nothing}
       ${completeAction()}
       <dl class="facts">
         <dt>Queue</dt><dd>${t.machine}${isItem ? '' : ` · ${t.parts} parts`}</dd>
@@ -162,6 +181,16 @@ export function cardDetail(ctx) {
               @blur=${(e) => saveDue(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveDue(e.target); }}>
             ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>Couldn't read that date, so the due date was not changed. Pick it from the calendar.</span>` : nothing}`
           : html`<span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
+        ${isItem ? nothing : html`<dt>Needed by</dt><dd>${can('neededBy')
+          ? html`<input type="date" class="due-input" name="neededBy" min=${DUE_MIN} max=${DUE_MAX} .value=${t.neededBy || ''}
+              @pointerdown=${openPickerOnTouch} @blur=${(e) => saveNeeded(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveNeeded(e.target); }}>
+            ${c.neededError ? html`<span class="form-error" role="alert" data-needed-error>Couldn't read that date, so it was not changed. Pick it from the calendar.</span>` : nothing}`
+          : html`<span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span>`}</dd>
+        <dt>Requested by</dt><dd>${can('requestedBy')
+          ? html`<input name="requestedBy" class="requested-input" placeholder="e.g. engineer, customer, production" .value=${t.requestedBy || ''}
+              @blur=${(e) => saveRequested(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveRequested(e.target); }}>`
+          : html`<span data-requested-readonly>${t.requestedBy || '—'}</span>`}</dd>
+        ${t.status === 'in_progress' && !done.done ? html`<dt>Parts done</dt><dd data-panel-progress>${progressControls(ctx, t)}${t.partsDone === undefined || t.partsDone === null ? html`<span class="status-note"> Not recorded yet: time left comes from the time worked.</span>` : nothing}</dd>` : nothing}`}
         <dt>Completed</dt><dd data-completed-date>${done.done ? stamp(done.at) : '—'}</dd>
         ${isItem ? html`<dt>Repeat</dt><dd data-repeat-row>${c.repeatEdit ? repeatEditor() : html`<span data-repeat-value>${t.repeat ? repeatLabel(t.repeat) : 'Off'}</span>
           ${can('repeat') ? html` <button class="link-btn" data-change-repeat @click=${startRepeatEdit}>${t.repeat ? 'Change…' : 'Make it repeat…'}</button>

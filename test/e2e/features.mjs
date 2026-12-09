@@ -1,0 +1,191 @@
+// v1.2: machine down time, Needed by / At risk, and parts-done progress (clock: Wed 2 Dec 2026, 10:42 am).
+const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
+const write = (page, p, data) => page.evaluate(([x, d]) => window.__fake.write('update', x, d), [p, data]);
+const text = (page, sel) => page.textContent(sel).then((s) => s.replace(/\s+/g, ' ').trim());
+
+export const tests = {
+  'admin: mark the CMM down from the board, see it on board, TV and calendar, then end it': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-mark-down="CMM"]');
+    await page.waitForSelector('[data-down-form]');
+    assert.equal(await page.inputValue('select[name="downMachine"]'), 'CMM');
+    await page.selectOption('select[name="downReason"]', 'Calibration');
+    await page.fill('input[name="downBack"]', '2026-12-02T14:00');
+    await page.fill('input[name="downNote"]', 'Annual calibration');
+    await page.click('[data-add-down]');
+    await page.waitForSelector('[data-down-machine="CMM"] [data-down-current]');
+    const saved = (await doc(page, 'settings/downtime')).list[0];
+    assert.deepEqual([saved.machine, saved.reason, saved.note, saved.by], ['CMM', 'Calibration', 'Annual calibration', 'lead']);
+    assert.equal(new Date(saved.to).getHours(), 14);
+    // Calendar: the lane is shaded and the forecast starts at 2:00 pm (223 min of work: 2:00 → 4:30 pm, then Thu 8:00 → 9:13 am).
+    assert.equal(await page.locator('[data-lane="CMM"] [data-down-window]').count(), 1);
+    assert.equal(await page.getAttribute('[data-lane-head="CMM"] [data-down-badge]', 'title'), 'Down — Calibration, back 2:00 pm');
+    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Thu 3 Dec, 9:13 am');
+    await shot(page, 'features-down-calendar');
+    // Board: the column says so, in plain words.
+    await page.click('[data-tab="board"]');
+    assert.match(await text(page, '[data-down="CMM"]'), /^Down — Calibration, back 2:00 pm · Annual calibration/);
+    assert.equal(await page.locator('[data-col="CMM"][data-machine-down]').count(), 1);
+    assert.equal(await page.locator('[data-mark-down="CMM"]').count(), 0);
+    await shot(page, 'features-down-board');
+    // TV preview.
+    await page.click('[data-preview="tv"]');
+    await page.waitForSelector('[data-tv-preview] [data-col="CMM"] .tv-down');
+    assert.match(await text(page, '[data-tv-preview] [data-col="CMM"] .tv-down'), /Down — Calibration, back 2:00 pm/);
+    await shot(page, 'features-down-tv');
+    await page.click('[data-exit-preview]');
+    // Back up: the column is normal again and the past list has it.
+    await page.click('[data-end-down]');
+    await page.waitForSelector('[data-down="CMM"]', { state: 'detached' });
+    await page.click('[data-tab="calendar"]');
+    await page.click('[data-down-past="CMM"] summary');
+    assert.match(await text(page, '[data-down-past="CMM"]'), /Past down time \(1\).*Wed 2 Dec, 10:42 am – 10:42 am .* Calibration · Annual calibration/);
+    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Wed 2 Dec, 2:25 pm');
+  },
+  'admin: down with no back time makes the CMM forecast unknown; a planned window is shaded and listed': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="calendar"]');
+    await page.selectOption('select[name="downMachine"]', 'CMM');
+    await page.selectOption('select[name="downReason"]', 'Other');
+    await page.click('[data-add-down]');
+    assert.equal(await text(page, '[data-down-error]'), 'Say what the down time is for.');
+    await page.selectOption('select[name="downReason"]', 'Breakdown');
+    await page.click('[data-add-down]');
+    await page.waitForSelector('[data-down-machine="CMM"] [data-down-current]');
+    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Finish unknown while down');
+    // A planned window on the Atos Q tomorrow morning.
+    await page.selectOption('select[name="downMachine"]', 'Atos Q');
+    await page.click('[data-down-kind="planned"]');
+    await page.fill('input[name="downFrom"]', '2026-12-03T08:00');
+    await page.fill('input[name="downTo"]', '2026-12-03T12:00');
+    await page.selectOption('select[name="downReason"]', 'Maintenance');
+    await page.click('[data-add-down]');
+    await page.waitForSelector('[data-down-machine="Atos Q"] [data-down-planned]');
+    assert.match(await text(page, '[data-down-machine="Atos Q"] [data-down-planned]'), /Planned down — Maintenance, Thu 3 Dec, 8:00 am to 12:00 pm/);
+    assert.equal(await page.locator('[data-lane="Atos Q"] [data-down-window]').count(), 1);
+    await page.click('[data-cal-mode="CMM"]');
+    const finishes = await page.$$eval('[data-cal-row] [data-finish]', (tds) => tds.map((td) => td.textContent.trim()));
+    assert.deepEqual([...new Set(finishes)], ['unknown while down']);
+    await shot(page, 'features-down-unknown');
+    await page.click('[data-tab="board"]');
+    assert.match(await text(page, '[data-down="CMM"]'), /Down — Breakdown, back time not known/);
+    assert.match(await text(page, '[data-down-ahead="Atos Q"]'), /Planned down — Maintenance, Thu 3 Dec/);
+    // Setting a back time later brings the forecast back.
+    await page.click('[data-tab="calendar"]');
+    await page.click('[data-down-machine="CMM"] [data-change-back]');
+    await page.fill('input[name="downBackEdit"]', '2026-12-02T13:00');
+    await page.click('[data-save-back]');
+    await page.waitForFunction(() => document.querySelector('[data-lane-head="CMM"] [data-booked-until]').textContent.includes('Booked until'));
+  },
+  'team: sees a machine is down on the whole board and in the calendar, with no down time controls': async ({ open, assert }) => {
+    const page = await open({ role: 'team' });
+    const list = [{ id: 'd1', machine: 'Atos C', from: new Date(2026, 11, 2, 9).toISOString(), to: null, reason: 'Calibration', note: '', by: 'lead' }];
+    await page.evaluate((l) => window.__fake.write('set', 'settings/downtime', { list: l }), list);
+    await page.waitForSelector('[data-board] [data-col="Atos C"] [data-down-state]', { timeout: 10000 });
+    assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-down-state]'), /Down — Calibration, back time not known/);
+    await page.click('[data-calendar-view]');
+    await page.waitForSelector('[data-downtime]');
+    assert.equal(await page.locator('[data-down-form]').count(), 0);
+    assert.equal(await page.locator('[data-end-down]').count(), 0);
+    assert.equal(await text(page, '[data-lane-head="Atos C"] [data-booked-until]'), 'Finish unknown while down');
+  },
+  'Needed by: Add task stores it; late and at-risk tasks are flagged on board, TV, card panel and calendar': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin', extraCmm: '30' });
+    // Add task with Needed by and Requested by.
+    await page.click('[data-add]');
+    await page.click('[data-pick-machine="Atos C"]');
+    await page.fill('input[name="job"]', '2238');
+    await page.fill('input[name="qty"]', '4');
+    await page.fill('input[name="neededBy"]', '2026-12-04');
+    await page.fill('input[name="requestedBy"]', 'Production');
+    await page.click('[data-submit]');
+    await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
+    const added = await page.evaluate(() => [...document.querySelectorAll('[data-col="Atos C"] [data-task]')].map((e) => e.dataset.task).pop());
+    const t = await doc(page, `tasks/${added}`);
+    assert.deepEqual([t.neededBy, t.requestedBy], ['2026-12-04', 'Production']);
+    assert.match(await text(page, `[data-task="${added}"] [data-needed-by]`), /Needed by 4 Dec/);
+    assert.equal(await page.locator(`[data-task="${added}"] [data-risk]`).count(), 0, 'in time: no chip');
+    // m4 was needed yesterday (Late); x29 is far down a long CMM queue but needed tomorrow (At risk).
+    await write(page, 'tasks/m4', { neededBy: '2026-12-01' });
+    await write(page, 'tasks/x29', { neededBy: '2026-12-03', requestedBy: 'Customer' });
+    await page.waitForSelector('[data-task="x29"] [data-risk="risk"]', { timeout: 10000 });
+    assert.equal(await text(page, '[data-task="m4"] [data-risk]'), 'Late');
+    assert.equal(await text(page, '[data-task="x29"] [data-risk]'), 'At risk');
+    await shot(page, 'features-risk-board');
+    // Card panel: the longer words; the admin can change the date there.
+    await page.click('[data-task="x29"] [data-open-details]');
+    assert.match(await text(page, '[data-risk-line]'), /^At risk · expected \w{3} \d+ Dec, needed Thu 3 Dec$/);
+    assert.equal(await page.inputValue('[data-dialog="card"] input[name="requestedBy"]'), 'Customer');
+    await page.fill('[data-dialog="card"] input[name="neededBy"]', '2027-03-01');
+    await page.press('[data-dialog="card"] input[name="neededBy"]', 'Enter');
+    await page.waitForSelector('[data-risk-line]', { state: 'detached' });
+    assert.equal((await doc(page, 'tasks/x29')).neededBy, '2027-03-01');
+    await page.fill('[data-dialog="card"] input[name="neededBy"]', '2026-12-03');
+    await page.press('[data-dialog="card"] input[name="neededBy"]', 'Enter');
+    await page.waitForSelector('[data-risk-line]');
+    await page.click('[data-close-card]');
+    // Calendar: outlined blocks and a chip in the one-machine table.
+    await page.click('[data-tab="calendar"]');
+    assert.match(await page.getAttribute('[data-lane="CMM"] [data-block="m4"]', 'class'), /risk late/);
+    assert.match(await page.getAttribute('[data-lane="CMM"] [data-block="x29"]', 'class'), /risk/);
+    await page.click('[data-cal-mode="CMM"]');
+    assert.equal(await text(page, '[data-cal-row="m4"] [data-risk]'), 'Late');
+    assert.match(await text(page, '[data-cal-row="x29"] [data-needed-cell]'), /Needed by Thu 3 Dec · for Customer/);
+    await shot(page, 'features-risk-calendar');
+    // TV.
+    await page.click('[data-preview="tv"]');
+    await page.waitForSelector('[data-tv-preview] [data-row="m4"] [data-risk="late"]');
+  },
+  'a team member sees Needed by but cannot change it': async ({ open, assert }) => {
+    const page = await open({ role: 'team' });
+    await write(page, 'tasks/q1', { neededBy: '2026-12-01', requestedBy: 'Engineer' });
+    await page.waitForSelector('[data-my="q1"] [data-risk="late"]', { timeout: 10000 });
+    await page.click('[data-my="q1"] [data-open-details]');
+    assert.equal(await page.locator('[data-dialog="card"] input[name="neededBy"]').count(), 0);
+    assert.equal(await text(page, '[data-needed-readonly]'), '1 Dec');
+    assert.equal(await text(page, '[data-requested-readonly]'), 'Engineer');
+  },
+  'parts done: the person running it taps +1 / −1 and sets a number; time left follows; others see the bar': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'team' }); // Alex: q1 (Atos Q) is running
+    const box = '[data-my="q1"] [data-progress-edit]';
+    await page.waitForSelector(box);
+    await page.click(`${box} [data-parts-plus]`);
+    await page.waitForSelector(`${box}[data-progress="1/8"]`);
+    await page.click(`${box} [data-parts-plus]`);
+    await page.waitForSelector(`${box}[data-progress="2/8"]`);
+    await page.click(`${box} [data-parts-minus]`);
+    await page.waitForSelector(`${box}[data-progress="1/8"]`);
+    await page.fill(`${box} input[name="partsDone"]`, '6');
+    await page.press(`${box} input[name="partsDone"]`, 'Enter');
+    await page.waitForSelector(`${box}[data-progress="6/8"]`);
+    const t = await doc(page, 'tasks/q1');
+    assert.deepEqual([t.partsDone, t.partsDoneBy], [6, 'alex']);
+    // 24 min estimate, 6 of 8 done: 6 min left (and over its estimate by the time worked).
+    assert.match(await text(page, '[data-my="q1"] [data-left]'), /6 min left/);
+    await shot(page, 'features-progress-team');
+    // Someone else's running job: no buttons, in the list or in its panel.
+    assert.equal(await page.locator('[data-my="m1"]').count(), 0);
+    await page.click('[data-board] [data-row="m1"] .card-open');
+    assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 0);
+    await page.click('[data-close-card]');
+    // The whole board shows the bar on the running row.
+    assert.equal(await page.locator('[data-board] [data-row="q1"] [data-progress="6/8"]').count(), 1);
+    // Calendar: the block carries the progress.
+    await page.click('[data-calendar-view]');
+    assert.equal(await page.locator('[data-lane="Atos Q"] [data-block="q1"] [data-block-progress]').count(), 1);
+  },
+  'parts done: the admin sets it on any running card; the TV shows the bar': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    const box = '[data-task="m1"] [data-progress-edit]';
+    await page.click(`${box} [data-parts-plus]`);
+    await page.waitForSelector(`${box}[data-progress="1/2"]`);
+    assert.equal((await doc(page, 'tasks/m1')).partsDoneBy, 'lead');
+    // Not on a waiting card.
+    assert.equal(await page.locator('[data-task="m2"] [data-progress-edit]').count(), 0);
+    // CMM: m1 has half its 70 min left (35), then 68 + 95 + 60: 258 min.
+    assert.match(await text(page, '[data-col="CMM"] [data-hours]'), /4 h 18 min left/);
+    await page.click('[data-preview="tv"]');
+    await page.waitForSelector('[data-tv-preview] [data-card="m1"] [data-progress="1/2"]');
+    await shot(page, 'features-progress-tv');
+  },
+};

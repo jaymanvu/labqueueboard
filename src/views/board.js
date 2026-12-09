@@ -6,7 +6,9 @@ import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText } from './shared.js';
+import { liveTasks, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText, forecastFor, riskChip, progressControls, downLine } from './shared.js';
+import { downAhead, plannedText } from '../core/downtime.js';
+import { openDownForm, leaveCalendar } from './calendar.js';
 import { upIcon, downIcon, openIcon, gripIcon } from './icons.js';
 
 function sourceOf(state, t) {
@@ -87,7 +89,7 @@ function revealMoveTime(m) {
   }, 0);
 }
 
-function card(ctx, t, est, q, now) {
+function card(ctx, t, est, q, now, risk = null) {
   const { app, ui, run, draw } = ctx;
   const state = app.state;
   const left = timeLeft(t, est(t), now);
@@ -107,11 +109,12 @@ function card(ctx, t, est, q, now) {
       <div class="card-top">
         <div class="card-title"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleOf(state, t)}</strong></button>
           <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
-          ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
+          ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}${riskChip(risk)}</div>
         <span class="est-wrap"><span class="card-est" data-est>${fmtMinutes(est(t))}</span>
           ${leftWords ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left>${leftWords}</span>` : nothing}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
+      ${t.status === 'in_progress' ? progressControls(ctx, t) : nothing}
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}${t.createdAt ? html`<span class="tag" data-assigned-tag>Assigned ${shortDate(t.createdAt)}</span>` : nothing}</div>
       <div class="controls">
         <label class="field">Assigned
@@ -141,12 +144,13 @@ function card(ctx, t, est, q, now) {
 
 /** Admin board: three queues with controls, plus each queue's Done today list. */
 export function boardView(ctx) {
-  const { app, run } = ctx;
+  const { app, run, draw } = ctx;
   const state = app.state;
   const est = estimateFn(state);
   const live = liveTasks(state);
   const doneNow = state.tasks.filter((t) => isDone(t, state.completions).done);
   const now = new Date();
+  const { f, risks } = forecastFor(state, now);
   // A card waiting for a machine time shows in the column it is going to, not in the one it is leaving.
   const mt = ctx.ui.moveTime;
   const moving = mt ? live.find((t) => t.id === mt.id) : null;
@@ -160,14 +164,22 @@ export function boardView(ctx) {
       if (at < 0) at = shown.filter((x) => groupOf(x.t) <= groupOf(moving)).length;
       shown.splice(at, 0, { t: moving, pending: true });
     }
-    return html`<section class="col" data-col=${m} data-drop=${m} data-drop-kind="machine">
-      <div class="col-head"><h2>${m}</h2>
-        <div class="col-meta"><strong data-hours>${hoursLeft(queueMinutes(q, est, now))}</strong> · <span data-counts>${queueCounts(q)}</span></div></div>
-      ${repeat(shown, (x) => (x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.pending ? pendingCard(ctx, x.t) : card(ctx, x.t, est, q, now)))}
+    const down = f.machines[m].down;
+    const ahead = downAhead(state.downtime, m, now)[0];
+    return html`<section class="col ${down ? 'is-down' : ''}" data-col=${m} data-drop=${m} data-drop-kind="machine" ?data-machine-down=${Boolean(down)}>
+      <div class="col-top">
+        <div class="col-head"><h2>${m}</h2>
+          <div class="col-meta"><strong data-hours>${hoursLeft(queueMinutes(q, est, now))}</strong> · <span data-counts>${queueCounts(q)}</span></div></div>
+        ${down ? html`<div class="down-box" data-down=${m}>${downLine(down, now, 'down-word')}
+            <button class="btn small" data-end-down=${down.id} @click=${() => run(app.endDowntime(down.id))}>Back up — end down time</button></div>`
+          : ahead ? html`<div class="down-ahead" data-down-ahead=${m}>${plannedText(ahead, now)}</div>` : nothing}
+      </div>
+      ${repeat(shown, (x) => (x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.pending ? pendingCard(ctx, x.t) : card(ctx, x.t, est, q, now, risks.get(x.t.id))))}
       ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       ${done.length ? html`<div class="done-list" data-done><div class="label">Done today</div>
         ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
           <button class="link-btn" data-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
+      ${down ? nothing : html`<div class="down-mark"><button class="link-btn" data-mark-down=${m} @click=${() => { leaveCalendar(ctx.ui); openDownForm(ctx.ui, m); ctx.ui.tab = 'calendar'; draw(); }}>Mark ${m} down…</button></div>`}
     </section>`;
   })}</div>`;
 }

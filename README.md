@@ -54,6 +54,49 @@ before the Calendar View keeps the current hours).
 
 Times read on the lab's 12-hour clock everywhere in the app ("10:42 am"); time boxes use the PC's own time input.
 
+## Machine down time
+
+The admin can mark a machine **Down now** (reason Maintenance / Calibration / Breakdown / Other, a note, and
+an optional "back at" time) or add **planned down time** ahead (from – to). This is in the **Machine down
+time** panel under the Calendar View; **Mark <machine> down…** at the bottom of each board column opens it
+for that machine.
+
+- The board column, the team view's whole board and the TV say so plainly: **"Down — Calibration, back
+  2:00 pm"** (or "back time not known"). Planned down time shows under the column heading. **Back up — end
+  down time** on the board column (or in the panel) ends it now; the panel can also set or change the back
+  time, and **Remove** takes off down time entered by mistake (it asks first).
+- The forecast skips down time for that machine: work stops at its start and carries on when the machine
+  is back. Down with no back time counts as down until the admin ends it, so that machine reads **"Finish
+  unknown while down"** and its tasks' finish times are "unknown while down". The calendar lanes shade
+  down windows; in All machines a red **Down** badge sits by the machine name.
+- Each machine lists its **past down time** (when, how long, reason, note) in the panel.
+- Only the admin can add, end or remove down time. It is stored in `settings/downtime` in the data folder
+  and included in backups (restoring a backup made before 1.2 keeps the current down time).
+
+## Needed by and Requested by
+
+Machine tasks can carry an optional **Needed by** date and **Requested by** (free text: an engineer, a
+customer, production). Both are in **Add task**, and the admin can change them in the card panel; everyone
+else sees them. Using the Calendar View forecast, a task whose expected finish is after its Needed by day is
+**At risk** (amber chip), and one whose Needed by date has already passed is **Late** (red chip). Finishing
+on the Needed by day counts as in time; a task on a machine that is down with no back time is At risk. The
+chip shows on board cards, TV rows and cards, My tasks, the whole board, the card panel (with "expected Tue
+8 Dec, needed Mon 7 Dec"), the one-machine table and as an outline on calendar blocks (dashed = at risk,
+solid = late). One pure helper (`src/core/risk.js`) decides it for every screen. Needed by is separate from
+the due date (which still gives Overdue / Due today).
+
+## Parts done on running jobs
+
+On an **In progress** machine task the person running it (its assignee) or the admin can tap **+1 / −1** or
+type the number in "**N of M parts done**" (on the board card, in My tasks and in the card panel). Team
+members can only do this on their own running tasks. A progress bar shows on board cards, My tasks, the
+whole board, the TV's running card and the calendar block.
+
+Once parts done are recorded, time left is **estimate × (1 − parts done / parts)** instead of the estimate
+minus the time worked; with none recorded (or 0) it falls back to the time worked as before. A job that has
+run past its estimate but still has parts to do reads "over by 20 min · 10 min left". Progress is kept
+while a job is paused.
+
 ## Job numbers and the Job library
 
 - **0000 · General / odd jobs** is built in, for Task List items only: it can be renamed but never put on

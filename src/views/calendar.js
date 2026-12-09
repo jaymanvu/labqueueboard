@@ -1,14 +1,18 @@
 import { html, nothing } from 'lit-html';
 import { MACHINES, TASK_LIST, STATUS_LABEL } from '../core/constants.js';
-import { fmtIsoDate, fmtMinutes, fmtHour } from '../core/format.js';
+import { fmtIsoDate, fmtMinutes, fmtHour, fmtClock as fmtTime } from '../core/format.js';
 import { isDone } from '../core/tasks.js';
 import { dueState } from '../core/cards.js';
 import {
-  forecast, fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
+  fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
-import { estimateFn } from '../app/app.js';
-import { nameOf, hoursLeft, leftText, titleOf, todayIso } from './shared.js';
+import { nameOf, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine } from './shared.js';
+import { progressOf } from '../core/estimate.js';
+import { riskText, riskLabel } from '../core/risk.js';
+import {
+  DOWN_REASONS, downProblem, downNow, downAhead, downPast, downText, plannedText, pastText, fromLocalInput, toLocalInput,
+} from '../core/downtime.js';
 
 const MODES = [['all', 'All machines'], ...MACHINES.map((m) => [m, m])];
 const ZOOMS = [['hours', 'Hours', 480], ['days', 'Days', 120], ['weeks', 'Weeks', 30]];
@@ -23,14 +27,22 @@ const RUN_MIN_W = 24; // a running task is always at least this wide, so it can 
 const LABEL_MIN_W = 30; // a block (or each day's piece of one) at least this wide shows its job number
 
 const newChange = () => ({ from: '', to: '', all: true, machines: [...MACHINES], kind: 'hours', start: '06:00', end: '22:00', note: '', error: null });
-const newCal = () => ({ mode: 'all', zoom: null, week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null });
+const newDown = (machine = MACHINES[0]) => ({ machine, kind: 'now', reason: 'Maintenance', note: '', back: '', from: '', to: '', error: null });
+const newCal = () => ({ mode: 'all', zoom: null, week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null, down: newDown(), confirmDown: null, backEdit: null });
+
+/** From the board's "Mark down…": open the Calendar View with the down time form set to that machine. */
+export function openDownForm(ui, machine) {
+  const v = (ui.cal ||= newCal());
+  v.down = newDown(machine);
+  v.focusDown = true;
+}
 
 /**
  * Leaving the Calendar View drops what wasn't saved there (a weekly-hours draft, an open Remove question),
  * so a draft never comes back later looking as if it were saved.
  */
 export function leaveCalendar(ui) {
-  if (ui.cal) Object.assign(ui.cal, { week: null, weekMsg: null, confirmRemove: null });
+  if (ui.cal) Object.assign(ui.cal, { week: null, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null });
 }
 
 /**
@@ -42,12 +54,17 @@ export function calendarView(ctx, { me = null } = {}) {
   const state = app.state;
   const v = (ui.cal ||= newCal());
   const now = new Date();
-  const f = forecast({ tasks: state.tasks, completions: state.completions, hours: state.hours, now, estimateOf: estimateFn(state) });
+  const { f, risks } = forecastFor(state, now);
+  if (!v.down) v.down = newDown();
+  if (v.focusDown) {
+    v.focusDown = false;
+    setTimeout(() => { const el = document.querySelector('[data-down-form]'); if (el) el.scrollIntoView({ block: 'center' }); }, 0);
+  }
   if (!v.zoom) v.zoom = autoZoom(f);
   const machines = v.mode === 'all' ? MACHINES : [v.mode];
   const W = ZOOMS.find((z) => z[0] === v.zoom)[2];
   const onlyMine = Boolean(me && v.onlyMine);
-  const opts = { me, onlyMine };
+  const opts = { me, onlyMine, risks };
   return html`<section class="panel cal" data-calendar data-cal-mode-now=${v.mode}>
       <div class="panel-head"><h2>Calendar View</h2>
         <div class="controls">
@@ -60,7 +77,8 @@ export function calendarView(ctx, { me = null } = {}) {
       ${legend(Boolean(me), v.mode === 'all')}
       ${v.mode === 'all' ? nothing : machineTable(ctx, f, v.mode, opts)}
     </section>
-    ${labHoursPanel(ctx)}`;
+    ${labHoursPanel(ctx)}
+    ${downtimePanel(ctx, now)}`;
 }
 
 /** The colour key under the timeline. */
@@ -68,7 +86,7 @@ function legend(mine, taskList) {
   const key = (cls, label) => html`<span class="cal-key-item"><span class="cal-swatch ${cls}" aria-hidden="true"></span>${label}</span>`;
   return html`<div class="cal-key" data-cal-key>
     ${key('in_progress', 'In progress')}${key('overrun', 'Over its estimate')}${key('paused', 'Paused')}${key('urgent', 'Urgent')}${key('waiting', 'Waiting')}
-    ${key('noest', 'No estimate (?)')}${mine ? key('mine', 'Yours') : nothing}${key('off', 'Closed')}
+    ${key('noest', 'No estimate (?)')}${mine ? key('mine', 'Yours') : nothing}${key('risk', 'At risk for its Needed by date')}${key('risk late', 'Late')}${key('off', 'Closed')}${key('down', 'Machine down')}
     ${taskList ? html`<span class="cal-key-sep">Task List:</span>${key('mark overdue', 'Overdue')}${key('mark today', 'Due today')}${key('mark', 'Due later')}` : nothing}
   </div>`;
 }
@@ -125,7 +143,7 @@ function hourScale(f, W) {
   return html`<div class="cal-hours" data-hour-scale style="height:${HOURS_H}px">${marks}</div>`;
 }
 
-function timeline(ctx, f, machines, W, now, { me, onlyMine }) {
+function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const { app, ui, draw } = ctx;
   const state = app.state;
   const big = machines.length === 1;
@@ -162,20 +180,25 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine }) {
   const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off" style="left:${i * W}px;width:${W}px"></div>`));
   // A running block drawn wider than its time left lies over the start of the next one: that one's label
   // starts after it, so it stays readable.
-  const coverOf = (fm) => Math.max(0, ...fm.blocks.filter((b) => b.running && !b.noEstimate && !(onlyMine && !isMine(b.task)))
+  const coverOf = (fm) => Math.max(0, ...fm.blocks.filter((b) => b.running && !b.noEstimate && (b.segments.length || b.start) && !(onlyMine && !isMine(b.task)))
     .map((b) => x(b.segments.length ? b.segments[0].start : b.start) + RUN_MIN_W));
   const block = (b, m, cover = 0) => {
     const t = b.task;
     if (onlyMine && !isMine(t)) return nothing;
+    // Down with no back time: nothing after that point can be placed (the lane says so instead).
+    if (b.unknown && !b.segments.length) return nothing;
     const job = state.jobs.get(t.jobNumber);
     const cls = t.status === 'in_progress' ? 'in_progress' : t.status === 'paused' ? 'paused' : t.urgent ? 'urgent' : 'waiting';
     const mine = isMine(t);
     const running = leftText(b);
     const time = b.noEstimate ? 'no estimate' : running || fmtMinutes(b.minutes);
-    const tip = `${titleOf(state, t)} · ${nameOf(state, t.assignee)}${mine ? ' (you)' : ''} · ${time}${b.beyond ? ' · past the next 4 months' : b.end && !b.noEstimate ? ` · finishes ${fmtWhen(b.end)}` : ''}`;
+    const risk = risks.get(b.id);
+    const prog = progressOf(t);
+    const tip = `${titleOf(state, t)} · ${nameOf(state, t.assignee)}${mine ? ' (you)' : ''} · ${time}${prog ? ` · ${prog.done} of ${prog.of} parts done` : ''}${b.unknown ? ' · finish unknown while down' : b.beyond ? ' · past the next 4 months' : b.end && !b.noEstimate ? ` · finishes ${fmtWhen(b.end)}` : ''}${risk ? ` · ${riskLabel(risk)}: ${riskText(risk)}` : ''}`;
+    const riskCls = risk ? ` risk ${risk.state}` : '';
     if (b.noEstimate) {
       const left = x(b.start);
-      return html`<button class="cal-block noest${mine ? ' mine' : ''}" data-block=${b.id} data-no-estimate ?data-mine=${mine} title=${tip} style="left:${left - 1}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>?</button>`;
+      return html`<button class="cal-block noest${mine ? ' mine' : ''}${riskCls}" data-block=${b.id} data-no-estimate ?data-mine=${mine} data-risk=${risk ? risk.state : ''} title=${tip} style="left:${left - 1}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>?</button>`;
     }
     // A running task that has used up its estimate has no time left, but it still shows (at now) as a block to click.
     const segments = b.segments.length ? b.segments : b.running ? [{ start: b.start, end: b.start }] : [];
@@ -185,9 +208,10 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine }) {
       // Each day's piece of a job that runs over several days carries the label, when it is wide enough.
       const pad = !b.running && left < cover ? cover - left + 3 : 0;
       const label = w - pad >= LABEL_MIN_W;
-      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}" data-block=${b.id} data-machine=${m}
-          ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} title=${tip}
+      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
+          ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
           style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px${pad ? `;padding-left:${pad}px` : ''}" @click=${() => open(b.id)}>
+        ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
         ${label ? html`<span class="cal-job">${t.jobNumber}${big && w - pad >= 110 && job ? html` · ${job.partName}` : nothing}</span>${w - pad >= 64 ? html`<span class="cal-who">${running && w - pad >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
       </button>`;
     });
@@ -199,9 +223,10 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine }) {
       ${lanes.map(({ m, h, fm }) => {
         const s = laneSummary(fm);
         return html`<div class="cal-head" data-lane-head=${m} style="height:${h}px">
-          <strong>${m}</strong>
-          <span class="cal-until ${fm.beyond ? 'bad' : ''}" data-booked-until>${s.until}</span>
+          <strong>${m}${fm.down && !big ? html` <span class="down-badge" data-down-badge title=${downText(fm.down, now)}>Down</span>` : nothing}</strong>
+          <span class="cal-until ${fm.beyond || fm.unknown ? 'bad' : ''}" data-booked-until>${s.until}</span>
           <span class="status-note" data-work>${s.work}${s.missing ? html` · <span class="noest-note" data-missing>${s.missing} with no estimate</span>` : nothing}</span>
+          ${big ? downLine(fm.down, now, 'down-word cal-down-head') : nothing}
         </div>`;
       })}
       ${big ? nothing : html`<div class="cal-head" data-lane-head=${TASK_LIST} style="height:${tlH}px">
@@ -223,6 +248,13 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine }) {
         ${scale ? hourScale(f, W) : nothing}
         ${lanes.map(({ m, h, fm }) => html`<div class="cal-lane" data-lane=${m} style="height:${h}px">
           ${dayCells((d) => d.open[m])}
+          ${fm.downWindows.map((w) => {
+            const left = Math.max(0, x(w.start < now ? now : w.start));
+            const right = w.end ? x(w.end) : width;
+            if (right - left < 1) return nothing;
+            const words = w.start <= now ? downText(w.entry, now) : plannedText(w.entry, now);
+            return html`<div class="cal-down" data-down-window=${w.entry.id} title=${words} style="left:${left}px;width:${right - left}px">${right - left >= 90 ? html`<span>${w.end ? w.entry.reason === 'Other' ? 'Down' : `Down · ${w.entry.reason}` : 'Down — no back time'}</span>` : nothing}</div>`;
+          })}
           ${((cover) => fm.blocks.map((b) => block(b, m, cover)))(coverOf(fm))}
         </div>`)}
         ${big ? nothing : html`<div class="cal-lane tl" data-lane=${TASK_LIST} style="height:${tlH}px">
@@ -238,7 +270,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine }) {
 }
 
 /** One machine: every task in queue order with its expected start and finish. */
-function machineTable(ctx, f, m, { me, onlyMine }) {
+function machineTable(ctx, f, m, { me, onlyMine, risks }) {
   const { app, ui, draw } = ctx;
   const state = app.state;
   const fm = f.machines[m];
@@ -253,11 +285,14 @@ function machineTable(ctx, f, m, { me, onlyMine }) {
       return html`<tr data-cal-row=${t.id} class=${isMine(t) ? 'mine' : ''} ?data-mine=${isMine(t)}>
         <td>${i + 1}</td>
         <td><button class="card-open" @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleOf(state, t)}</strong></button>
-          ${t.status !== 'waiting' ? html` <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>` : t.urgent ? html` <span class="chip urgent">Urgent</span>` : nothing}</td>
+          ${t.status !== 'waiting' ? html` <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>` : t.urgent ? html` <span class="chip urgent">Urgent</span>` : nothing}
+          ${risks.get(t.id) ? html` ${riskChip(risks.get(t.id))}` : nothing}
+          ${t.neededBy ? html`<div class="status-note" data-needed-cell>Needed by ${fmtDay(t.neededBy)}${t.requestedBy ? ` · for ${t.requestedBy}` : ''}</div>` : nothing}</td>
         <td class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</td>
-        <td>${b.noEstimate ? html`<span class="noest-note" data-no-estimate>no estimate</span>` : html`${fmtMinutes(b.estimate)}${running ? html` <span class=${b.over ? 'over-note' : 'status-note'} data-left>(${running})</span>` : nothing}`}</td>
-        <td data-start>${b.start < f.end ? fmtWhen(b.start) : `after ${horizon}`}</td>
-        <td data-finish>${b.beyond ? `after ${horizon}` : b.noEstimate ? '—' : fmtWhen(b.end)}</td>
+        <td>${b.noEstimate ? html`<span class="noest-note" data-no-estimate>no estimate</span>` : html`${fmtMinutes(b.estimate)}${running ? html` <span class=${b.over ? 'over-note' : 'status-note'} data-left>(${running})</span>` : nothing}`}
+          ${progressOf(t) ? html`<div class="status-note" data-table-progress>${progressOf(t).done} of ${progressOf(t).of} parts done</div>` : nothing}</td>
+        <td data-start>${b.start === null ? 'unknown while down' : b.start < f.end ? fmtWhen(b.start) : `after ${horizon}`}</td>
+        <td data-finish>${b.unknown ? 'unknown while down' : b.beyond ? `after ${horizon}` : b.noEstimate ? '—' : fmtWhen(b.end)}</td>
       </tr>`;
     })}</tbody></table>
     ${rows.length ? nothing : html`<p class="empty">${onlyMine && fm.blocks.length ? `None of your tasks are queued on the ${m}.` : `Nothing queued on the ${m}.`}</p>`}</div>`;
@@ -361,4 +396,98 @@ function labHoursPanel(ctx) {
       </div>
     </div>
   </section>`;
+}
+
+/**
+ * Machine down time: each machine's state now, planned down time and past down time; the admin marks a
+ * machine down now or plans a down window, ends it when the machine is back, and removes mistakes.
+ */
+function downtimePanel(ctx, now) {
+  const { app, ui, draw, run } = ctx;
+  const state = app.state;
+  const v = ui.cal;
+  const admin = app.role === 'admin';
+  const list = state.downtime || [];
+  const d = v.down;
+  const setD = (k) => (e) => { d[k] = e.target.value; d.error = null; draw(); };
+  const add = () => {
+    const entry = d.kind === 'now'
+      ? { kind: 'now', machine: d.machine, to: fromLocalInput(d.back), reason: d.reason, note: d.note }
+      : { kind: 'planned', machine: d.machine, from: fromLocalInput(d.from), to: fromLocalInput(d.to), reason: d.reason, note: d.note };
+    if (d.kind === 'now' && d.back && !entry.to) { d.error = 'The back time is not a real time.'; draw(); return; }
+    const problem = downProblem(entry, list, new Date());
+    if (problem) { d.error = problem; draw(); return; }
+    v.down = newDown(d.machine);
+    run(app.addDowntime(entry));
+  };
+  const confirmRemove = (e) => (v.confirmDown === e.id
+    ? html`<span class="confirm" data-confirm-remove-down>Remove this down time?
+        <button class="btn small danger" data-confirm-remove-down-btn=${e.id} @click=${() => { v.confirmDown = null; run(app.removeDowntime(e.id)); }}>Remove</button>
+        <button class="btn small" @click=${() => { v.confirmDown = null; draw(); }}>Cancel</button></span>`
+    : html`<button class="btn small" data-remove-down=${e.id} @click=${() => { v.confirmDown = e.id; draw(); }}>Remove</button>`);
+  const backEditor = (e) => {
+    const b = v.backEdit;
+    const save = () => {
+      const to = b.value ? fromLocalInput(b.value) : null;
+      if (b.value && (!to || Date.parse(to) <= Date.now())) { b.error = 'The back time must be later than now.'; draw(); return; }
+      v.backEdit = null;
+      run(app.setDowntimeBack(e.id, to));
+    };
+    return html`<span class="controls" data-back-edit>
+      <label class="field">Back at (blank = not known)<input type="datetime-local" name="downBackEdit" .value=${b.value} @input=${(ev) => { b.value = ev.target.value; b.error = null; draw(); }}></label>
+      <button class="btn small primary" data-save-back @click=${save}>Save</button>
+      <button class="btn small" @click=${() => { v.backEdit = null; draw(); }}>Cancel</button>
+      ${b.error ? html`<span class="form-error" role="alert">${b.error}</span>` : nothing}</span>`;
+  };
+  return html`<section class="panel" data-downtime>
+    <div class="panel-head"><h2>Machine down time</h2>${admin ? nothing : html`<span class="status-note">Set by the admin</span>`}</div>
+    <p class="status-note">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until the admin ends the down time.</p>
+    <div class="down-grid">${MACHINES.map((m) => {
+      const cur = downNow(list, m, now);
+      const ahead = downAhead(list, m, now);
+      const past = downPast(list, m, now);
+      return html`<div class="down-machine" data-down-machine=${m}>
+        <h3>${m}</h3>
+        ${cur ? html`<div class="list-row" data-down-current=${cur.id}>
+            <span class="grow">${downLine(cur, now, 'down-word')}<span class="status-note">since ${whenFrom(cur.from, now)}${cur.by ? ` · ${nameOf(state, cur.by)}` : ''}</span></span>
+            ${admin ? html`<span class="controls">
+              <button class="btn small primary" data-end-down=${cur.id} @click=${() => run(app.endDowntime(cur.id))}>Back up — end down time</button>
+              ${v.backEdit && v.backEdit.id === cur.id ? backEditor(cur) : html`<button class="btn small" data-change-back=${cur.id} @click=${() => { v.backEdit = { id: cur.id, value: toLocalInput(cur.to), error: null }; draw(); }}>${cur.to ? 'Change back time' : 'Set back time'}</button>`}
+              ${confirmRemove(cur)}</span>` : nothing}
+          </div>` : html`<p class="status-note" data-up-now>Running normally.</p>`}
+        ${ahead.map((e) => html`<div class="list-row" data-down-planned=${e.id}><span class="grow">${plannedText(e, now)}${e.note && e.reason !== 'Other' ? ` · ${e.note}` : ''}</span>${admin ? confirmRemove(e) : nothing}</div>`)}
+        <details class="down-past" data-down-past=${m}><summary>Past down time (${past.length})</summary>
+          ${past.length ? html`<ul class="activity">${past.slice(0, 20).map((e) => html`<li data-down-past-row=${e.id}>${pastText(e)} · ${e.reason}${e.note ? ` · ${e.note}` : ''}</li>`)}</ul>` : html`<p class="empty">None yet.</p>`}
+        </details>
+      </div>`;
+    })}</div>
+    ${admin ? html`<div class="hours-add" data-down-form>
+      <h3>Mark a machine down</h3>
+      <div class="controls">
+        <label class="field">Machine<select name="downMachine" .value=${d.machine} @change=${setD('machine')}>
+          ${MACHINES.map((m) => html`<option value=${m} ?selected=${m === d.machine}>${m}</option>`)}</select></label>
+        <div class="seg two" role="group" aria-label="Down now or planned">
+          <button data-down-kind="now" aria-pressed=${d.kind === 'now' ? 'true' : 'false'} @click=${() => { d.kind = 'now'; d.error = null; draw(); }}>Down now</button>
+          <button data-down-kind="planned" aria-pressed=${d.kind === 'planned' ? 'true' : 'false'} @click=${() => { d.kind = 'planned'; d.error = null; draw(); }}>Planned ahead</button>
+        </div>
+        <label class="field">Reason<select name="downReason" .value=${d.reason} @change=${setD('reason')}>
+          ${DOWN_REASONS.map((r) => html`<option value=${r} ?selected=${r === d.reason}>${r}</option>`)}</select></label>
+      </div>
+      <div class="controls">
+        ${d.kind === 'now'
+          ? html`<label class="field">Back at (optional)<input type="datetime-local" name="downBack" .value=${d.back} @input=${setD('back')}></label>`
+          : html`<label class="field">From<input type="datetime-local" name="downFrom" .value=${d.from} @input=${setD('from')}></label>
+            <label class="field">Back at<input type="datetime-local" name="downTo" .value=${d.to} @input=${setD('to')}></label>`}
+        <label class="field grow">Note${d.reason === 'Other' ? '' : ' (optional)'}<input name="downNote" placeholder="e.g. Annual calibration by the service engineer" .value=${d.note} @input=${setD('note')}></label>
+      </div>
+      ${d.error ? html`<p class="form-error" role="alert" data-down-error>${d.error}</p>` : nothing}
+      <div><button class="btn small primary" data-add-down @click=${add}>${d.kind === 'now' ? `Mark ${d.machine} down now` : 'Add planned down time'}</button></div>
+    </div>` : nothing}
+  </section>`;
+}
+
+/** "8:05 am" today, or "Tue 1 Dec, 8:05 am". */
+function whenFrom(iso, now) {
+  const dt = new Date(iso);
+  return fmtIsoDate(dt) === fmtIsoDate(now) ? fmtTime(dt) : fmtWhen(dt);
 }

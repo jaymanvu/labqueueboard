@@ -14,6 +14,7 @@ export function newAddForm(state) {
   return {
     machine: 'Atos Q', job: '', qty: '', unit: 'parts', reason: state.reasons[0] || OTHER_REASON, reasonOther: '',
     assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', dueDate: '', description: '', showDesc: false,
+    neededBy: '', requestedBy: '',
     touched: {}, tried: false, busy: false,
   };
 }
@@ -54,6 +55,7 @@ export function deriveAddForm(state, f) {
   if (f.override.trim() !== '' && !wholePositive(f.override)) errors.push(['override', 'The override must be whole minutes.']);
   if (f.reason === OTHER_REASON && !f.reasonOther.trim()) errors.push(['reasonOther', 'Describe the reason.']);
   if (!validDueDate(f.dueDate || null)) errors.push(['dueDate', 'That due date is not a real date: pick it again, or leave it blank.']);
+  if (!validDueDate(f.neededBy || null)) errors.push(['neededBy', 'That Needed by date is not a real date: pick it again, or leave it blank.']);
 
   const parts = q.parts || 0;
   const stats = job && jobNumber ? historyStats(historyRecords(state), jobNumber, group, job) : { n: 0, ratio: null };
@@ -108,6 +110,7 @@ export function addTaskDialog(ctx) {
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,
         estimateOverrideMin: f.override.trim() ? Number(f.override) : null, job: d.job,
         dueDate: f.dueDate || null, description: f.description,
+        neededBy: f.neededBy || null, requestedBy: f.requestedBy,
       });
       ui.add = null;
     } catch (e) {
@@ -180,6 +183,10 @@ export function addTaskDialog(ctx) {
         <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
         ${f.showDesc || f.description ? html`<div></div>` : html`<div class="big-field">Description (optional)
           <button class="btn" type="button" data-add-desc @click=${() => { f.showDesc = true; draw(); }}>Add a description</button></div>`}
+      </div>
+      <div class="grid2">
+        <label class="big-field">Needed by (optional)<input name="neededBy" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.neededBy} @input=${set('neededBy')}></label>
+        <label class="big-field">Requested by (optional)<input name="requestedBy" autocomplete="off" placeholder="e.g. engineer, customer, production" .value=${f.requestedBy} @input=${set('requestedBy')}></label>
       </div>
       ${f.showDesc || f.description ? html`<label class="big-field">Description (optional)<textarea name="description" rows="3" .value=${f.description} @input=${set('description')}></textarea></label>` : nothing}
       <div class="est-box">

@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal } from './shared.js';
+import { liveTasks, nameOf, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
@@ -39,6 +39,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
   const live = liveTasks(state);
   const today = todayIso();
   const now = new Date();
+  const { f, risks } = forecastFor(state, now);
   let mine = [];
   for (const m of [...MACHINES, TASK_LIST]) {
     const q = orderQueue(state.tasks.filter((t) => t.status !== 'done' && (m !== TASK_LIST || t.assignee === me)), m);
@@ -58,11 +59,12 @@ export function teamView(ctx, { previewAs = null } = {}) {
   const me_ = state.people.find((p) => p.id === me);
   const myCard = ({ t, done, where }, group) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id}>
           <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
-            <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span></div>
+            <span class="chips"><span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}</span></div>
           <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
             ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done)}</div>
           ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
           <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
+          ${t.machine !== TASK_LIST && !done.done && t.status === 'in_progress' ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
           <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
           ${done.done
             ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
@@ -104,13 +106,14 @@ export function teamView(ctx, { previewAs = null } = {}) {
           const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
           return html`<div class="col mini" data-col=${m}>
             <div class="col-head"><h3>${m}</h3><span class="col-meta">${m === TASK_LIST ? `${q.length} to do` : hoursLeft(queueMinutes(q, est, now))}</span></div>
+            ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
             ${q.map((t) => {
               const isMine = Boolean(me) && t.assignee === me;
               const overdue = dueState(t, today, state.completions) === 'overdue';
               const waitPos = q.filter((x) => x.status === 'waiting').indexOf(t) + 1;
               const status = m === TASK_LIST ? statusLabel(t) : t.status === 'waiting' ? `Waiting · ${ordinal(waitPos)} in line` : STATUS_LABEL[t.status];
               return html`<div class="mini-row ${isMine ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMine}>
-              <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${status}${t.urgent ? ' · urgent' : ''}${overdue ? html` · <span class="overdue-text" data-row-overdue>overdue</span>` : nothing}</span></span>
+              <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${status}${t.urgent ? ' · urgent' : ''}${overdue ? html` · <span class="overdue-text" data-row-overdue>overdue</span>` : nothing}</span> ${riskChip(risks.get(t.id))}${t.status === 'in_progress' ? progressBar(t, { words: false }) : nothing}</span>
               <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`;
             })}
             ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}

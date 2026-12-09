@@ -1,5 +1,5 @@
 import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME } from '../core/constants.js';
-import { canEditField, isTaskList, validDueDate } from '../core/cards.js';
+import { canEditField, canSetProgress, isTaskList, validDueDate } from '../core/cards.js';
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
@@ -7,6 +7,7 @@ import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.j
 import { estimateFor, historyStats } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
+import { normalizeDowntime, downProblem } from '../core/downtime.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -35,6 +36,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     settings: {},
     hours: normalizeHours(null),
     hoursDoc: null,
+    downtime: [],
+    downtimeDoc: null,
     history: [],
     historyWeeks: [],
     comments: [],
@@ -87,6 +90,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
   watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
+  watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
 
   const iso = () => now().toISOString();
   const task = (id) => {
@@ -181,13 +185,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '' }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '' }) {
       const jn = normalizeJobNumber(jobNumber);
       // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
       if (jn === GENERAL_JOB) throw err('general-job');
       const job = savedJob || (jn && state.jobs.get(jn));
       if (!job) throw err('job-missing');
-      if (!validDueDate(dueDate)) throw err('bad-date');
+      if (!validDueDate(dueDate) || !validDueDate(neededBy)) throw err('bad-date');
       if (jobNeeds(job, machine) !== 'ok') throw err('time-missing');
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
       const id = store.newId('tasks');
@@ -196,6 +200,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         status: 'waiting', rank: rankAtEnd(state.tasks, machine, urgent),
         estimateOverrideMin, excludeFromHistory: false,
         dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
+        neededBy: neededBy || null, requestedBy: String(requestedBy || '').trim(),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
       });
       return id;
@@ -400,6 +405,57 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!doc || !(doc.changes || []).some((c) => c.id === id)) return;
       await store.updateDoc('settings/hours', { changes: doc.changes.filter((c) => c.id !== id) });
     },
+
+    // ---- machine down time ----
+    /**
+     * Mark a machine down. kind 'now': from now, `to` (ISO) optional — with no back time it is down until
+     * ended. kind 'planned': a window ahead, `from` and `to` (ISO). Returns the new entry's id.
+     */
+    async addDowntime({ kind = 'now', machine, from = null, to = null, reason, note = '' }) {
+      adminOnly();
+      requirePerson();
+      const doc = await store.getDoc('settings/downtime');
+      const list = (doc && doc.list) || [];
+      const at = now();
+      const e = { kind, machine, from: kind === 'now' ? at.toISOString() : from, to: to || null, reason, note: String(note || '').trim() };
+      if (downProblem(e, normalizeDowntime(doc), at)) throw err('bad-downtime');
+      const id = store.newId('down');
+      const entry = { id, machine, from: e.from, to: e.to, reason, note: e.note, by: me.userId, at: at.toISOString() };
+      if (doc) await store.updateDoc('settings/downtime', { list: [...list, entry] });
+      else await store.setDoc('settings/downtime', { list: [entry] });
+      return id;
+    },
+    /** The machine is back: the down time ends now (planned down time that hasn't started is removed instead). */
+    async endDowntime(id) {
+      adminOnly();
+      const doc = await store.getDoc('settings/downtime');
+      const list = (doc && doc.list) || [];
+      const e = list.find((x) => x.id === id);
+      if (!e) return;
+      const at = now();
+      if (Date.parse(e.from) >= at.getTime()) { await app.removeDowntime(id); return; }
+      if (e.to && Date.parse(e.to) <= at.getTime()) return; // already over
+      await store.updateDoc('settings/downtime', { list: list.map((x) => (x.id === id ? { ...x, to: at.toISOString(), endedBy: me.userId } : x)) });
+    },
+    /** Change when a machine that is down now is expected back (null = not known). */
+    async setDowntimeBack(id, to) {
+      adminOnly();
+      const doc = await store.getDoc('settings/downtime');
+      const list = (doc && doc.list) || [];
+      const e = list.find((x) => x.id === id);
+      if (!e) throw err('downtime-missing');
+      const at = now();
+      if (to && (!Number.isFinite(Date.parse(to)) || Date.parse(to) <= at.getTime() || Date.parse(to) <= Date.parse(e.from))) throw err('bad-downtime');
+      await store.updateDoc('settings/downtime', { list: list.map((x) => (x.id === id ? { ...x, to: to || null } : x)) });
+    },
+    /** Remove down time entered by mistake (or planned down time that is off). */
+    async removeDowntime(id) {
+      adminOnly();
+      const doc = await store.getDoc('settings/downtime');
+      if (!doc || !(doc.list || []).some((x) => x.id === id)) return;
+      await store.updateDoc('settings/downtime', { list: doc.list.filter((x) => x.id !== id) });
+    },
+
     async saveSettings(patch) {
       if (await store.getDoc('settings/app')) await store.updateDoc('settings/app', patch);
       else await store.setDoc('settings/app', patch);
@@ -427,6 +483,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc('settings/reasons', { list: snap.reasons });
       // Backups from before the Calendar View have no lab hours: keep the current ones.
       if (snap.hours) await store.setDoc('settings/hours', snap.hours);
+      // Backups from before machine down time have none: keep the current down time.
+      if (snap.downtime) await store.setDoc('settings/downtime', snap.downtime);
       // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:
       // keep the current ones (otherwise the header would say no backup has run yet).
       const cur = state.settings || {};
@@ -490,7 +548,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       const out = {};
       for (const [k, v] of Object.entries(patch)) {
-        if (!['title', 'description', 'dueDate', 'repeat', 'jobNumber'].includes(k)) throw err('bad-field');
+        if (!['title', 'description', 'dueDate', 'repeat', 'jobNumber', 'neededBy', 'requestedBy'].includes(k)) throw err('bad-field');
         if (!canEditField(k, t, { role, me: me.userId })) throw err('not-allowed');
         out[k] = v;
       }
@@ -499,6 +557,15 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (!out.title) throw err('bad-title');
       }
       if ('jobNumber' in out) out.jobNumber = await ensureJobForItems(out.jobNumber, newJobPart);
+      if ('neededBy' in out) {
+        out.neededBy = out.neededBy || null;
+        if (!validDueDate(out.neededBy)) throw err('bad-date');
+        if (out.neededBy === (t.neededBy || null)) delete out.neededBy;
+      }
+      if ('requestedBy' in out) {
+        out.requestedBy = String(out.requestedBy || '').trim();
+        if (out.requestedBy === (t.requestedBy || '')) delete out.requestedBy;
+      }
       if ('dueDate' in out) {
         out.dueDate = out.dueDate || null;
         if (!validDueDate(out.dueDate)) throw err('bad-date');
@@ -616,6 +683,26 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (t.assignee !== me.userId) throw err('not-yours');
       await removeCompletion(t);
       await removeUntouchedNext(t);
+    },
+    /**
+     * Parts done on a running machine task ("3 of 8 parts done"): the admin, or the person it is assigned
+     * to. n is kept to 0..parts; a whole number is needed.
+     */
+    async setPartsDone(id, n) {
+      requirePerson();
+      const t = task(id);
+      if (isTaskList(t)) throw err('not-allowed');
+      if (t.status !== 'in_progress') throw err('not-running');
+      if (!canSetProgress(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
+      if (!Number.isInteger(n) || n < 0) throw err('bad-parts');
+      const done = Math.min(n, t.parts || 0);
+      if (done === (t.partsDone || 0) && t.partsDone !== undefined) return;
+      await store.updateDoc(`tasks/${id}`, { partsDone: done, partsDoneAt: iso(), partsDoneBy: me.userId });
+    },
+    /** +1 / −1 on parts done. */
+    async stepPartsDone(id, dir) {
+      const t = task(id);
+      return app.setPartsDone(id, Math.max(0, Math.min((t.partsDone || 0) + dir, t.parts || 0)));
     },
   };
   return app;

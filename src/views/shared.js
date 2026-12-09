@@ -27,11 +27,14 @@ export const hoursLeft = (min) => `${hours(min)} left`;
 
 /**
  * For a running task (from timeLeft in core/estimate.js): "25 min left", or "over by 1 h 2 min" once it has
- * run past its estimate. Null for a task that isn't running or has no estimate.
+ * run past its estimate ("over by 10 min · 15 min left" when parts done say some are still to do). Null for
+ * a task that isn't running or has no estimate.
  */
 export function leftText(info) {
   if (!info || !info.running || info.minutes === null) return null;
-  return info.over > 0 ? `over by ${_fmtMinutes(info.over)}` : `${_fmtMinutes(info.minutes)} left`;
+  // With parts done recorded, a job can be over its estimate and still have parts to do: say both.
+  if (info.over > 0) return info.progress && info.minutes > 0 ? `over by ${_fmtMinutes(info.over)} · ${_fmtMinutes(info.minutes)} left` : `over by ${_fmtMinutes(info.over)}`;
+  return `${_fmtMinutes(info.minutes)} left`;
 }
 
 export function titleOf(state, task) {
@@ -97,6 +100,8 @@ export function cardTags(state, t, { unread: isNew = false } = {}) {
   if (unread && (t.status === 'done' || isDone(t, state.completions).done)) unread = false;
   return _html`${ds === 'overdue' ? _html`<span class="chip overdue" data-due-tag="overdue">Overdue</span>` : ds === 'today' ? _html`<span class="chip duetoday" data-due-tag="today">Due today</span>` : _nothing}
     ${t.dueDate && !ds ? _html`<span class="tag" data-due>Due ${shortDate(t.dueDate)}</span>` : _nothing}
+    ${t.neededBy ? _html`<span class="tag" data-needed-by>Needed by ${shortDate(t.neededBy)}</span>` : _nothing}
+    ${t.requestedBy ? _html`<span class="tag" data-requested-by>For ${t.requestedBy}</span>` : _nothing}
     ${t.repeat ? _html`<span class="tag" data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : _nothing}
     ${n ? _html`<span class="tag" data-comment-count>${n} comment${n === 1 ? '' : 's'}</span>` : _nothing}
     ${unread ? _html`<span class="tag new" data-unread title="New comment or newly assigned to you since you last opened it">New</span>` : _nothing}`;
@@ -127,4 +132,77 @@ export function doneByText(state, t, by) {
   const assignee = t.assignee || null;
   if (!assignee) return by ? `done by ${nameOf(state, by)}` : OPEN_LABEL;
   return by && by !== assignee ? `${nameOf(state, assignee)} · marked done by ${nameOf(state, by)}` : nameOf(state, assignee);
+}
+
+// ---- forecast, Needed by risk, parts done and down time: shared by the board, team view, TV and calendar ----
+import { forecast as _forecast } from '../core/calendar.js';
+import { risksIn as _risksIn, riskLabel as _riskLabel, riskText as _riskText } from '../core/risk.js';
+import { progressOf as _progressOf } from '../core/estimate.js';
+import { canSetProgress as _canSetProgress } from '../core/cards.js';
+import { downText as _downText } from '../core/downtime.js';
+import { estimateFn as _estimateFn } from '../app/app.js';
+
+const fcCache = new WeakMap();
+/**
+ * The Calendar View forecast for this board state (with lab hours and machine down time), and the Needed by
+ * risks from it. Kept per state object for a second, so the screens drawn together use one forecast.
+ * @returns {{f: object, risks: Map<string, object>}}
+ */
+export function forecastFor(state, now = new Date()) {
+  const hit = fcCache.get(state);
+  if (hit && Math.abs(hit.at - now.getTime()) < 1000) return hit.value;
+  const f = _forecast({ tasks: state.tasks, completions: state.completions, hours: state.hours, now, estimateOf: _estimateFn(state), downtime: state.downtime || [] });
+  const value = { f, risks: _risksIn(f, fmtIsoDate(now)) };
+  fcCache.set(state, { at: now.getTime(), value });
+  return value;
+}
+
+/** The red "Late" / amber "At risk" chip for a machine task with a Needed by date (nothing otherwise). */
+export function riskChip(r, { long = false } = {}) {
+  if (!r) return _nothing;
+  return _html`<span class="chip ${r.state === 'late' ? 'late' : 'atrisk'}" data-risk=${r.state} title=${_riskText(r)}>${_riskLabel(r)}${long ? ` · ${_riskText(r)}` : ''}</span>`;
+}
+
+/** A thin bar and "3 of 8 parts done" for a task with parts done recorded (nothing otherwise). */
+export function progressBar(t, { words = true } = {}) {
+  const p = _progressOf(t);
+  if (!p) return _nothing;
+  const pct = Math.round((p.done / p.of) * 100);
+  return _html`<div class="progress" data-progress=${`${p.done}/${p.of}`} title=${`${p.done} of ${p.of} parts done`}>
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${p.of} aria-valuenow=${p.done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
+    ${words ? _html`<span class="progress-words">${p.done} of ${p.of} parts done</span>` : _nothing}</div>`;
+}
+
+/**
+ * Parts done on a running task, with −1 / +1 and a box to set the number, for whoever may record it (the
+ * admin, or the person running it); a read-only bar for everyone else.
+ */
+export function progressControls(ctx, t) {
+  const { app, run } = ctx;
+  const state = app.state;
+  if (t.status !== 'in_progress' || t.machine === TASK_LIST) return progressBar(t);
+  if (!_canSetProgress(t, { role: app.role, me: state.me.userId })) return progressBar(t);
+  const done = Math.min(t.partsDone || 0, t.parts || 0);
+  const of = t.parts || 0;
+  const pct = of ? Math.round((done / of) * 100) : 0;
+  const set = (e) => {
+    const n = Number(e.target.value);
+    if (e.target.value.trim() === '' || !Number.isInteger(n) || n < 0) { e.target.value = String(done); return; }
+    run(app.setPartsDone(t.id, Math.min(n, of)));
+  };
+  return _html`<div class="progress edit" data-progress-edit=${t.id} data-progress=${`${done}/${of}`}>
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${of} aria-valuenow=${done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
+    <span class="progress-set">
+      <button class="btn small" data-parts-minus aria-label="One part fewer done" ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−1</button>
+      <input name="partsDone" type="number" inputmode="numeric" min="0" max=${of} aria-label="Parts done" .value=${String(done)}
+        @change=${set} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
+      <span class="progress-words">of ${of} parts done</span>
+      <button class="btn small" data-parts-plus aria-label="One more part done" ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+1</button>
+    </span></div>`;
+}
+
+/** The red "Down — Calibration, back 2:00 pm" line for a machine that is down now (nothing otherwise). */
+export function downLine(entry, now, cls = 'down-line') {
+  if (!entry) return _nothing;
+  return _html`<div class="${cls}" data-down-state title=${entry.note || ''}>${_downText(entry, now)}${entry.note && entry.reason !== 'Other' ? _html`<span class="down-note"> · ${entry.note}</span>` : _nothing}</div>`;
 }

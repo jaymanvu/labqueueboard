@@ -354,6 +354,41 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 /* A card waiting for a machine time, shown where it will land */
 .card.pending{border:2px dashed #C77700;background:#FFFBF0}
 @media (max-width:700px){.cal-heads{flex-basis:130px}.cal-head .status-note{display:none}}
+/* Machine down time, Needed by risk, parts done */
+.chip.atrisk{background:#FFEFCC;color:#6E4300;box-shadow:inset 0 0 0 2px #C77700}.chip.late{background:#B42318;color:#FFFFFF}
+.tv .chip.atrisk{background:transparent;color:#FFD58A;box-shadow:inset 0 0 0 3px #E0A030}.tv .chip.late{background:#B42318;color:#FFFFFF}
+.chips{display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap}
+.risk-line{margin:6px 0}.risk-line .chip{text-transform:none;letter-spacing:0;font-size:14px;white-space:normal}
+.progress{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:6px 0}
+.progress-bar{flex:1;min-width:80px;max-width:240px;height:10px;border-radius:999px;background:#E4E7EB;overflow:hidden}
+.progress-bar span{display:block;height:100%;background:var(--good);border-radius:999px}
+.progress-words{font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.progress-set{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.progress-set input{width:64px;min-height:36px;padding:4px 8px}
+.progress-set .btn{min-width:44px}
+.mini-row .progress{margin:0;display:inline-flex;vertical-align:middle}.mini-row .progress-bar{width:60px;min-width:60px}
+.tv-card .progress-bar{max-width:none;height:14px;background:#2A3A52}.tv-card .progress-bar span{background:#3FB27A}.tv-card .progress-words{font-size:22px;color:#D5DCE5}
+.col.is-down{background:repeating-linear-gradient(135deg,transparent 0 14px,rgba(180,35,24,.05) 14px 28px)}
+.down-box{border:2px solid #B42318;background:var(--bad-bg);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-bottom:8px}
+.down-word,.down-line{color:#8A1C0C;font-weight:700}
+.down-note{font-weight:500;color:var(--muted)}
+.down-ahead{font-size:13px;color:#8A4B00;background:#FFF6E0;border-radius:8px;padding:6px 10px;margin-bottom:6px}
+.down-mark{text-align:right;margin:4px 4px 0;font-size:13px}
+.mini-down{font-size:14px;padding:2px 8px 6px}
+.cal-down-head{font-size:12px;line-height:1.25}
+.tv-down{background:#5C1A12;border:3px solid #FF8A73;color:#FFD3C8;border-radius:14px;padding:16px 20px;font-family:'Space Grotesk',Inter,sans-serif;font-size:32px;font-weight:700;line-height:1.15;flex-shrink:0}
+.tv-down .down-note{color:#F3C2B6;font-size:24px}
+.cal-down{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(180,35,24,.16) 0 6px,rgba(180,35,24,.30) 6px 12px);border-left:2px solid #B42318;z-index:0;overflow:hidden;font-size:11px;font-weight:700;color:#8A1C0C;padding:2px 4px;white-space:nowrap;pointer-events:auto}
+.cal-swatch.down{background:repeating-linear-gradient(135deg,rgba(180,35,24,.16) 0 3px,rgba(180,35,24,.35) 3px 6px);border-color:#B42318}
+.cal-swatch.risk{background:var(--surface);border:2px dashed #B42318}.cal-swatch.risk.late{border-style:solid}
+.down-badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:#B42318;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:middle}
+.cal-block.risk{outline:3px dashed #B42318;outline-offset:-1px}.cal-block.risk.late{outline-style:solid}
+.cal-progress{position:absolute;left:0;bottom:0;height:4px;background:var(--good)}
+.down-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:10px 0}
+.down-machine h3{font-size:18px;margin-bottom:6px}
+.down-machine .list-row{flex-wrap:wrap}
+.down-past summary{cursor:pointer;font-size:14px;color:var(--muted);padding:6px 0;min-height:32px}
+.requested-input{min-width:220px}
 </style>
 </head>
 <body>

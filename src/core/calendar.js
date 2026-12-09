@@ -4,6 +4,7 @@ import { MACHINES } from './constants.js';
 import { fmtIsoDate, fmtClock, fmtHhmm } from './format.js';
 import { orderQueue, isDone } from './tasks.js';
 import { timeLeft } from './estimate.js';
+import { downWindows, downNow } from './downtime.js';
 
 /** How far ahead the forecast looks (about 4 months). */
 export const HORIZON_DAYS = 122;
@@ -163,10 +164,12 @@ export function calendarDays(hours, start, count = HORIZON_DAYS) {
 }
 
 /**
- * Lay `minutes` of work into one machine's working time from `from` on, never past `limit`.
- * @returns {{segments: Array<{date, start: Date, end: Date}>, end: Date, left: number}} left = minutes that didn't fit
+ * Lay `minutes` of work into one machine's working time from `from` on, never past `limit`, skipping the
+ * machine's down windows ({start, end|null}, in time order). A down window with no end (down until an
+ * admin ends it) stops the work: `blocked` is then true and the rest can't be placed.
+ * @returns {{segments: Array<{date, start: Date, end: Date}>, end: Date, left: number, blocked: boolean}} left = minutes that didn't fit
  */
-function lay(hours, machine, from, minutes, limit) {
+function lay(hours, machine, from, minutes, limit, down = []) {
   const segments = [];
   let cursor = from;
   let left = minutes;
@@ -177,20 +180,28 @@ function lay(hours, machine, from, minutes, limit) {
       const winStart = at(date, open.start);
       const winEnd = at(date, open.end);
       if (cursor < winStart) cursor = winStart;
-      if (cursor < winEnd) {
-        if (left <= 0) return { segments, end: cursor, left: 0 };
-        const take = Math.min(left, (winEnd - cursor) / 60000);
+      while (cursor < winEnd) {
+        const d = down.find((w) => w.start <= cursor && (w.end === null || cursor < w.end));
+        if (d) {
+          if (d.end === null) return { segments, end: cursor, left, blocked: true };
+          cursor = d.end;
+          continue;
+        }
+        if (left <= 0) return { segments, end: cursor, left: 0, blocked: false };
+        const next = down.find((w) => w.start > cursor);
+        const stop = next && next.start < winEnd ? next.start : winEnd;
+        const take = Math.min(left, (stop - cursor) / 60000);
         const end = new Date(cursor.getTime() + take * 60000);
         segments.push({ date, start: cursor, end });
         cursor = end;
         left -= take;
-        if (left <= 1e-9) return { segments, end: cursor, left: 0 };
+        if (left <= 1e-9) return { segments, end: cursor, left: 0, blocked: false };
       }
     }
     date = addDays(date, 1);
     cursor = parseDate(date) > cursor ? parseDate(date) : cursor;
   }
-  return { segments, end: limit, left };
+  return { segments, end: limit, left, blocked: false };
 }
 
 /**
@@ -202,14 +213,18 @@ export function remainingMinutes(task, estimate, now) {
 }
 
 /**
- * Forecast of each machine's live queue laid end to end in working time from `now`.
- * @param {{tasks, completions?, hours, now: Date, estimateOf: (task) => number|null, days?: number}} opts
+ * Forecast of each machine's live queue laid end to end in working time from `now`, around each machine's
+ * down time (`downtime`: the settings/downtime list, see core/downtime.js).
+ * @param {{tasks, completions?, hours, now: Date, estimateOf: (task) => number|null, days?: number, downtime?: Array}} opts
  * @returns {{start: string, end: Date, days: Array, machines: Object<string, {
- *   blocks: Array<{task, id, estimate, minutes, start: Date, end: Date, segments, noEstimate, beyond, running, over}>,
- *   totalMinutes: number, bookedUntil: Date|null, beyond: boolean}>}}
- *   bookedUntil: when the last task should finish (null for an empty queue or when it is past the horizon).
+ *   blocks: Array<{task, id, estimate, minutes, start: Date|null, end: Date|null, segments, noEstimate, beyond, unknown, running, over}>,
+ *   totalMinutes: number, bookedUntil: Date|null, beyond: boolean, unknown: boolean, down: object|null,
+ *   downWindows: Array<{start: Date, end: Date|null, entry}>}>}}
+ *   bookedUntil: when the last task should finish (null for an empty queue, when it is past the horizon,
+ *   or when it is unknown because the machine is down with no back time: `unknown`, and those blocks have
+ *   `unknown` set with no start or end).
  */
-export function forecast({ tasks, completions = {}, hours: rawHours, now, estimateOf, days = HORIZON_DAYS }) {
+export function forecast({ tasks, completions = {}, hours: rawHours, now, estimateOf, days = HORIZON_DAYS, downtime = [] }) {
   const hours = rawHours && rawHours.week ? rawHours : normalizeHours(rawHours);
   const start = fmtIsoDate(now);
   const limit = parseDate(addDays(start, days));
@@ -217,29 +232,44 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
   const machines = {};
   for (const m of MACHINES) {
     const blocks = [];
+    const down = downWindows(downtime, m, now);
     let cursor = now;
     let total = 0;
     let beyond = false;
+    let unknown = false;
     for (const task of orderQueue(live, m)) {
       const estimate = estimateOf(task);
       const left = timeLeft(task, estimate, now);
       const minutes = left.minutes;
       const noEstimate = minutes === null;
+      total += noEstimate ? 0 : minutes;
+      if (unknown) {
+        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: null, end: null, segments: [], noEstimate, beyond: false, unknown: true, running: left.running, over: left.over });
+        continue;
+      }
       // Where the next working minute is: a block with no time sits there with no length.
-      const placed = lay(hours, m, cursor, noEstimate ? 0 : minutes, limit);
+      const placed = lay(hours, m, cursor, noEstimate ? 0 : minutes, limit, down);
+      if (placed.blocked) {
+        // Down with no back time: this task (and everything after it) can't be given a finish.
+        unknown = true;
+        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: placed.segments.length ? placed.segments[0].start : null, end: null, segments: placed.segments, noEstimate, beyond: false, unknown: true, running: left.running, over: left.over });
+        continue;
+      }
       const startAt = placed.segments.length ? placed.segments[0].start : placed.end;
       const late = beyond || placed.left > 1e-9 || startAt >= limit;
       blocks.push({
         task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes,
-        start: startAt, end: late ? null : placed.end, segments: placed.segments, noEstimate, beyond: late,
+        start: startAt, end: late ? null : placed.end, segments: placed.segments, noEstimate, beyond: late, unknown: false,
         running: left.running, over: left.over,
       });
-      total += noEstimate ? 0 : minutes;
       if (late) beyond = true;
       cursor = placed.end;
     }
     const last = blocks.length ? blocks[blocks.length - 1] : null;
-    machines[m] = { blocks, totalMinutes: total, bookedUntil: last && !beyond ? last.end : null, beyond };
+    machines[m] = {
+      blocks, totalMinutes: total, bookedUntil: last && !beyond && !unknown ? last.end : null, beyond: beyond && !unknown, unknown,
+      down: downNow(downtime, m, now), downWindows: down,
+    };
   }
   return { start, end: limit, days: calendarDays(hours, start, days), machines };
 }
@@ -258,10 +288,12 @@ export const fmtWhen = (d) => `${fmtDay(d)}, ${fmtClock(d)}`;
 
 /**
  * A machine's forecast in a few words, the same on the Calendar View and the TV:
- * "Nothing booked", "Booked past the next 4 months" or "Booked until Wed 2 Dec, 2:30 pm".
+ * "Nothing booked", "Booked past the next 4 months", "Finish unknown while down" (down with no back time)
+ * or "Booked until Wed 2 Dec, 2:30 pm".
  */
 export function untilText(fm) {
   if (!fm || !fm.blocks.length) return 'Nothing booked';
+  if (fm.unknown) return 'Finish unknown while down';
   if (fm.beyond) return 'Booked past the next 4 months';
   return `Booked until ${fmtWhen(fm.bookedUntil)}`;
 }
