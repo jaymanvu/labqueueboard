@@ -6,6 +6,7 @@ import { fmtIsoDate } from '../core/format.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
 import { estimateFor, historyStats } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
+import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -32,6 +33,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     reasons: [],
     reasonsLoaded: false,
     settings: {},
+    hours: normalizeHours(null),
+    hoursDoc: null,
     history: [],
     historyWeeks: [],
     comments: [],
@@ -83,6 +86,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchCol('seen', (docs) => ({ seen: Object.fromEntries(docs.map((d) => [d.id, d.data.tasks || {}])) }));
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
+  watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
 
   const iso = () => now().toISOString();
   const task = (id) => {
@@ -350,6 +354,35 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setReasons(list) {
       await store.setDoc('settings/reasons', { list });
     },
+
+    // ---- lab hours (Calendar View) ----
+    /** Normal weekly hours: {0..6: {start:'HH:MM', end:'HH:MM'} | null} by weekday (0 = Sunday); null = off. */
+    async setWeekHours(week) {
+      adminOnly();
+      const clean = {};
+      for (let d = 0; d < 7; d++) clean[d] = week && week[d] ? { start: week[d].start, end: week[d].end } : null;
+      if (weekProblem(clean)) throw err('bad-hours');
+      if (await store.getDoc('settings/hours')) await store.updateDoc('settings/hours', { week: clean });
+      else await store.setDoc('settings/hours', { week: clean, changes: [] });
+    },
+    /** A schedule change: a date or date range, machines ([] = all), hours or closed, and a note. */
+    async addHoursChange({ from, to = null, machines = [], start = null, end = null, closed = false, note = '' }) {
+      adminOnly();
+      const c = { from, to: to || from, machines: allMachines(machines) ? [] : [...machines], start: closed ? null : start, end: closed ? null : end, closed: Boolean(closed), note: String(note || '').trim() };
+      if (changeProblem(c)) throw err('bad-hours');
+      const id = store.newId('hours');
+      const doc = await store.getDoc('settings/hours');
+      const changes = [...((doc && doc.changes) || []), { id, ...c }];
+      if (doc) await store.updateDoc('settings/hours', { changes });
+      else await store.setDoc('settings/hours', { week: { ...state.hours.week }, changes });
+      return id;
+    },
+    async removeHoursChange(id) {
+      adminOnly();
+      const doc = await store.getDoc('settings/hours');
+      if (!doc || !(doc.changes || []).some((c) => c.id === id)) return;
+      await store.updateDoc('settings/hours', { changes: doc.changes.filter((c) => c.id !== id) });
+    },
     async saveSettings(patch) {
       if (await store.getDoc('settings/app')) await store.updateDoc('settings/app', patch);
       else await store.setDoc('settings/app', patch);
@@ -375,6 +408,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const keepComments = new Set((snap.comments || []).map((c) => c.id));
       for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
+      // Backups from before the Calendar View have no lab hours: keep the current ones.
+      if (snap.hours) await store.setDoc('settings/hours', snap.hours);
       // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:
       // keep the current ones (otherwise the header would say no backup has run yet).
       const cur = state.settings || {};

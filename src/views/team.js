@@ -9,6 +9,7 @@ import { liveTasks, nameOf, hours, reasonText, cardTags, todayIso, cardTitle, jo
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
+import { calendarView } from './calendar.js';
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
 // Task List items aren't a machine queue: "To do", not "Waiting" (the shared label stays for machines).
@@ -47,6 +48,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
   mine = dueFirst(mine, today, (x) => x.t);
   const me_ = state.people.find((p) => p.id === me);
   const open = (t) => { ui.card = { id: t.id }; draw(); };
+  const calButton = html`<button class="btn small" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
+    @click=${() => { ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
   return html`<div class="page">${connectionBanner(state, ui)}
     <div class="page-in">
       <header class="top"><h1>Metrology queue</h1>
@@ -56,12 +59,14 @@ export function teamView(ctx, { previewAs = null } = {}) {
                 <option value="" ?selected=${!me}>Choose a person</option>
                 ${state.people.filter((p) => p.active !== false).map((p) => html`<option value=${p.id} ?selected=${p.id === me}>${p.label}</option>`)}
               </select></label>
+              ${calButton}
               <button class="btn small" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></span>`
           : html`<span class="controls">
               <button class="btn who-bar ${me ? '' : 'primary'}" data-who-switch @click=${ctx.whoSwitch}>${me_ ? html`Using this PC: <strong>${me_.label}</strong> · Switch` : 'Who are you?'}</button>
+              ${calButton}
               <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
-      <section class="panel">
+      ${ui.teamCal ? calendarView(ctx) : html`<section class="panel">
         <div class="panel-head"><h2>My tasks</h2>
           ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = newItemForm(state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
         ${!me ? html`<p class="empty">Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
@@ -98,7 +103,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
             ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
           </div>`;
         })}</div>
-      </section>
+      </section>`}
     </div>
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}

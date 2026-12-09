@@ -17,6 +17,7 @@ import { peopleView } from './views/people.js';
 import { teamView } from './views/team.js';
 import { settingsView, backupStatus } from './views/settings.js';
 import { taskListView } from './views/taskList.js';
+import { calendarView } from './views/calendar.js';
 import { createFlip } from './views/flip.js';
 import { installDragDrop } from './views/dnd.js';
 import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel, tvExitScreen } from './views/setup.js';
@@ -128,7 +129,7 @@ async function startBoard(probe) {
   let lastActivity = Date.now();
   const ctx = {
     app, ui, store, config, draw: () => draw(), run: null, session,
-    tabs: { tasklist: taskListView, jobs: jobsView, history: historyView, people: peopleView, settings: settingsView },
+    tabs: { tasklist: taskListView, calendar: calendarView, jobs: jobsView, history: historyView, people: peopleView, settings: settingsView },
     backup: null,
     saveFile: (opts) => lab.saveFile(opts),
     listBackups: async () => restorableBackups((await lab.fs.list('backups')).map((f) => f.name)),
