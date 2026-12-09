@@ -26,6 +26,16 @@ export function linkProblemText(path) {
   return null;
 }
 
+/**
+ * A path that is (almost surely) on this PC's own disk, so the other PCs can't open it: the C: drive, or a
+ * user folder (Desktop, Documents, Downloads under \Users\). Mapped drives (S:) and \\server\share paths are fine.
+ */
+export function isLocalOnlyPath(path) {
+  const p = String(path || '').replace(/\//g, '\\');
+  if (/^[cC]:(\\|$)/.test(p)) return true;
+  return /^[A-Za-z]:\\Users\\/i.test(p) || /^\\\\(localhost|127\.0\.0\.1)\\/i.test(p);
+}
+
 /** Who may add or remove links: the admin on any card; a team member on cards assigned to them. */
 export function canEditLinks(task, { role, me }) {
   if (!task) return false;

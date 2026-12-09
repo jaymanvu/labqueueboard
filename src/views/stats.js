@@ -3,7 +3,7 @@
 import { html, svg, nothing } from 'lit-html';
 import { MACHINES } from '../core/constants.js';
 import { fmtIsoDate } from '../core/format.js';
-import { labStats, csvForStats, STAT_RANGES, CLOSE_PCT, hoursNum, pctText, shareText, spanText } from '../core/stats.js';
+import { labStats, csvForStats, STAT_RANGES, CLOSE_PCT, hoursNum, pctText, shareText, spanText, axisLabelIndexes } from '../core/stats.js';
 import { historyRecords } from '../app/app.js';
 
 const W = 640;
@@ -32,7 +32,7 @@ function chart({ id, title, labels, bars = null, line = null, max = null, unit =
   const step = iw / n;
   const y = (v) => PAD.t + ih - (Math.max(0, Math.min(v, top)) / top) * ih;
   const xMid = (i) => PAD.l + step * i + step / 2;
-  const every = n > 13 ? Math.ceil(n / 9) : 1;
+  const shown = axisLabelIndexes(n, step);
   const ticks = [0, top / 2, top];
   let path = '';
   if (line) {
@@ -53,7 +53,7 @@ function chart({ id, title, labels, bars = null, line = null, max = null, unit =
         y=${y(v)} height=${Math.max(0, PAD.t + ih - y(v))}><title>${labels[i]}: ${bars.fmt ? bars.fmt(v) : v}</title></rect>`) : nothing}
       ${line && path ? svg`<path class="line ${line.cls}" d=${path}></path>` : nothing}
       ${line ? line.values.map((v, i) => (v === null ? nothing : svg`<circle class="dot ${line.cls}" cx=${xMid(i)} cy=${y(v)} r="3.5"><title>${labels[i]}: ${line.fmt ? line.fmt(v) : v}</title></circle>`)) : nothing}
-      ${labels.map((l, i) => (i % every === 0 || i === n - 1 ? svg`<text class="axis" x=${xMid(i)} y=${H - 10} text-anchor="middle">${l}</text>` : nothing))}
+      ${labels.map((l, i) => (shown.has(i) ? svg`<text class="axis" data-week-label x=${xMid(i)} y=${H - 10} text-anchor="middle">${l}</text>` : nothing))}
     </svg></figure>`;
 }
 
@@ -91,7 +91,7 @@ export function statsView(ctx) {
       <div class="stat" data-stat="hours"><span>Measured hours</span><strong>${hoursNum(t.hours) || '0'} h</strong></div>
       <div class="stat" data-stat="wait"><span>Average wait, added to started</span><strong>${spanText(t.avgWaitH)}</strong></div>
       <div class="stat" data-stat="flow"><span>Average time, added to finished</span><strong>${spanText(t.avgFlowH)}</strong></div>
-      <div class="stat" data-stat="accuracy"><span>Estimates: median difference*</span><strong>${t.compared ? pctText(t.medianPct) : '—'}</strong></div>
+      <div class="stat" data-stat="accuracy"><span>Estimates: median difference* <small data-plus-means>(+ = took longer than estimated)</small></span><strong>${t.compared ? pctText(t.medianPct) : '—'}</strong></div>
       <div class="stat" data-stat="within"><span>Within ±${CLOSE_PCT}% of the estimate*</span><strong>${t.compared ? shareText(t.withinShare) : '—'}</strong></div>
       <div class="stat" data-stat="down"><span>Down time</span><strong>${hoursNum(t.downHours) || '0'} h</strong></div>
     </div>
@@ -115,7 +115,7 @@ export function statsView(ctx) {
     <h3>By machine · last ${f.weeks} weeks</h3>
     <div class="table-wrap"><table class="table stats-table" data-stats-machines>
       <thead><tr><th>Machine</th><th>Jobs completed</th><th>Parts measured</th><th>Measured hours</th><th>Average wait, added to started</th>
-        <th>Average time, added to finished</th><th>Estimates compared*</th><th>Median difference*</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
+        <th>Average time, added to finished</th><th>Estimates compared*</th><th title="+ = took longer than estimated">Median difference* (+ = longer)</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
       <tbody>${[...MACHINES.map((m) => [m, s.machines[m].total]), ['All machines', s.all.total]].map(([m, r]) => html`<tr data-stats-row=${m} class=${m === 'All machines' ? 'total' : ''}>
         <th scope="row">${m}</th><td>${r.jobs}</td><td>${r.parts}</td><td>${hoursNum(r.hours) || '0'} h</td><td>${spanText(r.avgWaitH)}</td><td>${spanText(r.avgFlowH)}</td>
         <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`)}</tbody>
@@ -124,7 +124,7 @@ export function statsView(ctx) {
     <h3>Week by week · ${name}</h3>
     <div class="table-wrap"><table class="table stats-table" data-stats-weeks>
       <thead><tr><th>Week starting</th><th>Jobs completed</th><th>Parts measured</th><th>Measured hours</th><th>Average wait, added to started</th>
-        <th>Average time, added to finished</th><th>Estimates compared*</th><th>Median difference*</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
+        <th>Average time, added to finished</th><th>Estimates compared*</th><th title="+ = took longer than estimated">Median difference* (+ = longer)</th><th>Within ±${CLOSE_PCT}%*</th><th>Down time</th></tr></thead>
       <tbody>${s.weeks.map((w, i) => { const r = rows[i]; return html`<tr data-stats-week=${w.id}>
         <th scope="row">${w.label}</th><td>${r.jobs}</td><td>${r.parts}</td><td>${hoursNum(r.hours) || '0'} h</td><td>${spanText(r.avgWaitH)}</td><td>${spanText(r.avgFlowH)}</td>
         <td>${r.compared}</td><td>${r.compared ? pctText(r.medianPct) : '—'}</td><td>${r.compared ? shareText(r.withinShare) : '—'}</td><td>${hoursNum(r.downHours) || '0'} h</td></tr>`; })}</tbody>
@@ -143,6 +143,7 @@ export function statsView(ctx) {
     </table></div>
 
     <p class="status-note stats-foot" data-stats-footnote>* Estimate accuracy compares the estimate with the time actually spent In progress.
+      In the median difference + means the job took longer than estimated (+10% = 10% longer) and − means it was quicker.
       Jobs marked "Not counted" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
       Waits and times from added to finished are clock time (nights and weekends included); jobs finished before this version of the app have no start time and are left out of the wait.
       Down time is clock time from the machine down time list, up to now.</p>

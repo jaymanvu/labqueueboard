@@ -10,7 +10,7 @@ import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { restorableBackups } from './core/backup.js';
 import { activePeople, forecastFor } from './views/shared.js';
 import { createNotifier, notifySnapshot } from './core/notify.js';
-import { closeSearch } from './views/search.js';
+import { closeSearch, placeSearchResults } from './views/search.js';
 import { tvView, fitTv } from './views/tv.js';
 import { adminView } from './views/admin.js';
 import { jobsView } from './views/jobs.js';
@@ -122,13 +122,24 @@ function chooseRole({ fromBoard = false, cancelLabel } = {}) {
 async function startBoard(probe) {
   const role = config.role;
   let stopped = false;
+  let ownChangeAt = null; // when this PC last saved a change (pop-ups: a risk it just caused is not news)
   const timers = [];
   const session = createSession({ resetAfterMs: role === 'team' && config.resetTeamName !== false ? TEAM_RESET_MS : null });
   if (role === 'admin' && config.person) session.select(config.person);
   const store = createFolderStore({ fs: lab.fs, pc: config.pcId, by: () => session.current(), canDelete: probe.canDelete, onStatus: (st) => app && app.setStoreStatus(st) });
   let app = null;
   await store.start();
-  app = createApp({ store, me: { userId: session.current() }, role: role === 'tv' ? 'tv' : role });
+  // Every save made by this PC's app notes the time (pop-ups: a task this change made At risk is not news here);
+  // "seen" marks (opening a card) change nothing on the board, so they don't count.
+  const ownStore = new Proxy(store, {
+    get(target, key) {
+      const v = target[key];
+      if (typeof v !== 'function') return v;
+      const fn = v.bind(target);
+      return key === 'setDoc' || key === 'updateDoc' || key === 'deleteDoc' ? (...args) => { if (!String(args[0]).startsWith('seen/')) ownChangeAt = Date.now(); return fn(...args); } : fn;
+    },
+  });
+  app = createApp({ store: ownStore, me: { userId: session.current() }, role: role === 'tv' ? 'tv' : role });
   app.setStoreStatus(store.status);
   await app.ready;
 
@@ -159,7 +170,7 @@ async function startBoard(probe) {
       if (putAway && putAway.who === now) {
         ui.card = ui.card || putAway.card; ui.addItem = ui.addItem || putAway.addItem; ui.toast = null;
       } else if (putAway || (before && before !== now)) {
-        ui.card = null; ui.addItem = null; ui.toast = null; // someone else's open card and form are not theirs
+        ui.card = null; ui.addItem = null; ui.toast = null; ui.confirmComplete = null; // someone else's open card and form are not theirs
       }
       putAway = null;
       ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
@@ -207,7 +218,7 @@ async function startBoard(probe) {
     // can't send it under their own name.
     const open = Boolean(ui.card || ui.addItem);
     putAway = open ? { who: before, card: ui.card, addItem: ui.addItem } : null;
-    ui.card = null; ui.addItem = null; ui.who = false; ui.placed = {};
+    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {};
     if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; }
     ui.toast = open ? 'No one used this PC for 10 minutes, so the name was cleared and what was open was closed. Choose who you are to carry on.' : null;
     window.scrollTo(0, 0);
@@ -418,6 +429,7 @@ async function startBoard(probe) {
     const picker = root.querySelector('[data-who-dialog]');
     if (picker && !whoOpen) { const first = picker.querySelector('[data-who], input'); if (first) first.focus(); }
     whoOpen = Boolean(picker);
+    placeSearchResults(root);
     if (role === 'tv' || location.hash === '#tv') fitTv(root);
   }
 
@@ -439,9 +451,10 @@ async function startBoard(probe) {
   const checkNotes = () => {
     if (stopped || !notesReady || role === 'tv') return;
     const now = new Date();
-    // The admin PC is also told when a task becomes At risk or Late: that needs the forecast, worked out only while notifications are on.
-    const risks = role === 'admin' && notesOn() ? forecastFor(app.state, now).risks : null;
-    showNotes(notifier.update(notifySnapshot(app.state, risks), { me: app.state.me.userId, role, now: now.getTime() }));
+    // A task becoming At risk or Late (any task on the admin PC, the person's own on a team PC) needs the
+    // forecast, worked out only while notifications are on.
+    const risks = notesOn() ? forecastFor(app.state, now).risks : null;
+    showNotes(notifier.update(notifySnapshot(app.state, risks), { me: app.state.me.userId, role, now: now.getTime(), ownChangeAt }));
   };
   app.confirmed.then(() => { notifier.reset(); notesReady = true; checkNotes(); });
   if (role !== 'tv') timers.push(setInterval(() => { if (notesReady && notesOn()) showNotes(notifier.tick({ me: app.state.me.userId, now: Date.now() })); }, NOTIFY_TICK_MS));

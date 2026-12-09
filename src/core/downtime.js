@@ -82,6 +82,12 @@ export function downNow(list, machine, now) {
 /** Down time still to come for a machine (starts after now), soonest first. */
 export const downAhead = (list, machine, now) => (list || []).filter((e) => e.machine === machine && Date.parse(e.from) > now.getTime());
 
+/** Planned down time starting in the next few days (the TV and the team's whole board show these). */
+export const SOON_DAYS = 5;
+export const downSoon = (list, machine, now, days = SOON_DAYS) => downAhead(list, machine, now)
+  .filter((e) => Date.parse(e.from) < now.getTime() + days * 86400000)
+  .sort((a, b) => Date.parse(a.from) - Date.parse(b.from));
+
 /** Down time that is over (ended), newest first. */
 export const downPast = (list, machine, now) => (list || [])
   .filter((e) => e.machine === machine && e.to !== null && Date.parse(e.to) <= now.getTime())

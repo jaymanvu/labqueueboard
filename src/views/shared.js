@@ -90,6 +90,10 @@ export function queueCounts(q) {
   return parts.length ? parts.map(([k, w]) => `${k} ${w}`).join(' · ') : 'nothing queued';
 }
 
+/** One line under the Due date and Needed by boxes, so the two dates aren't confused. */
+export const DUE_HINT = 'When this task should be done. After it the card says Overdue.';
+export const NEEDED_HINT = 'When the requester needs the results. The card says At risk if the forecast finishes later.';
+
 /** "1 comment", "3 comments" (many: the plural when it isn't word + s). */
 export const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
@@ -181,7 +185,7 @@ export function progressBar(t, { words = true } = {}) {
  * Parts done on a running task, with −1 / +1 and a box to set the number, for whoever may record it (the
  * admin, or the person running it); a read-only bar for everyone else.
  */
-export function progressControls(ctx, t) {
+export function progressControls(ctx, t, { onComplete = null } = {}) {
   const { app, run } = ctx;
   const state = app.state;
   if (t.status !== 'in_progress' || t.machine === TASK_LIST) return progressBar(t);
@@ -202,8 +206,17 @@ export function progressControls(ctx, t) {
         @change=${set} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
       <span class="progress-words">of ${of} parts done</span>
       <button class="btn small" data-parts-plus aria-label="One more part done" ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+1</button>
-    </span></div>`;
+    </span>${of > 0 && done >= of ? allPartsDone(of, onComplete) : _nothing}</div>`;
 }
+
+/** At N of N parts done the job is still In progress until someone marks it complete: say so. */
+function allPartsDone(of, onComplete) {
+  return _html`<div class="all-parts-done" data-all-parts-done>All ${of} parts done —
+    ${onComplete ? _html`<button class="btn small complete-sm" data-all-done-complete @click=${onComplete}>Mark complete</button>` : 'mark it complete when the job is finished.'}</div>`;
+}
+
+/** The words on a running job's time left. */
+export const LEFT_TITLE = 'Time left: the estimate minus the time worked, or once parts done are recorded, the share of parts still to do';
 
 /** The red "Down — Calibration, back 2:00 pm" line for a machine that is down now (nothing otherwise). */
 export function downLine(entry, now, cls = 'down-line') {

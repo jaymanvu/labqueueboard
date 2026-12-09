@@ -6,7 +6,9 @@ import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { untilText } from '../core/calendar.js';
 import { connectionBanner, notUpdatingSince } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, progressBar, downLine } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine } from './shared.js';
+import { progressOf } from '../core/estimate.js';
+import { downSoon, plannedText } from '../core/downtime.js';
 import { dueState } from '../core/cards.js';
 
 const DATE_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
@@ -30,14 +32,25 @@ function card(state, t, est, today, now, risk) {
   // A running job shows what is left of it (or that it is over its estimate), not its whole estimate.
   const left = timeLeft(t, est(t), now);
   const words = leftText(left);
-  const time = words ? html`<span class="tv-est ${left.over ? 'overrun' : ''}" data-left>${left.over ? words.replace(/^over/, 'Over') : `~${words}`}</span>`
-    : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`;
+  // The running time ("Over by 1 h 48 min · 15 min left") gets its own line, so the job name never wraps around it.
+  const time = words ? html`<div class="tv-left ${left.over ? 'overrun' : ''}" data-left>${left.over ? words.replace(/^over/, 'Over') : `~${words}`}</div>` : nothing;
   return html`<div class="tv-card ${t.status}" data-card=${t.id}>
     <div class="tv-card-top"><span class="tv-chips"><span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>${dueChip(state, t, today)}${riskChip(risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
-    <div class="tv-card-mid"><span class="tv-title">${titleOf(state, t)}</span>${time}</div>
+    <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleOf(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
+    ${time}
     <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}${note}</div>
-    ${progressBar(t)}
+    ${tvProgress(t)}
   </div>`;
+}
+
+/** Parts done on the TV: a thick bar and a big "3/8", readable from across the lab. */
+function tvProgress(t) {
+  const p = progressOf(t);
+  if (!p) return nothing;
+  const pct = Math.round((p.done / p.of) * 100);
+  return html`<div class="tv-progress" data-progress=${`${p.done}/${p.of}`} title=${`${p.done} of ${p.of} parts done`}>
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${p.of} aria-valuenow=${p.done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
+    <span class="tv-progress-num">${p.done}/${p.of}</span><span class="tv-progress-words">parts done</span></div>`;
 }
 
 function row(state, t, i, est, today, risk) {
@@ -83,22 +96,33 @@ export function tvView(state, { now, timedOut }) {
   const isOverdue = (t) => dueState(t, today, state.completions) === 'overdue';
   let count = 0;
   const late = []; // overdue machine jobs, named in the header: a column may hide them under "+N more"
+  const lateNeeded = []; // jobs Late for their Needed by date, named the same way
   const cols = MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const mins = queueMinutes(q, est, now);
     count += q.length;
     const active = q.filter((t) => t.status !== 'waiting');
     const waiting = q.filter((t) => t.status === 'waiting');
-    for (const t of q) if (isOverdue(t)) late.push(lateJobWhere(state, t, m, waiting.indexOf(t)));
+    for (const t of q) {
+      if (isOverdue(t)) late.push(lateJobWhere(state, t, m, waiting.indexOf(t)));
+      const r = risks.get(t.id);
+      if (r && r.state === 'late') lateNeeded.push(lateJobWhere(state, t, m, waiting.indexOf(t)));
+    }
     // An empty queue shows only the Free card: no "0 min left" and no "nothing queued" said three times.
-    const down = f.machines[m].down;
+    const fm = f.machines[m];
+    const down = fm.down;
+    // Down with no back time: no finish can be given, so the big figure says so and the hours go to the small line.
+    const unknown = Boolean(down && fm.unknown);
+    const soon = down ? [] : downSoon(state.downtime, m, now);
     return html`<section class="tv-col ${down ? 'down' : ''}" data-col=${m} ?data-machine-down=${Boolean(down)}>
       <div class="tv-col-head">
         <h2>${m}</h2>
-        ${q.length ? html`<div><div class="tv-hours" data-hours>${hoursLeft(mins)}</div><div class="tv-count" data-counts>${queueCounts(q)}</div>
-          <div class="tv-until ${f.machines[m].beyond || f.machines[m].unknown ? 'bad' : ''}" data-booked-until>${untilText(f.machines[m])}</div></div>` : nothing}
+        ${q.length ? html`<div><div class="tv-hours ${unknown ? 'bad' : ''}" data-hours>${unknown ? 'Finish unknown' : hoursLeft(mins)}</div>
+          <div class="tv-count" data-counts>${queueCounts(q)}</div></div>` : nothing}
       </div>
+      ${q.length ? html`<div class="tv-until ${fm.beyond || fm.unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : untilText(fm)}</div>` : nothing}
       ${downLine(down, now, 'tv-down')}
+      ${soon.map((e) => html`<div class="tv-planned" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
       ${active.length ? active.map((t) => card(state, t, est, today, now, risks.get(t.id))) : down ? nothing : freeCard(state, waiting[0])}
       ${waiting.length ? html`<div class="tv-label">Up next</div>` : nothing}
       ${waiting.map((t, i) => row(state, t, i, est, today, risks.get(t.id)))}
@@ -114,7 +138,7 @@ export function tvView(state, { now, timedOut }) {
     ${connectionBanner(state, { timedOut })}
     <div class="tv-wrap">
       <header class="tv-head">
-        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateJobs ? html` · <span class="tv-overdue" data-overdue-jobs>${plural(lateJobs, 'overdue job')}</span><span class="tv-overdue" data-overdue-where>: ${lateJobsText(late)}</span>` : ''}${lateItems ? html` · <span class="tv-overdue" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div></div>
+        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateJobs ? html` · <span class="tv-overdue" data-overdue-jobs>${plural(lateJobs, 'overdue job')}</span><span class="tv-overdue" data-overdue-where>: ${lateJobsText(late)}</span>` : ''}${lateNeeded.length ? html` · <span class="tv-overdue" data-late-jobs>${lateNeeded.length === 1 ? '1 job' : `${lateNeeded.length} jobs`} Late for Needed by</span><span class="tv-overdue" data-late-where>: ${lateJobsText(lateNeeded)}</span>` : ''}${lateItems ? html` · <span class="tv-overdue" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div></div>
         <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${now.toLocaleDateString('en-GB', DATE_FMT)} · ${stale
           ? html`<span class="tv-stale" data-not-updating>${stale.at ? `Not updating since ${fmtClock(stale.at)}` : 'Not updating'}</span>`
           : 'updates live'}</div></div>
@@ -150,7 +174,8 @@ export function fitTv(root) {
 
 /**
  * After render: hide rows that don't fit and say how many are hidden, their hours, and how many of them
- * are overdue or due today (in red / amber), so a late job is never hidden without a word. Rows stay in
+ * are overdue or due today, or Late / At risk for their Needed by date (in red / amber), so a late job is
+ * never hidden without a word. Rows stay in
  * queue order: pulling a late row up would make the TV disagree with the board.
  */
 export function fitTvColumns(root) {
@@ -163,13 +188,15 @@ export function fitTvColumns(root) {
     more.hidden = false;
     let hidden = 0;
     let mins = 0;
-    const tags = { overdue: 0, today: 0 };
+    const tags = { overdue: 0, today: 0, late: 0, risk: 0 };
     for (let i = rows.length - 1; i >= 0 && col.scrollHeight > col.clientHeight; i--) {
       rows[i].hidden = true;
       hidden += 1;
       mins += Number(rows[i].getAttribute('data-min')) || 0;
       const tag = rows[i].querySelector('[data-due-tag]');
       if (tag) tags[tag.getAttribute('data-due-tag')] += 1;
+      const risk = rows[i].querySelector('[data-risk]');
+      if (risk && risk.getAttribute('data-risk') in tags) tags[risk.getAttribute('data-risk')] += 1;
       setMore(more, hidden, mins, tags);
     }
   }
@@ -186,5 +213,7 @@ function setMore(more, hidden, mins, tags) {
   };
   flag(tags.overdue, 'overdue', 'tv-more-overdue', 'data-more-overdue');
   flag(tags.today, 'due today', 'tv-more-today', 'data-more-today');
+  flag(tags.late, 'late', 'tv-more-overdue', 'data-more-late');
+  flag(tags.risk, 'at risk', 'tv-more-today', 'data-more-risk');
   more.replaceChildren(...parts);
 }

@@ -47,7 +47,8 @@ button{cursor:pointer}
 .tv-col-head{display:flex;justify-content:space-between;align-items:flex-start;padding-bottom:12px;border-bottom:2px solid var(--line)}
 .tv-col-head h2{font-size:44px;line-height:1}
 .tv-hours{font-size:38px;font-weight:700;line-height:1;text-align:right}
-.tv-count{font-size:22px;font-weight:600;color:#D5DCE5;text-align:right}
+.tv-count{font-size:26px;font-weight:600;color:#D5DCE5;text-align:right}
+.tv-hours.bad{color:#FFB4A0}
 .tv-card{border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
 .tv-card.in_progress{background:#1C2C42} .tv-card.paused{background:#2E2514}
 .tv-card .chip{font-size:20px;flex-shrink:0}
@@ -70,7 +71,7 @@ button{cursor:pointer}
 .tv .chip.overdue{background:transparent;color:#FFB4A0;box-shadow:inset 0 0 0 3px #FF8A73} .tv .chip.duetoday{background:#6B4A12;color:#FFE2AE}
 .tv-row-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex-shrink:0}
 .tv-open{color:#C3CBD6;font-style:italic}
-.tv-more{font-size:22px;font-weight:600;color:var(--muted);padding-top:6px;flex-shrink:0}
+.tv-more{font-size:34px;font-weight:700;color:#D5DCE5;padding-top:6px;flex-shrink:0}
 .tv-more[hidden]{display:none}
 .tv-free{border:3px solid #3FB27A;border-radius:14px;padding:16px 20px;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
 .tv-free-word{font-family:'Space Grotesk',Inter,sans-serif;font-size:40px;font-weight:700;line-height:1.05;color:#7EE0A8}
@@ -116,7 +117,7 @@ button{cursor:pointer}
 .board{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
 .col{flex:1 1 360px;min-width:0;display:flex;flex-direction:column;gap:10px;background:var(--surface-2);border-radius:16px;padding:14px}
 .col-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:2px 4px 6px}
-.col-head h2{font-size:22px}
+.col-head h2{font-size:22px;white-space:nowrap;flex-shrink:0}
 .done-head{margin:20px 0 10px;font-size:14px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
 .col-meta{font-size:14px;color:var(--muted)} .col-meta strong{color:var(--text);font-size:17px}
 .card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px 12px 6px;display:flex;gap:6px}
@@ -132,6 +133,8 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none}
 .card-job{font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.2px}
 .complete-sm{background:var(--good);border-color:var(--good);color:#fff}
 .my-actions{display:flex;gap:8px}.my-actions .complete{flex:1}
+.waiting-actions{align-items:center}.waiting-actions [data-open-details]{flex:1}
+.confirm.complete-confirm{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:10px;background:var(--warn-bg);color:var(--warn);font-size:15px}
 .detail-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .rename{display:flex;gap:8px;flex:1;align-items:center}.rename input{flex:1;min-height:44px;font-size:20px;font-weight:700;border:1px solid #B9C1CC;border-radius:10px;padding:0 12px}
 .dialog .top{gap:10px}.dialog .top h2{flex:1}
@@ -374,7 +377,9 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-tick-label{position:absolute;bottom:3px;left:3px;font-size:11px;color:var(--muted);white-space:nowrap}
 .cal-block.in_progress{z-index:2;border:2px solid #3D6FD0;font-weight:600}
 .cal-block.overrun{background:repeating-linear-gradient(135deg,var(--run-bg) 0 6px,#FFE7B8 6px 12px);border-color:#C77700}
-.cal-block.mine,.cal-mark.mine{box-shadow:0 0 0 2px var(--accent);z-index:1}
+.cal-mark.mine{box-shadow:0 0 0 2px var(--accent);z-index:1}
+/* Yours: a blue bar along the top, so it still shows when the block also has an At risk / Late outline */
+.cal-block.mine{box-shadow:0 0 0 2px var(--accent);z-index:1}.cal-block.mine::before{content:'';position:absolute;left:0;right:0;top:0;height:5px;background:var(--accent)}
 .cal-block.in_progress.mine{z-index:2}
 .cal-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
 .cal-key-item{display:inline-flex;align-items:center;gap:6px}
@@ -385,7 +390,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-swatch.paused{background:var(--warn-bg);border-color:#EBCB80}
 .cal-swatch.urgent{background:var(--urgent-bg);border-color:#F0A58C}
 .cal-swatch.noest{background:var(--surface);border:2px dashed var(--urgent)}
-.cal-swatch.mine{background:var(--surface);box-shadow:0 0 0 2px var(--accent)}
+.cal-swatch.mine{background:linear-gradient(var(--accent) 0 4px,var(--surface) 4px);box-shadow:0 0 0 2px var(--accent)}
 .cal-swatch.off{background:repeating-linear-gradient(135deg,#ECEEF2 0 3px,#D5DAE1 3px 6px)}
 .cal-swatch.mark{background:#DCE4F2;border:0}.cal-swatch.mark.today{background:#F2C85B}.cal-swatch.mark.overdue{background:#B42318}
 .cal-table tr.mine td{background:#E8F0FF}
@@ -397,7 +402,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .run-left{font-size:12px;font-weight:600;color:var(--run);white-space:nowrap}
 .run-left.overrun{color:#8A4B00;background:#FFE7B8;border-radius:6px;padding:1px 6px}
 .tv-est.overrun{color:#FFC46B}
-.tv-until{font-size:20px;font-weight:600;color:var(--text);text-align:right;white-space:nowrap}
+.tv-until{font-size:34px;font-weight:700;color:var(--text);line-height:1.15;flex-shrink:0}
 .tv-until.bad{color:#FFB4A0}
 /* A card waiting for a machine time, shown where it will land */
 .card.pending{border:2px dashed #C77700;background:#FFFBF0}
@@ -414,29 +419,47 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .progress-set{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
 .progress-set input{width:64px;min-height:36px;padding:4px 8px}
 .progress-set .btn{min-width:44px}
+.all-parts-done{flex-basis:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:14px;font-weight:700;color:var(--good);background:var(--good-bg);border-radius:8px;padding:6px 10px}
 .mini-row .progress{margin:0;display:inline-flex;vertical-align:middle}.mini-row .progress-bar{width:60px;min-width:60px}
-.tv-card .progress-bar{max-width:none;height:14px;background:#2A3A52}.tv-card .progress-bar span{background:#3FB27A}.tv-card .progress-words{font-size:22px;color:#D5DCE5}
+.tv-card .progress-bar{max-width:none;height:22px;background:#2A3A52}.tv-card .progress-bar span{background:#3FB27A}
+.tv-progress{display:flex;align-items:center;gap:14px}.tv-progress .progress-bar{flex:1}
+.tv-progress-num{font-family:'Space Grotesk',Inter,sans-serif;font-size:44px;font-weight:700;line-height:1;color:#7EE0A8}.tv-progress-words{font-size:28px;font-weight:600;color:#D5DCE5}
+.tv-left{font-size:32px;font-weight:700;line-height:1.15}.tv-left.overrun{color:#FFC46B}
+.tv-planned{background:#3A2A10;border:2px solid #E0A030;color:#FFE2AE;border-radius:12px;padding:8px 14px;font-size:24px;font-weight:600;line-height:1.2;flex-shrink:0}
 .col.is-down{background:repeating-linear-gradient(135deg,transparent 0 14px,rgba(180,35,24,.05) 14px 28px)}
 .down-box{border:2px solid #B42318;background:var(--bad-bg);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-bottom:8px}
 .down-word,.down-line{color:#8A1C0C;font-weight:700}
 .down-note{font-weight:500;color:var(--muted)}
 .down-ahead{font-size:13px;color:#8A4B00;background:#FFF6E0;border-radius:8px;padding:6px 10px;margin-bottom:6px}
-.down-mark{text-align:right;margin:4px 4px 0;font-size:13px}
+.col-meta .down-mark{min-height:0;padding:0 2px;font-size:13px;line-height:1.3;color:#8A1C0C}
 .mini-down{font-size:14px;padding:2px 8px 6px}
+.my-down{margin:6px 0;padding:6px 10px;border-radius:8px;background:var(--bad-bg);color:#8A1C0C;font-weight:700;font-size:14px}
+.my-down.planned{background:#FFF6E0;color:#8A4B00}
 .cal-down-head{font-size:12px;line-height:1.25}
 .tv-down{background:#5C1A12;border:3px solid #FF8A73;color:#FFD3C8;border-radius:14px;padding:16px 20px;font-family:'Space Grotesk',Inter,sans-serif;font-size:32px;font-weight:700;line-height:1.15;flex-shrink:0}
 .tv-down .down-note{color:#F3C2B6;font-size:24px}
 .cal-down{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,rgba(180,35,24,.16) 0 6px,rgba(180,35,24,.30) 6px 12px);border-left:2px solid #B42318;z-index:0;overflow:hidden;font-size:11px;font-weight:700;color:#8A1C0C;padding:2px 4px;white-space:nowrap;pointer-events:auto}
 .cal-swatch.down{background:repeating-linear-gradient(135deg,rgba(180,35,24,.16) 0 3px,rgba(180,35,24,.35) 3px 6px);border-color:#B42318}
-.cal-swatch.risk{background:var(--surface);border:2px dashed #B42318}.cal-swatch.risk.late{border-style:solid}
+.cal-swatch.risk{background:var(--surface);border:3px solid #E0A030}.cal-swatch.risk.late{border:3px solid #B42318}
 .down-badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;background:#B42318;color:#fff;border-radius:999px;padding:1px 7px;vertical-align:middle}
-.cal-block.risk{outline:3px dashed #B42318;outline-offset:-1px}.cal-block.risk.late{outline-style:solid}
+.cal-block.risk{outline:3px solid #E0A030;outline-offset:-1px}.cal-block.risk.late{outline-color:#B42318}
 .cal-progress{position:absolute;left:0;bottom:0;height:4px;background:var(--good)}
 .down-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:18px;margin:10px 0}
 .down-machine h3{font-size:18px;margin-bottom:6px}
 .down-machine .list-row{flex-wrap:wrap}
 .down-past summary{cursor:pointer;font-size:14px;color:var(--muted);padding:6px 0;min-height:32px}
-.requested-input{min-width:220px}
+.facts .requested-input{min-height:44px;min-width:220px;font-size:16px;padding:0 10px;border:1px solid #B9C1CC;border-radius:10px;background:var(--surface);color:var(--text)}
+.field-hint{display:block;font-size:13px;font-weight:400;color:var(--muted);line-height:1.35}
+.facts .field-hint{margin-top:4px}
+/* Touch screens (lab tablets): every control at least 48 px */
+@media (pointer: coarse){
+  .btn,.btn.small{min-height:48px}
+  .icon-btn{width:48px;height:48px}
+  .link-btn{min-height:48px}
+  .progress-set .btn{min-width:48px;min-height:48px}.progress-set input{min-height:48px}
+  .field select,.field input{min-height:48px}
+  .qs input{min-height:48px}
+}
 </style>
 </head>
 <body>

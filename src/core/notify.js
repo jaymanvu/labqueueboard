@@ -13,12 +13,17 @@ export const MAX_AGE_MS = 10 * 60000;
 const CLOCK_SLACK_MS = 5 * 60000;
 /** At most one notification of each kind this often; more in between are shown together as one summary. */
 export const BURST_GAP_MS = 30000;
+/**
+ * A task that turns At risk or Late this soon after a change saved on this PC was (almost always) turned so by
+ * that change: adding a task with a Needed by date, marking a machine down. Those are not news to this PC.
+ */
+export const OWN_CHANGE_MS = 20000;
 
 const KINDS = ['assigned', 'comment', 'urgent', 'down', 'risk'];
 
 /**
  * What the notifier needs from a board state. risks: Map taskId -> {state: 'risk'|'late', …} from the
- * Calendar View forecast (admin PC only), or null when it was not worked out.
+ * Calendar View forecast, or null when it was not worked out.
  */
 export function notifySnapshot(state, risks = null) {
   const done = new Set();
@@ -58,15 +63,17 @@ const isRepeatFollowUp = (t) => (t.occurrence || 1) > 1 || /-r\d+$/.test(t.id ||
 /**
  * Events between two snapshots for the person signed in on this PC.
  * - assigned: a task or Task List item newly assigned to `me` by someone else;
- * - comment: a new comment by someone else on a card assigned to `me`;
+ * - comment: a new comment by someone else on a card assigned to `me`, or on a card `me` added;
  * - urgent: urgent work added to (or moved to, or marked urgent on) a machine where `me` has a running task;
- * - admin PC only: down (a machine marked down now) and risk (a task newly At risk or Late).
- * Nothing on the first snapshot (prev null), after a restore, for what `me` did, or older than 10 minutes.
+ * - down: a machine marked down now: on the admin PC any machine, on a team PC a machine holding `me`'s jobs;
+ * - risk: a task newly At risk or Late: on the admin PC any task, on a team PC `me`'s own.
+ * Nothing on the first snapshot (prev null), after a restore, for what `me` did, or older than 10 minutes;
+ * no risk events just after a change saved on this PC (ownChangeAt, see OWN_CHANGE_MS).
  * @param {object|null} prev  @param {object} next  notifySnapshot() results
- * @param {{me: string|null, role: string, now: number}} ctx  now in ms
+ * @param {{me: string|null, role: string, now: number, ownChangeAt?: number|null}} ctx  now in ms
  * @returns {Array<{key, kind, taskId, at, forUser, title, body, label}>}
  */
-export function detectEvents(prev, next, { me, role, now }) {
+export function detectEvents(prev, next, { me, role, now, ownChangeAt = null }) {
   if (!prev || !next || role === 'tv') return [];
   if (next.restoredAt !== prev.restoredAt) return []; // a backup was restored: everything changed at once
   const out = [];
@@ -92,7 +99,8 @@ export function detectEvents(prev, next, { me, role, now }) {
     for (const c of next.comments.values()) {
       if (prev.comments.has(c.id) || c.by === me || !fresh(c.at, now)) continue;
       const t = next.tasks.get(c.taskId);
-      if (!t || t.assignee !== me) continue;
+      // My cards: assigned to me, or added by me (the person who asked for the work wants to hear about it).
+      if (!t || (t.assignee !== me && t.createdBy !== me)) continue;
       const label = taskLabel(next, t);
       out.push({
         key: `comment:${c.id}`, kind: 'comment', taskId: t.id, at: timeOf(c.at), forUser: me, label,
@@ -124,26 +132,32 @@ export function detectEvents(prev, next, { me, role, now }) {
       });
     }
   }
-  if (role === 'admin') {
-    // ---- a machine marked down ----
+  const admin = role === 'admin';
+  if (admin || me) {
+    // ---- a machine marked down (team PC: only one holding my jobs) ----
     for (const e of next.downtime.values()) {
       if (prev.downtime.has(e.id) || (me && e.by === me) || !fresh(e.at, now) || !isActive(e, new Date(now))) continue;
+      const mineOn = me ? [...next.tasks.values()].filter((t) => t.machine === e.machine && t.assignee === me && t.status !== 'done' && !next.done.has(t.id)).length : 0;
+      if (!admin && !mineOn) continue;
+      const why = `${downText(e, new Date(now)).replace(/^Down — /, '')} (marked by ${nameIn(next, e.by)})`;
       out.push({
-        key: `down:${e.id}`, kind: 'down', taskId: null, at: timeOf(e.at), forUser: null, label: e.machine,
-        title: `${e.machine} is down`, body: `${downText(e, new Date(now)).replace(/^Down — /, '')} (marked by ${nameIn(next, e.by)})`,
+        key: `down:${e.id}`, kind: 'down', taskId: null, at: timeOf(e.at), forUser: admin ? null : me, label: e.machine,
+        title: `${e.machine} is down`, body: admin ? why : `${why} — you have ${mineOn === 1 ? '1 job' : `${mineOn} jobs`} on it`,
       });
     }
-    // ---- a task becoming At risk or Late ----
-    if (prev.risks && next.risks) {
+    // ---- a task becoming At risk or Late (team PC: only my own) ----
+    const ownRecent = ownChangeAt !== null && ownChangeAt !== undefined && now - ownChangeAt >= -CLOCK_SLACK_MS && now - ownChangeAt <= OWN_CHANGE_MS;
+    if (prev.risks && next.risks && !ownRecent) {
       for (const [id, r] of next.risks) {
         const was = prev.risks.get(id);
         if (was && (was.state === r.state || was.state === 'late')) continue;
         const t = next.tasks.get(id);
         if (!t || next.done.has(id)) continue;
+        if (!admin && t.assignee !== me) continue;
         const word = r.state === 'late' ? 'Late' : 'At risk';
         const label = taskLabel(next, t);
         out.push({
-          key: `risk:${id}:${r.state}`, kind: 'risk', taskId: id, at: now, forUser: null, label,
+          key: `risk:${id}:${r.state}`, kind: 'risk', taskId: id, at: now, forUser: admin ? null : me, label,
           title: `${word}: ${label}`, body: `${t.machine} · ${riskText(r)}`,
         });
       }
@@ -217,8 +231,8 @@ export function createNotifier() {
   let mem = newNotifyMemory();
   return {
     /** A new board snapshot: the notifications to show now. */
-    update(snap, { me, role, now }) {
-      const events = detectEvents(prev, snap, { me, role, now });
+    update(snap, { me, role, now, ownChangeAt = null }) {
+      const events = detectEvents(prev, snap, { me, role, now, ownChangeAt });
       prev = snap;
       const r = notifyStep(mem, events, { now, me });
       mem = r.mem;

@@ -15,8 +15,8 @@ data lives only in the data folder and its backups — never in git.
 | Role | For | Notes |
 |---|---|---|
 | **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Calendar View, Job library, History, Stats, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
-| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. |
-| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today jobs; the header names the overdue jobs (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). |
+| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards; on a machine job still waiting in line it is a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A card on a machine that is down says so in red ("CMM down — Breakdown, back time not known"), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. |
+| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today and Late / At risk jobs ("+18 more · 29.3 h · 1 late"); the header names the overdue jobs and the jobs Late for their Needed by date (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). A machine down with no back time shows **Finish unknown** as its big figure and the hours of work waiting for it on the line below; planned down time in the next 5 days shows under the machine. The running card puts its time left on its own line, and Booked until, "+N more" and parts done ("3/8", with a thick bar) are large enough to read on a 1366 px TV. |
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
@@ -33,12 +33,12 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
 
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
   and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
-  a red line shows now, with an hour scale in Hours and Days zoom and a colour key underneath. Each machine
+  a red line shows now, with an hour scale in Hours and Days zoom and a colour key underneath. A tap or click within 24 px of a narrow block opens it. Each machine
   shows **Booked until …** and its hours left (the TV shows the same line under each machine). A job that
   runs over several days is labelled on each day it is wide enough; a running job is drawn at least 24 px
   wide from the now line so it can be clicked. Task List items sit on their due date (red when overdue);
   items without a due date are counted. Click a block or an item to open its card. On a team PC the
-  person's own jobs are outlined and **Show only mine** hides the rest.
+  person's own jobs are outlined with a blue bar along the top and **Show only mine** hides the rest.
 - **One machine:** a taller lane plus a table of each task's expected start and finish.
 
 **Lab hours** (under the calendar; only the admin can change them, everyone else sees them):
@@ -58,11 +58,13 @@ Times read on the lab's 12-hour clock everywhere in the app ("10:42 am"); time b
 
 The admin can mark a machine **Down now** (reason Maintenance / Calibration / Breakdown / Other, a note, and
 an optional "back at" time) or add **planned down time** ahead (from – to). This is in the **Machine down
-time** panel under the Calendar View; **Mark <machine> down…** at the bottom of each board column opens it
-for that machine.
+time** panel under the Calendar View (a link at the top of the Calendar View jumps to it); **Mark down…** in each
+board column's header, next to its hours, opens it for that machine.
 
 - The board column, the team view's whole board and the TV say so plainly: **"Down — Calibration, back
-  2:00 pm"** (or "back time not known"). Planned down time shows under the column heading. **Back up — end
+  2:00 pm"** (or "back time not known"), and so do the person's own cards in My tasks. Planned down time shows under
+  the column heading (on the TV and the team's whole board when it starts in the next 5 days). With no back time the
+  team's whole board and the TV read **Finish unknown** instead of "h left", and the calendar lane says "… of work". **Back up — end
   down time** on the board column (or in the panel) ends it now; the panel can also set or change the back
   time, and **Remove** takes off down time entered by mistake (it asks first).
 - The forecast skips down time for that machine: work stops at its start and carries on when the machine
@@ -81,9 +83,10 @@ else sees them. Using the Calendar View forecast, a task whose expected finish i
 **At risk** (amber chip), and one whose Needed by date has already passed is **Late** (red chip). Finishing
 on the Needed by day counts as in time; a task on a machine that is down with no back time is At risk. The
 chip shows on board cards, TV rows and cards, My tasks, the whole board, the card panel (with "expected Tue
-8 Dec, needed Mon 7 Dec"), the one-machine table and as an outline on calendar blocks (dashed = at risk,
-solid = late). One pure helper (`src/core/risk.js`) decides it for every screen. Needed by is separate from
-the due date (which still gives Overdue / Due today).
+8 Dec, needed Mon 7 Dec"), quick search results, the one-machine table and as an outline on calendar blocks
+(amber = at risk, red = late). One pure helper (`src/core/risk.js`) decides it for every screen. Needed by is separate from
+the due date (which still gives Overdue / Due today); a line under each box in Add task and the card panel says
+which is which.
 
 ## Parts done on running jobs
 
@@ -95,24 +98,29 @@ whole board, the TV's running card and the calendar block.
 Once parts done are recorded, time left is **estimate × (1 − parts done / parts)** instead of the estimate
 minus the time worked; with none recorded (or 0) it falls back to the time worked as before. A job that has
 run past its estimate but still has parts to do reads "over by 20 min · 10 min left". Progress is kept
-while a job is paused.
+while a job is paused. At N of N the card says **All 8 parts done** (with **Mark complete** on the admin board card);
+the job stays In progress until someone marks it complete. The hours and time left say how they are worked out when
+you hover over them.
 
 ## Quick search
 
 A search box sits in the admin header and the team header. **Ctrl+K** (or **/** when you aren't typing in a
 box) puts the cursor in it. It finds:
 
-- **On the board** — live machine tasks, by job number, part name, reason, Requested by or the assignee's name;
+- **On the board** — live machine tasks, by job number, part name, reason, Requested by, the assignee's name or
+  the machine;
 - **Task List** — open items, by title, job number or description;
-- **History** — finished work (newest first), by job number, part name or title.
+- **History** — finished work (newest first), by job number, part name, title, machine or person.
 
 Results are grouped under those three headings, each with its status and where it is ("CMM · 2nd in line ·
 Sam", "Task List · Alex · due 12 Dec", "Finished 1 Dec · CMM · Priya"); up to 8 per group, with "and N more".
 The arrow keys move through them and **Enter** opens the selected one (or click it): a live card opens its card
 panel, a History record its read-only panel. **Esc** closes the results. An exact job number comes first, then
 job numbers that start with what was typed, then names or words that start with it, then anything that
-contains it; case doesn't matter, and leading zeros don't either ("02238" finds 2238). Several words must all
-be found ("gear alex"). The matching is in `src/core/search.js`. Ctrl+K does nothing while a dialog or the card
+contains it; case doesn't matter, and leading zeros don't either ("02238" finds 2238). Equal matches on the board
+come in the order the work is done: In progress, Paused, urgent Waiting, Waiting, then by place in line, so the job
+running now is never hidden under "and N more". When all the hidden ones are on one job the hint says to add a person
+or machine ("2238 cmm"). Several words must all be found ("gear alex"). The results stay on screen on a 1024 px tablet. The matching is in `src/core/search.js`. Ctrl+K does nothing while a dialog or the card
 panel is open. Not on the TV.
 
 ## Files on tasks
@@ -123,7 +131,8 @@ CAD, inspection sheet). Only the path is stored on the task; the file stays wher
 - **Add a link**: paste the path (`S:\Jobs\2238\GOM report.pdf`, `\\server\share\…`; the quotes Windows adds
   with "Copy as path" are taken off) or use **Browse for a file…** / **Browse for a folder…**, with an optional
   name to show. Web addresses, relative paths, ".." and links to programs or scripts (.exe, .bat, .lnk, …) are
-  refused, and the same file twice on one card too.
+  refused, and the same file twice on one card too. A path on the PC's own disk (C:, or a \Users\ folder) asks first:
+  "This is on this PC only" — other PCs can't open it — with **Add anyway**.
 - **Open** opens it with its own program (a folder opens in Explorer); **Show in folder** opens Explorer with it
   selected. If it has been moved, renamed or deleted, or the drive isn't connected on that PC, the panel says
   **File not found**.
@@ -145,10 +154,14 @@ until switched on in **This PC → Show pop-up notifications** (stored in that P
 data folder); the TV never shows them. When on, the PC tells you about:
 
 - a machine task or Task List item **newly assigned to you** by someone else;
-- a **new comment** by someone else on a card assigned to you (the pop-up names who and which card, not the text);
+- a **new comment** by someone else on a card assigned to you or added by you (the pop-up names who and which card,
+  not the text);
 - **urgent work** added to, moved to, or marked urgent on a machine where you have a job **In progress**;
-- on the **admin PC** also: a machine **marked down** (by someone else), and a machine task that becomes
-  **At risk** or **Late**.
+- a machine **marked down** that has your jobs on it ("CMM is down … — you have 5 jobs on it"), and your own
+  jobs becoming **At risk** or **Late**;
+- on the **admin PC**: any machine **marked down** (by someone else), and any machine task that becomes
+  **At risk** or **Late** — but not just after a change saved on that PC (adding a task with a Needed by date,
+  marking a machine down), which is not news to the person who made it.
 
 Clicking a pop-up brings the app to the front and opens that card (a "machine down" pop-up opens the Calendar
 View, where the down time panel is). If the name on a shared PC has timed out or changed since, the click just
@@ -177,8 +190,9 @@ work was finished (weeks start on Monday; this week so far is included):
 - **Task List**: items completed, how many were overdue when completed (finished after the due date), and the
   average days late of those.
 
+In the median difference **+** means the job took longer than estimated (said on the page and in the CSV).
 Three small charts (jobs per week; measured hours with down time; share within ±20%) are drawn as inline SVG
-with a text description, and every number is in the tables underneath. **Export CSV** saves all machines, every
+with a text description (week labels are thinned so they never run into each other), and every number is in the tables underneath. **Export CSV** saves all machines, every
 week and the totals. Jobs marked **Not counted** in History, and jobs that never ran, are left out of estimate
 accuracy but still count for jobs, parts and hours (the page says so in a footnote). History records now keep
 `startedAt` (when the task was first put In progress); records finished before this version have none and are

@@ -5,7 +5,7 @@ import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsP
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
 import { closeIcon } from './icons.js';
-import { activePeople } from './shared.js';
+import { activePeople, DUE_HINT, NEEDED_HINT } from './shared.js';
 import { historyRecords } from '../app/app.js';
 
 const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
@@ -180,12 +180,14 @@ export function addTaskDialog(ctx) {
       </div>
       ${f.reason === OTHER_REASON ? html`<label class="big-field">Describe the reason<input name="reasonOther" .value=${f.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
       <div class="grid2">
-        <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
+        <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}>
+          <span class="field-hint" data-due-hint>${DUE_HINT}</span></label>
         ${f.showDesc || f.description ? html`<div></div>` : html`<div class="big-field">Description (optional)
           <button class="btn" type="button" data-add-desc @click=${() => { f.showDesc = true; draw(); }}>Add a description</button></div>`}
       </div>
       <div class="grid2">
-        <label class="big-field">Needed by (optional)<input name="neededBy" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.neededBy} @input=${set('neededBy')}></label>
+        <label class="big-field">Needed by (optional)<input name="neededBy" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.neededBy} @input=${set('neededBy')}>
+          <span class="field-hint" data-needed-hint>${NEEDED_HINT}</span></label>
         <label class="big-field">Requested by (optional)<input name="requestedBy" autocomplete="off" placeholder="e.g. engineer, customer, production" .value=${f.requestedBy} @input=${set('requestedBy')}></label>
       </div>
       ${f.showDesc || f.description ? html`<label class="big-field">Description (optional)<textarea name="description" rows="3" .value=${f.description} @input=${set('description')}></textarea></label>` : nothing}

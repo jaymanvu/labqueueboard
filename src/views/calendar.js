@@ -7,7 +7,7 @@ import {
   fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
-import { nameOf, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine } from './shared.js';
+import { nameOf, hours, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine } from './shared.js';
 import { progressOf } from '../core/estimate.js';
 import { riskText, riskLabel } from '../core/risk.js';
 import {
@@ -72,7 +72,8 @@ export function calendarView(ctx, { me = null } = {}) {
           <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; draw(); }}>${label}</button>`)}</div>
           ${me ? html`<button class="btn small" data-only-mine aria-pressed=${onlyMine ? 'true' : 'false'} @click=${() => { v.onlyMine = !v.onlyMine; draw(); }}>Show only mine</button>` : nothing}
         </div></div>
-      <p class="status-note">When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}</p>
+      <p class="status-note">When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}
+        <button class="link-btn" data-jump-down @click=${() => { const el = document.querySelector('[data-downtime]'); if (el) el.scrollIntoView({ block: 'start' }); }}>${app.role === 'admin' ? 'Mark a machine down or plan down time' : 'Machine down time'} ↓</button></p>
       ${timeline(ctx, f, machines, W, now, opts)}
       ${legend(Boolean(me), v.mode === 'all')}
       ${v.mode === 'all' ? nothing : machineTable(ctx, f, v.mode, opts)}
@@ -123,7 +124,8 @@ function laneSummary(fm) {
   const missing = fm.blocks.filter((b) => b.noEstimate).length;
   // The same words as the TV ("Booked until …"); the time is kept on one line here.
   const until = fm.bookedUntil && !fm.beyond ? bookedUntil(fmtWhen(fm.bookedUntil)) : untilText(fm);
-  return { until, work: hoursLeft(fm.totalMinutes), missing };
+  // Down with no back time: the hours can't be "left" until a time, so they read as work queued.
+  return { until, work: fm.unknown ? `${hours(fm.totalMinutes)} of work` : hoursLeft(fm.totalMinutes), missing };
 }
 
 /** The hour scale under the dates: a tick every hour, labelled every hour (Hours zoom) or every 4 hours (Days). */
@@ -154,6 +156,18 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const scale = ui.cal.zoom !== 'weeks';
   const headH = DATES_H + (scale ? HOURS_H : 0);
   const isMine = (t) => Boolean(me) && t.assignee === me;
+  // A tap just beside a narrow block (a finger is wider than a 4 px job) opens the nearest one within 24 px.
+  const tapNear = (e) => {
+    if (e.target.closest('[data-block]')) return;
+    let best = null;
+    let bestD = 25;
+    for (const el of e.currentTarget.querySelectorAll('[data-block]')) {
+      const r = el.getBoundingClientRect();
+      const d = e.clientX < r.left ? r.left - e.clientX : e.clientX > r.right ? e.clientX - r.right : 0;
+      if (d < bestD) { bestD = d; best = el; }
+    }
+    if (best) open(best.getAttribute('data-block'));
+  };
 
   // Task List lane: open items as markers on their due dates (overdue ones on today, in red).
   const today = todayIso();
@@ -246,7 +260,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           </div>`;
         })}</div>
         ${scale ? hourScale(f, W) : nothing}
-        ${lanes.map(({ m, h, fm }) => html`<div class="cal-lane" data-lane=${m} style="height:${h}px">
+        ${lanes.map(({ m, h, fm }) => html`<div class="cal-lane" data-lane=${m} style="height:${h}px" @click=${tapNear}>
           ${dayCells((d) => d.open[m])}
           ${fm.downWindows.map((w) => {
             const left = Math.max(0, x(w.start < now ? now : w.start));

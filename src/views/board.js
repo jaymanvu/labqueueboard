@@ -6,7 +6,7 @@ import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText, forecastFor, riskChip, progressControls, downLine } from './shared.js';
+import { liveTasks, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText, forecastFor, riskChip, progressControls, downLine, LEFT_TITLE } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar } from './calendar.js';
 import { upIcon, downIcon, openIcon, gripIcon } from './icons.js';
@@ -111,10 +111,10 @@ function card(ctx, t, est, q, now, risk = null) {
           <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
           ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}${riskChip(risk)}</div>
         <span class="est-wrap"><span class="card-est" data-est>${fmtMinutes(est(t))}</span>
-          ${leftWords ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left>${leftWords}</span>` : nothing}</span>
+          ${leftWords ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left title=${LEFT_TITLE}>${leftWords}</span>` : nothing}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
-      ${t.status === 'in_progress' ? progressControls(ctx, t) : nothing}
+      ${t.status === 'in_progress' ? progressControls(ctx, t, { onComplete: () => run(app.setStatus(t.id, 'done')) }) : nothing}
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}${t.createdAt ? html`<span class="tag" data-assigned-tag>Assigned ${shortDate(t.createdAt)}</span>` : nothing}</div>
       <div class="controls">
         <label class="field">Assigned
@@ -169,7 +169,9 @@ export function boardView(ctx) {
     return html`<section class="col ${down ? 'is-down' : ''}" data-col=${m} data-drop=${m} data-drop-kind="machine" ?data-machine-down=${Boolean(down)}>
       <div class="col-top">
         <div class="col-head"><h2>${m}</h2>
-          <div class="col-meta"><strong data-hours>${hoursLeft(queueMinutes(q, est, now))}</strong> · <span data-counts>${queueCounts(q)}</span></div></div>
+          <div class="col-meta"><strong data-hours title="Work left in this queue. A running job counts what is left of it: once parts done are recorded, the share of parts still to do">${hoursLeft(queueMinutes(q, est, now))}</strong> · <span data-counts>${queueCounts(q)}</span>
+            ${down ? nothing : html` · <button class="link-btn down-mark" data-mark-down=${m} aria-label=${`Mark ${m} down…`}
+              @click=${() => { leaveCalendar(ctx.ui); openDownForm(ctx.ui, m); ctx.ui.tab = 'calendar'; draw(); }}>Mark down…</button>`}</div></div>
         ${down ? html`<div class="down-box" data-down=${m}>${downLine(down, now, 'down-word')}
             <button class="btn small" data-end-down=${down.id} @click=${() => run(app.endDowntime(down.id))}>Back up — end down time</button></div>`
           : ahead ? html`<div class="down-ahead" data-down-ahead=${m}>${plannedText(ahead, now)}</div>` : nothing}
@@ -179,7 +181,6 @@ export function boardView(ctx) {
       ${done.length ? html`<div class="done-list" data-done><div class="label">Done today</div>
         ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
           <button class="link-btn" data-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
-      ${down ? nothing : html`<div class="down-mark"><button class="link-btn" data-mark-down=${m} @click=${() => { leaveCalendar(ctx.ui); openDownForm(ctx.ui, m); ctx.ui.tab = 'calendar'; draw(); }}>Mark ${m} down…</button></div>`}
     </section>`;
   })}</div>`;
 }

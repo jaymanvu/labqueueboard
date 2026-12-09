@@ -6,7 +6,7 @@ import { canEditField, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls } from './shared.js';
+import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { closeIcon, checkIcon, editIcon } from './icons.js';
 import { canEditLinks } from '../core/links.js';
@@ -181,12 +181,14 @@ export function cardDetail(ctx) {
           ? html`<input type="date" class="due-input" name="dueDate" min=${DUE_MIN} max=${DUE_MAX} .value=${t.dueDate || ''}
               @pointerdown=${openPickerOnTouch}
               @blur=${(e) => saveDue(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveDue(e.target); }}>
-            ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>Couldn't read that date, so the due date was not changed. Pick it from the calendar.</span>` : nothing}`
+            ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>Couldn't read that date, so the due date was not changed. Pick it from the calendar.</span>` : nothing}
+            ${isItem ? nothing : html`<span class="field-hint" data-due-hint>${DUE_HINT}</span>`}`
           : html`<span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
         ${isItem ? nothing : html`<dt>Needed by</dt><dd>${can('neededBy')
           ? html`<input type="date" class="due-input" name="neededBy" min=${DUE_MIN} max=${DUE_MAX} .value=${t.neededBy || ''}
               @pointerdown=${openPickerOnTouch} @blur=${(e) => saveNeeded(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveNeeded(e.target); }}>
-            ${c.neededError ? html`<span class="form-error" role="alert" data-needed-error>Couldn't read that date, so it was not changed. Pick it from the calendar.</span>` : nothing}`
+            ${c.neededError ? html`<span class="form-error" role="alert" data-needed-error>Couldn't read that date, so it was not changed. Pick it from the calendar.</span>` : nothing}
+            <span class="field-hint" data-needed-hint>${NEEDED_HINT}</span>`
           : html`<span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span>`}</dd>
         <dt>Requested by</dt><dd>${can('requestedBy')
           ? html`<input name="requestedBy" class="requested-input" placeholder="e.g. engineer, customer, production" .value=${t.requestedBy || ''}

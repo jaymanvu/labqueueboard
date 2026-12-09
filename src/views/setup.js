@@ -112,7 +112,7 @@ export function pcPanel({ config, version, needsPin = false, onRole, onFolder, o
       </div>
       <label class="check"><input type="checkbox" data-start-windows .checked=${Boolean(config.startWithWindows)} @change=${(e) => onToggle('startWithWindows', e.target.checked)}> Start with Windows</label>
       ${config.role === 'admin' || config.role === 'team' ? html`<label class="check"><input type="checkbox" data-notifications .checked=${Boolean(config.notifications)} @change=${(e) => onToggle('notifications', e.target.checked)}> Show pop-up notifications</label>
-        <p class="status-note pc-hint" data-notifications-hint>For the person using this PC: work newly given to you, new comments on your cards, and urgent work on a machine where you are running a job${config.role === 'admin' ? '; on this admin PC also a machine marked down and a job that becomes At risk or Late' : ''}. Click one to open the card.</p>` : nothing}
+        <p class="status-note pc-hint" data-notifications-hint>For the person using this PC: work newly given to you, new comments on your cards (and cards you added), urgent work on a machine where you are running a job, ${config.role === 'admin' ? 'and, on this admin PC, any machine marked down and any job that becomes At risk or Late' : 'a machine marked down while it has your jobs, and your jobs becoming At risk or Late'}. Click one to open the card.</p>` : nothing}
       ${config.role === 'team' ? html`<label class="check"><input type="checkbox" data-reset-name .checked=${config.resetTeamName !== false} @change=${(e) => onToggle('resetTeamName', e.target.checked)}> Shared PC: forget who is using it after 10 minutes without use</label>` : nothing}
     </div></div>`;
 }

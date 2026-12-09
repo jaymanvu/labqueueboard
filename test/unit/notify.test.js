@@ -131,6 +131,57 @@ test('admin PC: a machine marked down by someone else, and tasks that become At 
   assert.deepEqual(events(a, b, { me: 'alex', role: 'team' }), []);
 });
 
+test('review n1 L3: no At risk / Late pop-up just after a change saved on this PC (adding the task, marking the machine down)', () => {
+  const ctx = { me: 'lead', role: 'admin' };
+  const t1 = task('t1', { neededBy: '2026-12-03' });
+  const risk = (state) => ({ state, neededBy: '2026-12-03', expected: new Date(2026, 11, 4, 9), unknown: false, beyond: false });
+  const a = snap({ tasks: [t1] }, new Map());
+  const b = snap({ tasks: [t1] }, new Map([['t1', risk('risk')]]));
+  assert.deepEqual(events(a, b, { ...ctx, ownChangeAt: T0 - 2000 }), [], 'this PC just saved a change');
+  assert.equal(events(a, b, { ...ctx, ownChangeAt: T0 - 60000 }).length, 1, 'an older own change does not hide it');
+  assert.equal(events(a, b, ctx).length, 1, 'no own change: told as before');
+  // Through the notifier: the risk is remembered, so it doesn't pop up later either.
+  const n = createNotifier();
+  n.update(a, { ...ctx, now: T0 });
+  assert.deepEqual(n.update(b, { ...ctx, now: T0, ownChangeAt: T0 - 1000 }), []);
+  assert.deepEqual(n.update(b, { ...ctx, now: T0 + 60000 }), []);
+});
+
+test('review n1 L4: comments by someone else on a card I added reach me, even when it is assigned to someone else', () => {
+  const added = task('t1', { assignee: 'alex', createdBy: 'lead' });
+  const theirs = task('t2', { assignee: 'alex', createdBy: 'sam' });
+  const a = snap({ tasks: [added, theirs] });
+  const b = snap({ tasks: [added, theirs], comments: [
+    { id: 'k1', taskId: 't1', by: 'alex', at: at(0), text: 'Fixture B is broken' },
+    { id: 'k2', taskId: 't2', by: 'alex', at: at(0), text: 'x' },
+    { id: 'k3', taskId: 't1', by: 'lead', at: at(0), text: 'mine' },
+  ] });
+  const ev = events(a, b, { me: 'lead', role: 'admin' });
+  assert.deepEqual(ev.map((e) => e.key), ['comment:k1']);
+  assert.equal(ev[0].title, 'New comment from Alex');
+});
+
+test('review n1 T3: a team PC is told when a machine holding my jobs goes down, and when my own jobs become At risk or Late', () => {
+  const ctx = { me: 'alex', role: 'team' };
+  const d = { id: 'd1', machine: 'CMM', from: at(0), to: null, reason: 'Breakdown', note: '', by: 'lead', at: at(0) };
+  const mine = [task('t1', { assignee: 'alex' }), task('t2', { assignee: 'alex', status: 'in_progress' }), task('t3', { assignee: 'sam' })];
+  const ev = events(snap({ tasks: mine }), snap({ tasks: mine, downtime: [d] }), ctx);
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].kind, 'down');
+  assert.equal(ev[0].title, 'CMM is down');
+  assert.equal(ev[0].body, 'Breakdown, back time not known (marked by Lead) — you have 2 jobs on it');
+  assert.equal(ev[0].forUser, 'alex');
+  // A machine without my jobs: nothing; Sam (one job there) is told "1 job".
+  assert.deepEqual(events(snap({ tasks: mine }), snap({ tasks: mine, downtime: [{ ...d, machine: 'Atos Q' }] }), ctx), []);
+  assert.match(events(snap({ tasks: mine }), snap({ tasks: mine, downtime: [d] }), { me: 'sam', role: 'team' })[0].body, /you have 1 job on it$/);
+  // Risk: only my own jobs.
+  const risk = (state) => ({ state, neededBy: '2026-12-03', expected: new Date(2026, 11, 4, 9), unknown: false, beyond: false });
+  const rs = events(snap({ tasks: mine }, new Map()), snap({ tasks: mine }, new Map([['t1', risk('late')], ['t3', risk('risk')]])), ctx);
+  assert.deepEqual(rs.map((e) => e.key), ['risk:t1:late']);
+  assert.equal(rs[0].title, 'Late: 2238 · Gear');
+  assert.equal(rs[0].forUser, 'alex');
+});
+
 test('nothing after a restore: everything changed at once', () => {
   const a = snap({ tasks: [task('t1')] });
   const b = snap({ tasks: [task('t1', { assignee: 'alex', assignedBy: 'lead', assignedAt: at(0) })], settings: { restoredAt: at(0) } });

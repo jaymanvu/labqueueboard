@@ -6,12 +6,13 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
+import { downSoon, downAhead, downText, plannedText } from '../core/downtime.js';
 
 /** Where a card of mine stands: running, paused, its place in the machine's line, or a Task List item's due date. */
 function whereLabel(t, m, done, pos) {
@@ -27,7 +28,21 @@ function estWithLeft(t, est, now, finished) {
   const left = timeLeft(t, est(t), now);
   const words = finished ? null : leftText(left);
   return html`<span class="est-wrap"><span class="card-est">${fmtMinutes(est(t))}</span>
-    ${words ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left>${words}</span>` : nothing}</span>`;
+    ${words ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left title=${LEFT_TITLE}>${words}</span>` : nothing}</span>`;
+}
+
+/**
+ * On my card for a machine that is down (or has planned down time before my job is expected to finish): a red
+ * line saying so, so I don't walk to a machine that isn't running.
+ */
+function machineDownNote(state, f, t, now) {
+  const fm = f.machines[t.machine];
+  if (!fm) return nothing;
+  if (fm.down) return html`<div class="my-down" data-my-down>${t.machine} ${downText(fm.down, now).replace(/^Down/, 'down')}</div>`;
+  const block = fm.blocks.find((b) => b.id === t.id);
+  const end = block && (block.end || block.start);
+  const planned = downAhead(state.downtime, t.machine, now).find((e) => !end || Date.parse(e.from) < end.getTime());
+  return planned ? html`<div class="my-down planned" data-my-down-planned>${t.machine}: ${plannedText(planned, now)}, before this job is expected to finish</div>` : nothing;
 }
 
 /** Team member page: who's using this PC, my tasks (machine + Task List), then the whole board. */
@@ -66,14 +81,31 @@ export function teamView(ctx, { previewAs = null } = {}) {
           ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
           <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
           ${t.machine !== TASK_LIST && !done.done && t.status === 'in_progress' ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
+          ${done.done || t.machine === TASK_LIST ? nothing : machineDownNote(state, f, t, now)}
           <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
           ${done.done
             ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
                 ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => { place(t.id, group); run(app.undoOwn(t.id)); }}>Undo</button>` : nothing}</div>`
-            : preview ? nothing : html`<div class="my-actions"><button class="btn complete" data-complete @click=${() => { place(t.id, group); run(app.completeOwn(t.id)); }}>${checkIcon} Mark complete</button>
-                <button class="btn" data-open-details @click=${() => open(t)}>${openIcon} Details</button></div>`}
+            : preview ? nothing : completeActions(t, where, group)}
         </article>`;
   const open = (t) => { ui.card = { id: t.id }; draw(); };
+  // One tap completes running work and Task List items. A machine job still waiting in line hasn't been
+  // started, so its button is smaller and asks first, naming the job: near-identical cards are easy to mix up.
+  const completeActions = (t, where, group) => {
+    const complete = () => { ui.confirmComplete = null; place(t.id, group); run(app.completeOwn(t.id)); };
+    const details = html`<button class="btn" data-open-details @click=${() => open(t)}>${openIcon} Details</button>`;
+    if (t.machine === TASK_LIST || t.status !== 'waiting') {
+      return html`<div class="my-actions"><button class="btn complete" data-complete @click=${complete}>${checkIcon} Mark complete</button>${details}</div>`;
+    }
+    if (ui.confirmComplete === t.id) {
+      return html`<div class="confirm complete-confirm" role="alert" data-complete-confirm>
+        <span>Mark <strong>${cardTitle(state, t)}</strong> (${where}) complete? It hasn't been started.</span>
+        <span class="my-actions"><button class="btn small complete-sm" data-complete-yes @click=${complete}>${checkIcon} Yes, mark complete</button>
+          <button class="btn small" data-complete-no @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
+    }
+    return html`<div class="my-actions waiting-actions">${details}
+      <button class="btn small" data-complete data-complete-waiting @click=${() => { ui.confirmComplete = t.id; draw(); }}>${checkIcon} Mark complete…</button></div>`;
+  };
   const calButton = html`<button class="btn small" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
     @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
   return html`<div class="page">${connectionBanner(state, ui)}
@@ -107,8 +139,11 @@ export function teamView(ctx, { previewAs = null } = {}) {
         <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
           const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
           return html`<div class="col mini" data-col=${m}>
-            <div class="col-head"><h3>${m}</h3><span class="col-meta">${m === TASK_LIST ? `${q.length} to do` : hoursLeft(queueMinutes(q, est, now))}</span></div>
+            <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
+              : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now))} of work`
+              : hoursLeft(queueMinutes(q, est, now))}</span></div>
             ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
+            ${m === TASK_LIST || f.machines[m].down ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
             ${q.map((t) => {
               const isMine = Boolean(me) && t.assignee === me;
               const overdue = dueState(t, today, state.completions) === 'overdue';

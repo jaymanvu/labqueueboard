@@ -3,7 +3,7 @@
 // checks the path again and says "File not found" when it has gone.
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
-import { linkList, linkName, cleanLinkPath, linkProblemText } from '../core/links.js';
+import { linkList, linkName, cleanLinkPath, linkProblemText, isLocalOnlyPath } from '../core/links.js';
 import { nameOf, shortDate } from './shared.js';
 import { clipIcon, folderIcon, plusIcon } from './icons.js';
 
@@ -47,7 +47,9 @@ export function filesSection(ctx, { holder, panel: c, canEdit = false, onAdd = n
     if (problem) { form.error = problem; draw(); return; }
     if (links.some((l) => l.path.toLowerCase() === p.toLowerCase())) { form.error = 'This file or folder is already linked on this card.'; draw(); return; }
     if (form.busy) return;
-    form.busy = true; form.error = null; draw();
+    // On this PC's own disk: the other PCs can't open it. Say so once; "Add anyway" goes ahead.
+    if (isLocalOnlyPath(p) && form.localOk !== p) { form.localWarn = p; form.error = null; draw(); return; }
+    form.busy = true; form.error = null; form.localWarn = null; draw();
     onAdd({ path: p, label: form.label.trim() }).then(
       () => { if (c.linkAdd === form) c.linkAdd = null; draw(); },
       (e) => {
@@ -83,7 +85,7 @@ export function filesSection(ctx, { holder, panel: c, canEdit = false, onAdd = n
     ${form ? html`<div class="link-add" data-link-add>
         <label class="big-field">Path to the file or folder
           <input name="linkPath" autocomplete="off" spellcheck="false" placeholder="S:\\Jobs\\2238\\GOM report.pdf  or  \\\\server\\share\\folder" .value=${live(form.path)}
-            @input=${(e) => { form.path = e.target.value; if (form.error) { form.error = null; draw(); } }}
+            @input=${(e) => { form.path = e.target.value; if (form.error || form.localWarn) { form.error = null; form.localWarn = null; draw(); } }}
             @keydown=${(e) => { if (e.key === 'Enter') save(); }}></label>
         ${ctx.links && ctx.links.pick ? html`<div class="controls">
           <button class="btn small" data-link-browse="file" @click=${() => browse('file')}>Browse for a file…</button>
@@ -93,6 +95,11 @@ export function filesSection(ctx, { holder, panel: c, canEdit = false, onAdd = n
             @input=${(e) => { form.label = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') save(); }}></label>
         <p class="status-note">Only the path is saved on the card. The file stays where it is on the shared drive.</p>
         ${form.error ? html`<p class="form-error" role="alert" data-link-form-error>${form.error}</p>` : nothing}
+        ${form.localWarn ? html`<div class="note missing" role="alert" data-link-local-warn>
+            <strong>This is on this PC only.</strong>
+            <span>Other PCs in the lab can’t open a file on this PC’s own drive or Desktop. Copy it to the shared drive (S:) and link that instead, or add it anyway.</span>
+            <div class="controls"><button class="btn small" data-link-local-yes @click=${() => { form.localOk = form.localWarn; save(); }}>Add anyway</button></div>
+          </div>` : nothing}
         <div class="actions"><button class="btn" data-link-cancel @click=${() => { c.linkAdd = null; draw(); }}>Cancel</button>
           <button class="btn primary" data-link-save ?disabled=${form.busy} @click=${save}>Add link</button></div>
       </div>` : nothing}

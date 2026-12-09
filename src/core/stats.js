@@ -179,10 +179,22 @@ export function spanText(h) {
 }
 
 
+/**
+ * Which week labels a chart shows so they never run into each other: counted back from the last week (which is
+ * always shown), every k-th one, with k chosen so labels are at least minGap apart.
+ * @param {number} n  labels  @param {number} step  space per week  @returns {Set<number>} indexes to show
+ */
+export function axisLabelIndexes(n, step, minGap = 72) {
+  const every = Math.max(1, Math.ceil(minGap / Math.max(step, 1)));
+  const out = new Set();
+  for (let i = n - 1; i >= 0; i -= every) out.add(i);
+  return out;
+}
+
 /** The stats as CSV: one row per machine (and All machines) per week plus a Total row, then the Task List. */
 export function csvForStats(stats) {
   const head = ['Week starting', 'Week', 'Machine', 'Jobs completed', 'Parts measured', 'Measured hours', 'Average wait from added to started (h)',
-    'Average time from added to finished (h)', 'Estimates compared', 'Median difference from estimate (%)', 'Within ±20% of estimate (%)', 'Down time (h)'];
+    'Average time from added to finished (h)', 'Estimates compared', 'Median difference from estimate (%; + = took longer than estimated)', 'Within ±20% of estimate (%)', 'Down time (h)'];
   const line = (wk, id, m, r) => [wk, id, m, r.jobs, r.parts, hoursNum(r.hours), hoursNum(r.avgWaitH), hoursNum(r.avgFlowH), r.compared,
     r.medianPct === null ? '' : Math.round(r.medianPct), r.withinShare === null ? '' : Math.round(r.withinShare * 100), hoursNum(r.downHours)];
   const rows = [head];
@@ -197,5 +209,6 @@ export function csvForStats(stats) {
   rows.push(tl('Total', '', stats.taskList.total));
   rows.push([]);
   rows.push([`Records marked "not counted" in History (${stats.excluded} in this range) are left out of estimate accuracy but counted in jobs, parts and hours.`]);
+  rows.push(['Median difference from estimate: + means the job took longer than estimated (+10% = 10% longer), − means it was quicker.']);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

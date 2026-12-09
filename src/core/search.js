@@ -40,18 +40,30 @@ export function matchRank(query, { job = null, texts = [] }) {
 }
 
 /**
- * The entries matching the query, best first (by matchRank; equal ranks keep the order given).
+ * The entries matching the query, best first (by matchRank; equal ranks by `tie` when given, e.g. running
+ * work before waiting work, and otherwise in the order given).
  * @template T
  * @param {string} query
  * @param {T[]} entries
  * @param {(entry: T) => {job?: string|null, texts?: string[]}} fieldsOf
+ * @param {((a: T, b: T) => number) | null} tie
  * @returns {{entry: T, rank: number}[]}
  */
-export function quickSearch(query, entries, fieldsOf = (e) => e) {
+export function quickSearch(query, entries, fieldsOf = (e) => e, tie = null) {
   const out = [];
   entries.forEach((entry, i) => {
     const rank = matchRank(query, fieldsOf(entry));
     if (rank !== null) out.push({ entry, rank, i });
   });
-  return out.sort((a, b) => a.rank - b.rank || a.i - b.i).map(({ entry, rank }) => ({ entry, rank }));
+  return out.sort((a, b) => a.rank - b.rank || (tie ? tie(a.entry, b.entry) : 0) || a.i - b.i).map(({ entry, rank }) => ({ entry, rank }));
 }
+
+/** In progress, Paused, urgent Waiting, Waiting: the order a queue is worked in. */
+const statusGroup = (t) => (t.status === 'in_progress' ? 0 : t.status === 'paused' ? 1 : t.urgent ? 2 : 3);
+
+/**
+ * For results of equal rank on the board: running work first, then paused, urgent waiting, waiting, and
+ * within those by place in line, so the job's live card is never hidden under "and N more".
+ * @param {(t: object) => number} placeOf  the task's index in its machine's queue
+ */
+export const boardTie = (placeOf) => (a, b) => statusGroup(a) - statusGroup(b) || placeOf(a) - placeOf(b);

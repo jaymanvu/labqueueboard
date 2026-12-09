@@ -1,7 +1,7 @@
 // Quick search ranking and file links on tasks (path checks, who may add/remove, copy into history).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { matchRank, quickSearch } from '../../src/core/search.js';
+import { matchRank, quickSearch, boardTie } from '../../src/core/search.js';
 import { linkPathProblem, isRunnable, linkAction } from '../../src/node/linkPath.js';
 import { cleanLinkPath, canEditLinks, linkList, linkName, linkProblemText, samePath } from '../../src/core/links.js';
 import { toHistoryRecord } from '../../src/core/tasks.js';
@@ -29,6 +29,22 @@ test('search: case-insensitive; field starts-with beats contains; order kept wit
   ];
   assert.deepEqual(quickSearch('Gear', entries).map((r) => r.entry.id), ['a', 'b', 'd', 'c']);
   assert.equal(matchRank('gear', entries[2]), 3);
+});
+
+test('review n1 L1/T8: equal matches on the board come running, paused, urgent waiting, waiting, then by place in line', () => {
+  const tasks = [
+    { id: 'w5', jobNumber: '2238', status: 'waiting', urgent: false },
+    { id: 'w2', jobNumber: '2238', status: 'waiting', urgent: false },
+    { id: 'u', jobNumber: '2238', status: 'waiting', urgent: true },
+    { id: 'p', jobNumber: '2238', status: 'paused', urgent: false },
+    { id: 'run', jobNumber: '2238', status: 'in_progress', urgent: false },
+    { id: 'other', jobNumber: '22380', status: 'in_progress', urgent: false },
+  ];
+  const place = { w2: 2, w5: 5, u: 1, p: 0, run: 0, other: 0 };
+  const found = quickSearch('2238', tasks, (t) => ({ job: t.jobNumber }), boardTie((t) => place[t.id]));
+  assert.deepEqual(found.map((r) => r.entry.id), ['run', 'p', 'u', 'w2', 'w5', 'other'], 'rank still comes first');
+  // Without a tie-break the given order is kept, as before.
+  assert.deepEqual(quickSearch('2238', tasks, (t) => ({ job: t.jobNumber })).map((r) => r.entry.id), ['w5', 'w2', 'u', 'p', 'run', 'other']);
 });
 
 test('search: leading zeros are tolerated both ways', () => {
