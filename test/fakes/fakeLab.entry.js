@@ -37,9 +37,35 @@ async function seed() {
     };
   }
   if (q.get('taskList') !== '0') seedTaskList(docs);
+  if (q.get('seed') === 'busy') seedBusy(docs);
   if (q.get('pin') !== 'none') docs['settings/app'] = { adminPin: await hashPin('1234'), lastDailyBackupAt: '2026-12-02T07:00:00Z' };
   if (q.get('backup') === '1') fs._files.set('backups/board-2026-12-01.json', { text: JSON.stringify(backupSnapshot()), mtimeMs: 1 });
   fs._files.set('board.json', { text: JSON.stringify({ formatVersion: FORMAT_VERSION, savedAt: null, docs, folded: {} }), mtimeMs: 1 });
+}
+/** ?seed=busy: a few weeks of queued work and upcoming Task List due dates, for the Calendar View demo. */
+function seedBusy(docs) {
+  const jobs = { 'Atos Q': ['2238', '3071', '2894', '4410', '1513'], 'Atos C': ['2894', '2238', '3071'], CMM: ['2238', '1513', '2894', '3071'] };
+  const counts = { 'Atos Q': 18, 'Atos C': 9, CMM: 22 };
+  const people = [null, 'alex', 'sam', 'jordan', 'priya'];
+  const reasons = ['First article', 'Tool change', 'Process change', 'Re-check', 'Customer return'];
+  for (const [machine, n] of Object.entries(counts)) {
+    for (let i = 0; i < n; i += 1) {
+      const id = `b-${machine.replace(/\W/g, '')}-${i}`;
+      docs[`tasks/${id}`] = {
+        machine, jobNumber: jobs[machine][i % jobs[machine].length], parts: 8 + ((i * 7) % 5) * 8, reason: reasons[i % 5], reasonOther: null,
+        assignee: people[i % 5], urgent: false, status: 'waiting', rank: 100 + i, estimateOverrideMin: null, excludeFromHistory: false,
+        statusLog: [{ status: 'waiting', at: '2026-12-01T08:00:00Z', by: 'lead' }], createdAt: '2026-12-01T08:00:00Z', createdBy: 'lead', doneAt: null, doneBy: null,
+      };
+    }
+  }
+  const items = [['Gauge R&R study', 'sam', '2026-12-11'], ['Calibrate CMM probe', 'priya', '2026-12-18'], ['Quarterly audit prep', 'lead', '2027-01-08'], ['Fixture inventory', 'jordan', '2026-12-22'], ['Update work instructions', 'alex', '2027-01-20']];
+  items.forEach(([title, assignee, dueDate], i) => {
+    docs[`tasks/bl${i}`] = {
+      machine: 'Task List', jobNumber: '0000', title, description: '', dueDate, dueLog: [], repeat: null, seriesId: null, occurrence: 1,
+      assignee, urgent: false, status: 'waiting', rank: 10 + i, statusLog: [{ status: 'waiting', at: '2026-12-01T08:00:00Z', by: 'lead' }],
+      createdAt: '2026-12-01T08:00:00Z', createdBy: 'lead', assignedAt: '2026-12-01T08:00:00Z', doneAt: null, doneBy: null, excludeFromHistory: true,
+    };
+  });
 }
 async function seedPin(docs) {
   docs['settings/app'] = { adminPin: await hashPin('1234') };
