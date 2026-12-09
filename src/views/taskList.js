@@ -1,14 +1,43 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { TASK_LIST, STATUS_LABEL } from '../core/constants.js';
+import { TASK_LIST, GENERAL_JOB, GENERAL_JOB_NAME, OPEN_LABEL } from '../core/constants.js';
+import { itemJobInfo } from '../core/jobs.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { dueState, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { repeatProblem, REPEAT_PROBLEM } from '../core/repeat.js';
-import { nameOf, cardTags, todayIso, shortDate, jobLine, activePeople } from './shared.js';
+import { nameOf, cardTags, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText } from './shared.js';
 import { upIcon, downIcon, closeIcon, checkIcon, openIcon, gripIcon } from './icons.js';
 
 export function newItemForm(state, assignee = '') {
-  return { title: '', jobNumber: '0000', newJobPart: '', description: '', dueDate: '', assignee, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
+  // The job number starts blank (blank = 0000, odd jobs), so typing never makes "00002238".
+  return { title: '', jobNumber: '', newJobPart: '', description: '', dueDate: '', assignee, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
+}
+
+/**
+ * The hint under a Task List job number box: the job's name, or for a number not in the library
+ * "Did you mean 2238 · Gear?" (with a button to use it) and/or "New job — not in the Job library yet".
+ * j: itemJobInfo(); onUse(jobNumber) switches to a suggested job; onNotSame() says the typed one is really new.
+ */
+export function jobHint(state, j, { notSame, onUse, onNotSame }) {
+  const name = (job) => `${job.jobNumber} · ${job.partName}`;
+  if (!j.isNew) return html`<span class="status-note" data-job-hint>${j.known ? j.known.partName : GENERAL_JOB_NAME}</span>`;
+  if (j.zeros && !notSame) {
+    return html`<div class="job-suggest" data-job-hint data-did-you-mean><span>Did you mean <strong>${name(j.zeros)}</strong>?</span>
+      <span class="job-suggest-actions"><button class="btn small primary" type="button" data-use-job=${j.zeros.jobNumber} @click=${() => onUse(j.zeros.jobNumber)}>Use ${j.zeros.jobNumber}</button>
+      <button class="link-btn" type="button" data-not-same @click=${onNotSame}>No, ${j.jn} is a different job</button></span></div>`;
+  }
+  const others = j.similar.filter((x) => !(notSame && x.why === 'zeros'));
+  return html`<span class="status-note" data-job-hint>New job — not in the Job library yet</span>
+    ${others.length ? html`<div class="job-suggest" data-did-you-mean><span>Did you mean ${others.slice(0, 2).map((x, i) => html`${i ? ' or ' : ''}<button class="link-btn inline" type="button" data-use-job=${x.job.jobNumber} @click=${() => onUse(x.job.jobNumber)}>${name(x.job)}</button>`)}?</span></div>` : nothing}`;
+}
+
+/** "Add job 2283 · Cover to the Job library for everyone?" before a Task List item adds a new job. */
+export function newJobConfirm(j, part, { onYes, onNo, yesLabel }) {
+  return html`<div class="note missing" role="alert" data-new-job-confirm>
+    <strong>Add job ${j.jn}${part ? ` · ${part}` : ''} to the Job library for everyone?</strong>
+    <span>Job ${j.jn} isn't in the library yet. Check the number: once added, every PC sees it.</span>
+    <div class="controls"><button class="btn small primary" type="button" data-confirm-new-job @click=${onYes}>${yesLabel}</button>
+      <button class="btn small" type="button" data-cancel-new-job @click=${onNo}>Go back and check</button></div></div>`;
 }
 
 /**
@@ -39,20 +68,29 @@ export function addItemDialog(ctx) {
   const state = app.state;
   const f = ui.addItem;
   const admin = app.role === 'admin';
-  const set = (k) => (e) => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; draw(); };
-  const jn = f.jobNumber.trim();
-  const known = jn ? state.jobs.get(jn) : null;
-  const newJob = jn && jn !== '0000' && !known;
+  const set = (k) => (e) => {
+    f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+    if (k === 'jobNumber' || k === 'newJobPart') f.confirmNewJob = false;
+    draw();
+  };
+  const j = itemJobInfo(state.jobs, f.jobNumber, f.newJobPart);
+  const jn = j.jn;
+  const notSame = f.notSameFor === jn;
+  const askZeros = j.isNew && j.zeros && !notSame;
+  const newJob = j.isNew && !askZeros;
   const rep = f.repeatOn ? repeatFromFields(f, f.dueDate || null) : { repeat: null, error: null };
   const error = !f.title.trim() ? 'Give it a title.'
-    : !jn ? 'Enter a job number (0000 for odd jobs).'
+    : askZeros ? `Job ${jn} isn't in the Job library. Use ${j.zeros.jobNumber}, or say ${jn} is a different job.`
     : newJob && !f.newJobPart.trim() ? `Job ${jn} is new: enter its part name.`
     : !validDueDate(f.dueDate || null) ? 'That due date is not a real date: pick it again, or leave it blank.'
     : rep.error;
   const close = () => { ui.addItem = null; draw(); };
-  const submit = () => {
+  const submit = (confirmed = false) => {
     f.tried = true;
     if (error || f.busy) { draw(); return; }
+    // A new job number goes into the shared Job library: ask first, so a slip doesn't add a job for everyone.
+    if (newJob && !confirmed) { f.confirmNewJob = true; draw(); return; }
+    f.confirmNewJob = false;
     const assignee = admin ? (f.assignee || null) : state.me.userId;
     f.busy = true; draw();
     // The dialog closes only once the item is saved: if the save needs a name first ("Who are you?"),
@@ -68,21 +106,28 @@ export function addItemDialog(ctx) {
       <div class="top"><h2 id="item-title">Add Task List item</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
       <label class="big-field">Title<input name="title" .value=${f.title} @input=${set('title')} placeholder="e.g. Calibrate height gauge"></label>
       <div class="grid2">
-        <label class="big-field">Job number<input name="jobNumber" inputmode="numeric" .value=${f.jobNumber} @input=${set('jobNumber')}>
-          <span class="status-note" data-job-hint>${!jn ? '0000 = odd jobs' : known ? known.partName : jn === '0000' ? 'General / odd jobs' : 'New job — not in the Job library yet'}</span></label>
+        <div class="big-field"><label class="big-field">Job number<input name="jobNumber" inputmode="numeric" placeholder="${GENERAL_JOB} = odd jobs" .value=${f.jobNumber} @input=${set('jobNumber')}></label>
+          ${jobHint(state, j, {
+            notSame,
+            onUse: (n) => { f.jobNumber = n; f.confirmNewJob = false; draw(); },
+            onNotSame: () => { f.notSameFor = jn; draw(); },
+          })}</div>
         ${newJob ? html`<label class="big-field">Part name (new job)<input name="newJobPart" .value=${f.newJobPart} @input=${set('newJobPart')} placeholder="e.g. Cover"></label>` : html`<div></div>`}
       </div>
       <label class="big-field">Description<textarea name="description" rows="4" .value=${f.description} @input=${set('description')}></textarea></label>
       <div class="grid2">
         <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
         ${admin ? html`<label class="big-field">Assign to<select name="assignee" .value=${f.assignee} @change=${set('assignee')}>
-          <option value="" ?selected=${!f.assignee}>Open</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>`
-          : html`<div class="big-field">For<span class="status-note">${nameOf(state, state.me.userId)} (you)</span></div>`}
+          <option value="" ?selected=${!f.assignee}>${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>`
+          : html`<div class="big-field">For<span class="status-note" data-item-for>${state.me.userId ? `${nameOf(state, state.me.userId)} (you)` : 'You: choose who you are to add it'}</span></div>`}
       </div>
       <label class="check"><input type="checkbox" name="repeatOn" .checked=${f.repeatOn} @change=${set('repeatOn')}> Repeat</label>
       ${f.repeatOn ? repeatFields(f, set) : nothing}
       <div class="form-error" role="alert" data-form-error>${f.tried && error ? error : ''}</div>
-      <div class="actions"><button class="btn" @click=${close}>Cancel</button><button class="btn primary" data-submit-item ?disabled=${f.busy} @click=${submit}>Add item</button></div>
+      ${f.confirmNewJob && newJob && !error ? newJobConfirm(j, f.newJobPart.trim(), {
+        yesLabel: 'Add the job and the item', onYes: () => submit(true), onNo: () => { f.confirmNewJob = false; draw(); },
+      }) : nothing}
+      <div class="actions"><button class="btn" @click=${close}>Cancel</button><button class="btn primary" data-submit-item ?disabled=${f.busy || (f.confirmNewJob && newJob && !error)} @click=${() => submit()}>Add item</button></div>
     </div></div>`;
 }
 
@@ -100,7 +145,7 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
       <button class="icon-btn" data-down aria-label="Move down" ?disabled=${!canMove(list, TASK_LIST, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>` : nothing}</div>
     <div class="card-main">
       <div class="card-top"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${t.title}</strong></button>
-        <span class="chip ${done ? 'done' : t.status}">${done ? 'Done' : STATUS_LABEL[t.status]}</span>
+        <span class="chip ${done ? 'done' : t.status}">${done ? 'Done' : statusLabel(t)}</span>
         ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
       <div class="card-job" data-item-job>${jobLine(state, t)}</div>
       ${t.description ? html`<div class="card-sub desc-preview">${t.description.split('\n')[0]}</div>` : nothing}
@@ -112,7 +157,7 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
     </div></article>`;
 }
 
-/** Admin Task List tab: grouped by person (Open first), manual order or "Sort by due date". */
+/** Admin Task List tab: grouped by person (Unassigned first), manual order or "Sort by due date". */
 export function taskListView(ctx) {
   const { app, ui, draw } = ctx;
   const state = app.state;
@@ -121,7 +166,7 @@ export function taskListView(ctx) {
   // Finished but not yet moved to History (that happens overnight): listed under each person, with Reopen.
   const finished = state.tasks.filter((t) => t.machine === TASK_LIST && isDone(t, state.completions).done);
   const people = activePeople(state);
-  const groups = [{ id: null, label: 'Open (unassigned)' }, ...people.map((p) => ({ id: p.id, label: p.label }))]
+  const groups = [{ id: null, label: OPEN_LABEL }, ...people.map((p) => ({ id: p.id, label: p.label }))]
     .filter((g) => !v.person || g.id === v.person || (v.person === 'open' && g.id === null));
   const order = (list) => (v.byDue
     ? [...list].sort((a, b) => (a.dueDate || '9999') .localeCompare(b.dueDate || '9999'))
@@ -130,18 +175,18 @@ export function taskListView(ctx) {
     <div class="panel-head"><h2>Task List</h2>
       <div class="controls">
         <label class="field">Person<select name="tlPerson" .value=${v.person} @change=${(e) => { v.person = e.target.value; draw(); }}>
-          <option value="">Everyone</option><option value="open">Open</option>${people.map((p) => html`<option value=${p.id}>${p.label}</option>`)}</select></label>
+          <option value="">Everyone</option><option value="open">${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id}>${p.label}</option>`)}</select></label>
         <label class="check"><input type="checkbox" data-sort-due .checked=${v.byDue} @change=${(e) => { v.byDue = e.target.checked; draw(); }}> Sort by due date</label>
       </div></div>
     <div class="board">${groups.map((g) => {
       const mine = order(items.filter((t) => (t.assignee || null) === g.id));
       const doneHere = finished.filter((t) => (t.assignee || null) === g.id);
       return html`<section class="col" data-tl-group=${g.id || 'open'} data-drop=${g.id || 'open'} data-drop-kind="item">
-        <div class="col-head"><h2>${g.label}</h2><span class="col-meta">${mine.length} open · ${mine.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length} overdue</span></div>
+        <div class="col-head"><h2>${g.label}</h2><span class="col-meta">${mine.length} to do · ${mine.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length} overdue</span></div>
         ${repeat(mine, (t) => t.id, (t) => itemCard(ctx, t, { canMove: !v.byDue, list: mine }))}
         ${mine.length ? nothing : html`<div class="empty">Nothing here.</div>`}
         ${doneHere.length ? html`<div class="done-list" data-done><div class="label">Done</div>
-          ${doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${t.title} · ${nameOf(state, isDone(t, state.completions).by || t.assignee)}</span>
+          ${doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${t.title} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
             <button class="link-btn" data-reopen @click=${() => ctx.run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
       </section>`;
     })}</div>

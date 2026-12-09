@@ -107,15 +107,27 @@ export const tests = {
     await page.click('[data-open-pc]');
     assert.doesNotMatch(await page.textContent('[data-change-role]'), /PIN/);
   },
-  '#11 #26 the picker opened by a save that needs a name says why': async ({ open, assert }) => {
+  // r2 #12 (changed): this used to check the "Choose your name to save this change." picker that the Add item
+  // button opened after the name had timed out. The reset now closes the last person's form first, and the tap
+  // that finds the name timed out only wakes the screen, so that button can no longer be pressed for them.
+  '#11 #26 r2 #12 a tap that finds the name timed out does not press what is under it, and says why': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-add-own]');
     await page.fill('[data-dialog="item"] input[name="title"]', 'Clean the probe rack');
-    await page.clock.fastForward('11:00'); // the name is forgotten
-    await page.click('[data-submit-item]');
-    await page.waitForSelector('[data-who-dialog]');
-    assert.match(await page.textContent('[data-who-note]'), /Choose your name to save this change\./);
-    await page.click('[data-who="alex"]'); // a real click: the picker is on top of the item dialog
+    // 18 minutes later, before the screen's own half-minute redraw has noticed: the tap itself finds the reset.
+    const box = await page.locator('[data-submit-item]').boundingBox();
+    await page.clock.setSystemTime(new Date('2026-12-02T11:00:00'));
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // a plain tap on Add item
+    await page.waitForSelector('[data-dialog="item"]', { state: 'detached' });
+    assert.equal(await page.locator('[data-who-dialog]').count(), 0, 'the tap did not press Add item');
+    assert.match(await page.textContent('[data-toast]'), /No one used this PC for 10 minutes/);
+    assert.match(await page.textContent('[data-who-switch]'), /Who are you\?/);
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-my] >> text=Clean the probe rack').count(), 0, 'nothing was saved');
+    await page.click('[data-who-switch]');
+    assert.doesNotMatch(await page.textContent('[data-who-dialog]'), /Choose your name to save this change/);
+    await page.click('[data-who="alex"]');
     await page.waitForSelector('[data-who-dialog]', { state: 'detached' });
+    assert.equal(await page.inputValue('[data-dialog="item"] input[name="title"]'), 'Clean the probe rack', 'back for Alex');
   },
 };

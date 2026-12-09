@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit-html';
-import { HISTORY_MIN } from '../core/constants.js';
+import { HISTORY_MIN, GENERAL_JOB } from '../core/constants.js';
+import { cavitiesText } from '../core/jobs.js';
 import { statsFor } from '../app/app.js';
 import { closeIcon } from './icons.js';
 
@@ -39,11 +40,15 @@ function editDialog(ctx) {
   const num = (s) => String(s).trim() === '' || Number(s) > 0;
   const setupOk = (s) => String(s).trim() === '' || Number(s) >= 0;
   const errors = [];
+  // The built-in 0000 (General / odd jobs) only has a name: it never goes on a machine.
+  const builtin = f.original.jobNumber === GENERAL_JOB;
   if (!f.partName.trim()) errors.push('Enter the part name.');
-  if (!whole(f.cavities)) errors.push('Cavities must be a whole number.');
-  if (!whole(f.partsPerShot)) errors.push('Parts per shot must be a whole number.');
-  for (const g of ['atos', 'atosC', 'cmm']) {
-    if (!num(f[`${g}Tpp`]) || !setupOk(f[`${g}Setup`])) errors.push('Times must be positive numbers of minutes.');
+  if (!builtin) {
+    if (!whole(f.cavities)) errors.push('Cavities must be a whole number.');
+    if (!whole(f.partsPerShot)) errors.push('Parts per shot must be a whole number.');
+    for (const g of ['atos', 'atosC', 'cmm']) {
+      if (!num(f[`${g}Tpp`]) || !setupOk(f[`${g}Setup`])) errors.push('Times must be positive numbers of minutes.');
+    }
   }
   // null clears a machine group or its setup; the save merges only these fields into the job,
   // so an Entered/History switch made meanwhile in another window is kept.
@@ -51,7 +56,7 @@ function editDialog(ctx) {
     : { minPerPart: Number(f[`${g}Tpp`]), setupMin: String(f[`${g}Setup`]).trim() !== '' ? Number(f[`${g}Setup`]) : null });
   async function save() {
     if (errors.length) return;
-    const patch = {
+    const patch = builtin ? { partName: f.partName.trim() } : {
       partName: f.partName.trim(), cavities: Number(f.cavities), partsPerShot: Number(f.partsPerShot),
       atos: times('atos'), atosC: f.ownAtosC ? times('atosC') : null, cmm: times('cmm'),
     };
@@ -63,6 +68,8 @@ function editDialog(ctx) {
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="job-title" data-dialog="job">
       <div class="top"><h2 id="job-title">Job ${f.original.jobNumber}</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
+      ${builtin ? html`<div class="grid2"><label class="field">Name<input name="partName" .value=${f.partName} @input=${set('partName')}></label></div>
+        <p class="status-note">Built-in job for Task List items and odd jobs: it has no cavities or machine times.</p>` : html`
       <div class="grid2">
         <label class="field">Part name<input name="partName" .value=${f.partName} @input=${set('partName')}></label>
         <label class="field">Cavities<input name="cavities" inputmode="numeric" .value=${f.cavities} @input=${set('cavities')}></label>
@@ -73,7 +80,7 @@ function editDialog(ctx) {
         ${pair('cmm', 'CMM')}
       </div>
       <button class="btn small" type="button" data-atosc-toggle aria-pressed=${f.ownAtosC ? 'true' : 'false'} @click=${() => { f.ownAtosC = !f.ownAtosC; draw(); }}>
-        ${f.ownAtosC ? 'Atos C uses the shared Atos time' : 'Atos C needs its own time'}</button>
+        ${f.ownAtosC ? 'Atos C uses the shared Atos time' : 'Atos C needs its own time'}</button>`}
       <div class="form-error" role="alert">${f.error || errors[0] || ''}</div>
       <div class="actions"><button class="btn" type="button" @click=${close}>Cancel</button>
         <button class="btn primary" type="button" data-save-job ?disabled=${errors.length > 0} @click=${save}>Save job</button></div>
@@ -90,18 +97,39 @@ function openEditor(ctx, job) {
   ctx.draw();
 }
 
+/** Delete for a job nothing uses yet (a mistyped number), with an inline confirm. */
+function deleteControl(ctx, job) {
+  const { app, ui, draw, run } = ctx;
+  if (!app.jobUnused(job.jobNumber)) return nothing;
+  if (ui.confirmDeleteJob === job.jobNumber) {
+    return html`<span class="confirm" data-delete-job-confirm>Delete job ${job.jobNumber} from the Job library?
+      <button class="btn small danger" data-confirm-delete-job @click=${() => { ui.confirmDeleteJob = null; run(app.deleteJob(job.jobNumber)); }}>Delete job</button>
+      <button class="btn small" @click=${() => { ui.confirmDeleteJob = null; draw(); }}>Cancel</button></span>`;
+  }
+  return html`<button class="btn small" data-delete-job title="No tasks or history use this job yet" @click=${() => { ui.confirmDeleteJob = job.jobNumber; draw(); }}>Delete</button>`;
+}
+
 /** Job library tab. */
 export function jobsView(ctx) {
   const { app, ui } = ctx;
-  const jobs = [...app.state.jobs.values()].sort((a, b) => a.jobNumber.localeCompare(b.jobNumber, undefined, { numeric: true }));
+  const all = [...app.state.jobs.values()].sort((a, b) => a.jobNumber.localeCompare(b.jobNumber, undefined, { numeric: true }));
+  const builtin = all.find((j) => j.jobNumber === GENERAL_JOB);
+  const jobs = all.filter((j) => j.jobNumber !== GENERAL_JOB);
   return html`<section class="panel">
     <div class="panel-head"><h2>Job library</h2>
       <span class="status-note">Atos Q and Atos C share one time and history unless a job has its own Atos C time · blank setup counts as 0 · History = median of the last 10 counted tasks, used once there are 3</span></div>
-    ${jobs.length ? nothing : html`<p class="empty">No jobs yet. They're added the first time you add a task for a new job number.</p>`}
-    <div class="job-list">${jobs.map((job) => html`<article class="job" data-job=${job.jobNumber}>
+    ${jobs.length ? nothing : html`<p class="empty" data-no-jobs>No jobs yet. They're added the first time you add a task for a new job number.</p>`}
+    <div class="job-list">
+    ${builtin ? html`<article class="job builtin" data-job=${builtin.jobNumber} data-builtin>
+      <div class="job-head"><strong>${builtin.jobNumber} · ${builtin.partName}</strong>
+        <span class="status-note">Built-in: for Task List items and odd jobs · no machine times needed</span>
+        <button class="btn small" data-edit-job @click=${() => openEditor(ctx, builtin)}>Rename</button></div>
+    </article>` : nothing}
+    ${jobs.map((job) => html`<article class="job" data-job=${job.jobNumber}>
       <div class="job-head"><strong>${job.jobNumber} · ${job.partName}</strong>
-        <span class="status-note">${job.cavities} cavities · ${job.partsPerShot} parts per shot</span>
-        <button class="btn small" data-edit-job @click=${() => openEditor(ctx, job)}>Edit</button></div>
+        <span class="status-note ${cavitiesText(job) === 'cavities not set' ? 'not-set' : ''}" data-cavities>${cavitiesText(job)}</span>
+        <button class="btn small" data-edit-job @click=${() => openEditor(ctx, job)}>Edit</button>
+        ${deleteControl(ctx, job)}</div>
       ${GROUPS.filter(([k]) => k !== 'atosC' || job.atosC).map(([k, label]) => groupRow(ctx, job, k, label))}
     </article>`)}</div>
     ${ui.jobEdit ? editDialog(ctx) : nothing}

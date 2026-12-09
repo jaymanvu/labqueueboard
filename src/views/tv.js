@@ -3,8 +3,10 @@ import { MACHINES, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
 import { fmtClock, fmtMinutes } from '../core/format.js';
 import { orderQueue } from '../core/tasks.js';
 import { estimateFn } from '../app/app.js';
+import { timeLeft, queueMinutes } from '../core/estimate.js';
+import { forecast, untilText } from '../core/calendar.js';
 import { connectionBanner, notUpdatingSince } from './banner.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText, since, todayIso, queueCounts, plural } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal } from './shared.js';
 import { dueState } from '../core/cards.js';
 
 const DATE_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
@@ -22,13 +24,18 @@ function dueChip(state, t, today) {
   return nothing;
 }
 
-function card(state, t, est, today) {
+function card(state, t, est, today, now) {
   const at = since(t);
   const note = t.status === 'paused' && at ? ` · Paused since ${fmtClock(new Date(at))}` : '';
+  // A running job shows what is left of it (or that it is over its estimate), not its whole estimate.
+  const left = timeLeft(t, est(t), now);
+  const words = leftText(left);
+  const time = words ? html`<span class="tv-est ${left.over ? 'overrun' : ''}" data-left>${left.over ? words.replace(/^over/, 'Over') : `~${words}`}</span>`
+    : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`;
   return html`<div class="tv-card ${t.status}" data-card=${t.id}>
     <div class="tv-card-top"><span class="tv-chips"><span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>${dueChip(state, t, today)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
-    <div class="tv-card-mid"><span class="tv-title">${titleOf(state, t)}</span><span class="tv-est">${fmtMinutes(est(t))}</span></div>
-    <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${note}</div>
+    <div class="tv-card-mid"><span class="tv-title">${titleOf(state, t)}</span>${time}</div>
+    <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}${note}</div>
   </div>`;
 }
 
@@ -43,42 +50,68 @@ function row(state, t, i, est, today) {
   </div>`;
 }
 
+/**
+ * A machine with nothing running or paused says so in the card's place: "Free", and what is next (or
+ * that nothing is queued), so an idle machine doesn't look like a column with its top card missing.
+ */
+function freeCard(state, next) {
+  return html`<div class="tv-free" data-free><div class="tv-free-word">Free</div>
+    <div class="tv-sub" data-free-next>${next ? `Next: ${titleOf(state, next)}` : 'Nothing queued'}</div></div>`;
+}
+
+/** Where an overdue machine job is, for the TV header: "3071 · Housing (CMM, 19th in line)". */
+export function lateJobWhere(state, t, machine, waitingPos) {
+  const where = t.status === 'in_progress' ? 'running' : t.status === 'paused' ? 'paused' : `${ordinal(waitingPos + 1)} in line`;
+  return `${titleOf(state, t)} (${machine}, ${where})`;
+}
+
+/** The header's list of overdue jobs: the first two by name and place, then "and 3 more". */
+export function lateJobsText(list) {
+  if (!list.length) return '';
+  const shown = list.slice(0, 2).join(', ');
+  return list.length > 2 ? `${shown} and ${list.length - 2} more` : shown;
+}
+
 /** Read-only board for the lab TV. */
 export function tvView(state, { now, timedOut }) {
   const est = estimateFn(state);
   const live = liveTasks(state);
   const today = todayIso();
-  let total = 0;
+  // The same forecast as the Calendar View: when each machine's queue should be done, in lab hours.
+  const f = forecast({ tasks: state.tasks, completions: state.completions, hours: state.hours, now, estimateOf: est });
+  const isOverdue = (t) => dueState(t, today, state.completions) === 'overdue';
   let count = 0;
+  const late = []; // overdue machine jobs, named in the header: a column may hide them under "+N more"
   const cols = MACHINES.map((m) => {
     const q = orderQueue(live, m);
-    const mins = q.reduce((s, t) => s + (est(t) || 0), 0);
-    total += mins;
+    const mins = queueMinutes(q, est, now);
     count += q.length;
     const active = q.filter((t) => t.status !== 'waiting');
     const waiting = q.filter((t) => t.status === 'waiting');
+    for (const t of q) if (isOverdue(t)) late.push(lateJobWhere(state, t, m, waiting.indexOf(t)));
+    // An empty queue shows only the Free card: no "0 min left" and no "nothing queued" said three times.
     return html`<section class="tv-col" data-col=${m}>
       <div class="tv-col-head">
         <h2>${m}</h2>
-        <div><div class="tv-hours" data-hours>${hours(mins)}</div><div class="tv-count" data-counts>${queueCounts(q)}</div></div>
+        ${q.length ? html`<div><div class="tv-hours" data-hours>${hoursLeft(mins)}</div><div class="tv-count" data-counts>${queueCounts(q)}</div>
+          <div class="tv-until ${f.machines[m].beyond ? 'bad' : ''}" data-booked-until>${untilText(f.machines[m])}</div></div>` : nothing}
       </div>
-      ${active.map((t) => card(state, t, est, today))}
+      ${active.length ? active.map((t) => card(state, t, est, today, now)) : freeCard(state, waiting[0])}
       ${waiting.length ? html`<div class="tv-label">Up next</div>` : nothing}
       ${waiting.map((t, i) => row(state, t, i, est, today))}
-      ${q.length ? nothing : html`<div class="tv-empty">Nothing queued</div>`}
       <div class="tv-more" data-more hidden></div>
     </section>`;
   });
-  // Overdue machine jobs are tagged on their cards; Task List items aren't on the TV, so only their count shows.
-  const isOverdue = (t) => dueState(t, today, state.completions) === 'overdue';
-  const lateJobs = live.filter((t) => t.machine !== TASK_LIST && isOverdue(t)).length;
+  // Overdue machine jobs are tagged on their cards and named in the header; Task List items aren't on the TV,
+  // so only their count shows.
+  const lateJobs = late.length;
   const lateItems = live.filter((t) => t.machine === TASK_LIST && isOverdue(t)).length;
   const stale = notUpdatingSince(state, { timedOut });
   return html`<div class="tv ${stale ? 'stale' : ''}">
     ${connectionBanner(state, { timedOut })}
     <div class="tv-wrap">
       <header class="tv-head">
-        <div><h1>Metrology queue</h1><div class="sub">Total backlog ${hours(total)} · ${count} tasks across 3 machines${lateJobs ? html` · <span class="tv-overdue" data-overdue-jobs>${plural(lateJobs, 'overdue job')}</span>` : ''}${lateItems ? html` · <span class="tv-overdue" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div></div>
+        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateJobs ? html` · <span class="tv-overdue" data-overdue-jobs>${plural(lateJobs, 'overdue job')}</span><span class="tv-overdue" data-overdue-where>: ${lateJobsText(late)}</span>` : ''}${lateItems ? html` · <span class="tv-overdue" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div></div>
         <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${now.toLocaleDateString('en-GB', DATE_FMT)} · ${stale
           ? html`<span class="tv-stale" data-not-updating>${stale.at ? `Not updating since ${fmtClock(stale.at)}` : 'Not updating'}</span>`
           : 'updates live'}</div></div>
@@ -112,7 +145,11 @@ export function fitTv(root) {
   fitTvColumns(root);
 }
 
-/** After render: hide rows that don't fit and say how many are hidden, and their hours. */
+/**
+ * After render: hide rows that don't fit and say how many are hidden, their hours, and how many of them
+ * are overdue or due today (in red / amber), so a late job is never hidden without a word. Rows stay in
+ * queue order: pulling a late row up would make the TV disagree with the board.
+ */
 export function fitTvColumns(root) {
   for (const col of root.querySelectorAll('.tv-col')) {
     const rows = [...col.querySelectorAll('.tv-row')];
@@ -123,11 +160,28 @@ export function fitTvColumns(root) {
     more.hidden = false;
     let hidden = 0;
     let mins = 0;
+    const tags = { overdue: 0, today: 0 };
     for (let i = rows.length - 1; i >= 0 && col.scrollHeight > col.clientHeight; i--) {
       rows[i].hidden = true;
       hidden += 1;
       mins += Number(rows[i].getAttribute('data-min')) || 0;
-      more.textContent = `+${hidden} more · ${hours(mins)}`;
+      const tag = rows[i].querySelector('[data-due-tag]');
+      if (tag) tags[tag.getAttribute('data-due-tag')] += 1;
+      setMore(more, hidden, mins, tags);
     }
   }
+}
+
+function setMore(more, hidden, mins, tags) {
+  const doc = more.ownerDocument;
+  const parts = [doc.createTextNode(`+${hidden} more · ${hours(mins)}`)];
+  const flag = (n, words, cls, attr) => {
+    if (!n) return;
+    const s = doc.createElement('span');
+    s.className = cls; s.setAttribute(attr, ''); s.textContent = `${n} ${words}`;
+    parts.push(doc.createTextNode(' · '), s);
+  };
+  flag(tags.overdue, 'overdue', 'tv-more-overdue', 'data-more-overdue');
+  flag(tags.today, 'due today', 'tv-more-today', 'data-more-today');
+  more.replaceChildren(...parts);
 }

@@ -4,9 +4,11 @@ export const tests = {
     const page = await open({ role: 'admin', backup: '1' });
     await page.click('[data-tab="settings"]');
     assert.equal((await page.textContent('[data-folder]')).trim(), 'S:/Queue');
-    assert.match(await page.textContent('[data-backup-status]'), /Backup today 07:00|Backup /);
+    assert.match(await page.textContent('[data-backup-status]'), /Backup today \d{1,2}:\d\d [ap]m|Backup \w{3} \d/); // r2 #33: 12-hour clock
     await shot(page, 'admin-settings');
     await page.click('[data-restore="board-2026-12-01.json"]');
+    // r2 #33: the backup's time on the same 12-hour clock as the rest of the app (saved 18:00 UTC).
+    assert.match(await page.locator('p', { hasText: 'Replace the whole board' }).textContent(), /from 1 Dec 2026, \d{1,2}:00 [ap]m\?/);
     await page.click('[data-confirm-import]');
     await page.waitForFunction(async () => (await window.__fake.doc('tasks/q1')) === null, null, { timeout: 10000 });
     await page.click('[data-tab="board"]');

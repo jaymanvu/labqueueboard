@@ -1,12 +1,13 @@
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
-import { STATUS_LABEL, TASK_LIST } from '../core/constants.js';
+import { TASK_LIST, GENERAL_JOB, OPEN_LABEL } from '../core/constants.js';
+import { itemJobInfo } from '../core/jobs.js';
 import { canEditField, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural } from './shared.js';
-import { repeatFields, repeatFromFields } from './taskList.js';
+import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural, statusLabel, doneByText } from './shared.js';
+import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { closeIcon, checkIcon, editIcon } from './icons.js';
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
@@ -25,6 +26,8 @@ export function cardDetail(ctx) {
   const done = isDone(t, state.completions);
   const comments = state.comments.filter((x) => x.taskId === t.id);
   const isItem = t.machine === TASK_LIST;
+  // The admin changes a Task List item's assignee and status with the controls below, so they aren't repeated as text.
+  const adminItem = app.role === 'admin' && isItem;
   // If the description changes on another PC while this person is editing, say so before they save.
   const changedUnderneath = c.editing && c.base !== (t.descriptionRev ?? null);
   const saveDesc = () => {
@@ -33,6 +36,12 @@ export function cardDetail(ctx) {
     run(merging ? app.resolveDescription(t.id, text) : app.updateCard(t.id, { description: text }, { descBase: c.base }));
   };
   const conflicts = t.descriptionConflicts || [];
+  // On a touch screen, tapping the middle of the date box would type into the wrong part of it
+  // (month/day/year): open the calendar instead.
+  const openPickerOnTouch = (e) => {
+    if (e.pointerType !== 'touch' || typeof e.target.showPicker !== 'function') return;
+    try { e.preventDefault(); e.target.focus(); e.target.showPicker(); } catch { /* not allowed here: typing still works */ }
+  };
   const people = activePeople(state);
   // Due date: saved when the person leaves the field or presses Enter, not on every keystroke, so a
   // half-typed year (0002, 0020, 0202…) is never saved. Unchanged or impossible dates are not saved.
@@ -73,6 +82,31 @@ export function cardDetail(ctx) {
         <button class="btn small" data-cancel-repeat @click=${() => { c.repeatEdit = null; draw(); }}>Cancel</button></div>
     </div>`;
   };
+  // Job > Change on a Task List item: the same hints and new-job confirm as the Add item dialog.
+  const jobEditor = () => {
+    const e = c.jobEdit;
+    const j = itemJobInfo(state.jobs, e.jn, e.part);
+    const notSame = e.notSameFor === j.jn;
+    const askZeros = j.isNew && j.zeros && !notSame;
+    const isNew = j.isNew && !askZeros;
+    const save = (confirmed = false) => {
+      if (askZeros || (isNew && !e.part.trim())) return;
+      if (isNew && !confirmed) { e.confirm = true; draw(); return; }
+      const p = isNew ? e.part.trim() : null;
+      c.jobEdit = null;
+      if (j.jn === (t.jobNumber || GENERAL_JOB)) { draw(); return; }
+      run(app.updateCard(t.id, { jobNumber: j.jn }, { newJobPart: p }));
+    };
+    return html`<div class="job-edit" data-job-edit><div class="controls">
+        <input name="jobNumber" aria-label="Job number" inputmode="numeric" placeholder="${GENERAL_JOB} = odd jobs" style="width:150px" .value=${e.jn}
+          @input=${(ev) => { e.jn = ev.target.value; e.confirm = false; draw(); }}>
+        ${isNew ? html`<input name="newJobPart" aria-label="Part name (new job)" placeholder="Part name (new job)" .value=${e.part} @input=${(ev) => { e.part = ev.target.value; e.confirm = false; draw(); }}>` : nothing}
+        <button class="btn small primary" data-save-job ?disabled=${askZeros || (isNew && !e.part.trim()) || e.confirm} @click=${() => save()}>Save</button>
+        <button class="btn small" @click=${() => { c.jobEdit = null; draw(); }}>Cancel</button></div>
+      ${jobHint(state, j, { notSame, onUse: (n) => { e.jn = n; e.confirm = false; draw(); }, onNotSame: () => { e.notSameFor = j.jn; draw(); } })}
+      ${e.confirm && isNew ? newJobConfirm(j, e.part.trim(), { yesLabel: 'Add the job', onYes: () => save(true), onNo: () => { e.confirm = false; draw(); } }) : nothing}
+    </div>`;
+  };
   const addComment = () => {
     const text = (c.comment || '').trim();
     if (!text || c.posting) return;
@@ -91,7 +125,7 @@ export function cardDetail(ctx) {
   const mine = t.assignee && t.assignee === state.me.userId;
   const completeAction = () => {
     if (done.done) {
-      if (app.role === 'admin') return html`<div class="detail-actions"><span class="status-note">Completed ${stamp(done.at)}</span><button class="btn small" data-detail-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`;
+      if (app.role === 'admin') return html`<div class="detail-actions"><span class="status-note" data-detail-done-by>Completed ${stamp(done.at)} · ${doneByText(state, t, done.by)}</span><button class="btn small" data-detail-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`;
       if (mine && done.by === state.me.userId) return html`<div class="detail-actions"><span class="status-note">Completed ${stamp(done.at)}</span><button class="btn small" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button></div>`;
       return nothing;
     }
@@ -114,19 +148,19 @@ export function cardDetail(ctx) {
       <dl class="facts">
         <dt>Queue</dt><dd>${t.machine}${isItem ? '' : ` · ${t.parts} parts`}</dd>
         ${isItem ? html`<dt>Job</dt><dd>${c.jobEdit
-          ? html`<div class="controls" data-job-edit><input name="jobNumber" aria-label="Job number" inputmode="numeric" style="width:110px" .value=${c.jobEdit.jn} @input=${(e) => { c.jobEdit.jn = e.target.value; draw(); }}>
-              ${(() => { const jn = c.jobEdit.jn.trim(); const known = jn && state.jobs.get(jn); const isNew = jn && jn !== '0000' && !known;
-                return html`${isNew ? html`<input name="newJobPart" aria-label="Part name (new job)" placeholder="Part name (new job)" .value=${c.jobEdit.part} @input=${(e) => { c.jobEdit.part = e.target.value; draw(); }}>` : html`<span class="status-note">${known ? known.partName : jn === '0000' ? 'General / odd jobs' : ''}</span>`}
-                <button class="btn small primary" data-save-job ?disabled=${!jn || (isNew && !c.jobEdit.part.trim())} @click=${() => { const p = isNew ? c.jobEdit.part.trim() : null; c.jobEdit = null; run(app.updateCard(t.id, { jobNumber: jn }, { newJobPart: p })); }}>Save</button>`; })()}
-              <button class="btn small" @click=${() => { c.jobEdit = null; draw(); }}>Cancel</button></div>`
-          : html`<span data-job>${jobLine(state, t)}</span>${can('jobNumber') ? html` <button class="link-btn" data-change-job @click=${() => { c.jobEdit = { jn: t.jobNumber || '0000', part: '' }; draw(); }}>Change</button>` : nothing}`}</dd>` : nothing}
-        <dt>Status</dt><dd>${done.done ? 'Done' : STATUS_LABEL[t.status]}</dd>
-        <dt>Assigned to</dt><dd>${nameOf(state, t.assignee)}</dd>
+          ? jobEditor()
+          : html`<span data-job>${jobLine(state, t)}</span>${can('jobNumber') ? html` <button class="link-btn" data-change-job @click=${() => {
+            // Blank means 0000, so the box starts empty for odd jobs (typing never makes "00002238").
+            c.jobEdit = { jn: (t.jobNumber || GENERAL_JOB) === GENERAL_JOB ? '' : t.jobNumber, part: '', confirm: false, notSameFor: null }; draw();
+          }}>Change</button>` : nothing}`}</dd>` : nothing}
+        ${adminItem ? nothing : html`<dt>Status</dt><dd data-status-text>${done.done ? 'Done' : statusLabel(t)}</dd>
+        <dt>Assigned to</dt><dd data-assignee-text>${nameOf(state, t.assignee)}</dd>`}
         <dt>Assigned</dt><dd data-assigned-date>${shortDate(t.createdAt)} by ${nameOf(state, t.createdBy)}</dd>
         <dt>Due</dt><dd>${can('dueDate')
-          ? html`<input type="date" name="dueDate" min=${DUE_MIN} max=${DUE_MAX} .value=${t.dueDate || ''}
+          ? html`<input type="date" class="due-input" name="dueDate" min=${DUE_MIN} max=${DUE_MAX} .value=${t.dueDate || ''}
+              @pointerdown=${openPickerOnTouch}
               @blur=${(e) => saveDue(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveDue(e.target); }}>
-            ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>That isn't a real date, so the due date was not changed.</span>` : nothing}`
+            ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>Couldn't read that date, so the due date was not changed. Pick it from the calendar.</span>` : nothing}`
           : html`<span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
         <dt>Completed</dt><dd data-completed-date>${done.done ? stamp(done.at) : '—'}</dd>
         ${isItem ? html`<dt>Repeat</dt><dd data-repeat-row>${c.repeatEdit ? repeatEditor() : html`<span data-repeat-value>${t.repeat ? repeatLabel(t.repeat) : 'Off'}</span>
@@ -156,9 +190,9 @@ export function cardDetail(ctx) {
 
       ${app.role === 'admin' && isItem ? html`<section class="detail-block"><div class="controls">
         <label class="field">Assigned to<select data-item-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
-          <option value="" ?selected=${!t.assignee}>Open</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}</select></label>
+          <option value="" ?selected=${!t.assignee}>${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}</select></label>
         <label class="field">Status<select data-item-status .value=${done.done ? 'done' : t.status} @change=${(e) => run(app.setStatus(t.id, e.target.value))}>
-          ${['waiting', 'in_progress', 'paused', 'done'].map((s) => html`<option value=${s} ?selected=${s === (done.done ? 'done' : t.status)}>${STATUS_LABEL[s]}</option>`)}</select></label>
+          ${['waiting', 'in_progress', 'paused', 'done'].map((s) => html`<option value=${s} ?selected=${s === (done.done ? 'done' : t.status)}>${statusLabel(t, s)}</option>`)}</select></label>
         <button class="btn small urgent-btn" aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
         ${c.confirmDelete
           ? html`<span class="confirm push-right" data-delete-confirm>Delete this item${comments.length ? ` and its ${plural(comments.length, 'comment')}` : ''}?
@@ -175,7 +209,13 @@ export function cardDetail(ctx) {
         <div class="comments">${comments.map((x) => html`<div class="comment" data-comment=${x.id}>
           <div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}${x.editedAt ? ' · edited' : ''}</span>
             ${x.by === state.me.userId ? html`<button class="link-btn" data-edit-comment @click=${() => { c.editComment = { id: x.id, text: x.text }; draw(); }}>Edit</button>` : nothing}
-            ${x.by === state.me.userId || app.role === 'admin' ? html`<button class="link-btn" data-delete-comment @click=${() => run(app.deleteComment(x.id))}>Delete</button>` : nothing}</div>
+            ${x.by === state.me.userId || app.role === 'admin'
+              ? (c.confirmDeleteComment === x.id
+                ? html`<span class="confirm" data-delete-comment-confirm>Delete this comment?
+                    <button class="btn small danger" data-confirm-delete-comment @click=${() => { c.confirmDeleteComment = null; run(app.deleteComment(x.id)); }}>Delete</button>
+                    <button class="btn small" data-cancel-delete-comment @click=${() => { c.confirmDeleteComment = null; draw(); }}>Cancel</button></span>`
+                : html`<button class="link-btn" data-delete-comment @click=${() => { c.confirmDeleteComment = x.id; draw(); }}>Delete</button>`)
+              : nothing}</div>
           ${c.editComment && c.editComment.id === x.id
             ? html`<textarea rows="3" name="editComment" .value=${live(c.editComment.text)} @input=${(e) => { c.editComment.text = e.target.value; }}></textarea>
               <div class="actions"><button class="btn small" @click=${() => { c.editComment = null; draw(); }}>Cancel</button>
@@ -201,7 +241,7 @@ export function historyDetail(ctx) {
     <div class="dialog wide" role="dialog" aria-modal="true" data-dialog="history-card">
       <div class="top"><h2>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
       <dl class="facts"><dt>Queue</dt><dd>${r.machine}</dd><dt>Assigned</dt><dd>${shortDate(r.createdAt)}</dd><dt>Due</dt><dd>${r.dueDate ? shortDate(r.dueDate) : '—'}</dd>
-        <dt>Completed</dt><dd>${stamp(r.finishedAt)} by ${nameOf(state, r.doneBy)}</dd></dl>
+        <dt>Completed</dt><dd data-history-done-by>${stamp(r.finishedAt)} · ${r.assignee ? doneByText(state, r, r.doneBy) : `done by ${nameOf(state, r.doneBy)}`}</dd></dl>
       <section class="detail-block"><h3>Description</h3><p class="desc">${r.description || html`<span class="muted">No description.</span>`}</p></section>
       ${(r.descriptionConflicts || []).length ? html`<section class="detail-block" data-history-conflicts><h3>Other versions of the description</h3>
         ${r.descriptionConflicts.map((v) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, v.by)}</strong><span class="status-note">${stamp(v.at)}</span></div><p>${v.text}</p></div>`)}</section>` : nothing}

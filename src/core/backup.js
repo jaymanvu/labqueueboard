@@ -1,5 +1,5 @@
 import { DAILY_KEEP_DAYS, MACHINES, TASK_LIST } from './constants.js';
-import { fmtIsoDate } from './format.js';
+import { fmtIsoDate, fmtHhmm } from './format.js';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -145,7 +145,7 @@ export function restorableBackups(names) {
     const m = BACKUP_FILE_RE.exec(name);
     if (!m) continue;
     if (m[1]) out.push({ name, key: `${m[1]} 99`, label: m[1] });
-    else out.push({ name, key: `${m[2]} ${m[3]}${m[4]}${m[5]}`, label: `${m[2]} ${m[3]}:${m[4]} · saved before a restore` });
+    else out.push({ name, key: `${m[2]} ${m[3]}${m[4]}${m[5]}`, label: `${m[2]} ${fmtHhmm(`${m[3]}:${m[4]}`)} · saved before a restore` });
   }
   return out.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0)).map(({ name, label }) => ({ name, label }));
 }

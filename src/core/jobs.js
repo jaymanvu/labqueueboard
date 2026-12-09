@@ -1,3 +1,5 @@
+import { GENERAL_JOB } from './constants.js';
+
 /** Job numbers are trimmed strings, kept exactly as typed ("02238" stays "02238"). */
 export function normalizeJobNumber(raw) {
   if (typeof raw !== 'string') return null;
@@ -46,4 +48,67 @@ export function jobNeeds(job, machine) {
 /** Path-safe, reversible document id for a job number (database segments allow [A-Za-z0-9_-] here). */
 export function jobDocId(jobNumber) {
   return jobNumber.replace(/[^A-Za-z0-9_-]/g, (c) => '~' + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, '0'));
+}
+
+/** A job's parts per shot when it is set (a whole number > 0), else null ("cavities not set"). */
+export function partsPerShotOf(job) {
+  const n = job ? Number(job.partsPerShot) : NaN;
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** "1 cavity · 1 part per shot", "4 cavities · 3 parts per shot", or "cavities not set". */
+export function cavitiesText(job) {
+  const c = job ? Number(job.cavities) : NaN;
+  const pps = partsPerShotOf(job);
+  if (!(Number.isInteger(c) && c > 0) || !pps) return 'cavities not set';
+  return `${c} ${c === 1 ? 'cavity' : 'cavities'} · ${pps} ${pps === 1 ? 'part' : 'parts'} per shot`;
+}
+
+const squash = (s) => String(s).replace(/\s+/g, '').toLowerCase();
+const noLeadingZeros = (s) => String(s).replace(/^0+/, '');
+
+/** True when a and b are the same length and differ in one character, or in two neighbours swapped. */
+function oneSlipApart(a, b) {
+  if (a.length !== b.length || a === b) return false;
+  const diff = [];
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) diff.push(i);
+  if (diff.length === 1) return true;
+  return diff.length === 2 && diff[1] === diff[0] + 1 && a[diff[0]] === b[diff[1]] && a[diff[1]] === b[diff[0]];
+}
+
+/**
+ * Known jobs a typed job number that is NOT in the library probably meant, best first:
+ * 'zeros' (the same number with leading zeros added or dropped, or spaces/case: "00002238", "22 38"),
+ * 'slip' (one character off or two swapped: "2283" for "2238") and 'part' (the new part name already
+ * belongs to that job). The general 0000 job is never suggested.
+ * @returns {{job: object, why: 'zeros'|'slip'|'part'}[]}
+ */
+export function similarJobs(jobs, typed, partName = '', skip = '0000') {
+  const jn = normalizeJobNumber(typed || '');
+  if (!jn || jobs.get(jn)) return [];
+  const out = [];
+  const seen = new Set();
+  const add = (job, why) => { if (!seen.has(job.jobNumber)) { seen.add(job.jobNumber); out.push({ job, why }); } };
+  const list = [...jobs.values()].filter((j) => j && j.jobNumber && j.jobNumber !== skip);
+  const bare = noLeadingZeros(squash(jn));
+  for (const j of list) if (bare && noLeadingZeros(squash(j.jobNumber)) === bare) add(j, 'zeros');
+  for (const j of list) if (oneSlipApart(squash(jn), squash(j.jobNumber))) add(j, 'slip');
+  const part = String(partName || '').trim().toLowerCase();
+  if (part) for (const j of list) if (String(j.partName || '').trim().toLowerCase() === part) add(j, 'part');
+  return out;
+}
+
+/**
+ * What a job number typed for a Task List item means. Blank is 0000 (General / odd jobs). A number not
+ * in the library is new (it needs a part name and a confirm before it is added for everyone), unless it
+ * is a known job with leading zeros added or dropped ('zeros' is set): then the dialog asks "Did you mean
+ * …?" first. similar lists every likely known job (see similarJobs).
+ */
+export function itemJobInfo(jobs, typed, partName = '') {
+  const jn = normalizeJobNumber(typed || '') || GENERAL_JOB;
+  const known = jobs.get(jn) || null;
+  const isNew = jn !== GENERAL_JOB && !known;
+  const similar = isNew ? similarJobs(jobs, jn, partName, GENERAL_JOB) : [];
+  const zeros = similar.find((x) => x.why === 'zeros') || null;
+  return { jn, known, isNew, similar, zeros: zeros && zeros.job };
 }

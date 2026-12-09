@@ -2,8 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   forecast, normalizeHours, hoursOn, calendarDays, remainingMinutes, changeProblem, weekProblem,
-  fmtWhen, fmtRange, addDays, DEFAULT_WEEK, HORIZON_DAYS,
+  fmtWhen, fmtRange, addDays, DEFAULT_WEEK, HORIZON_DAYS, sameWeek, untilText, dayHoursLabel, changeHoursLabel,
 } from '../../src/core/calendar.js';
+import { timeLeft, queueMinutes } from '../../src/core/estimate.js';
 import { createApp } from '../../src/app/app.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { buildSnapshot, parseSnapshot } from '../../src/core/backup.js';
@@ -87,16 +88,69 @@ test('a closed day is skipped; the latest matching change wins', () => {
   assert.deepEqual(hoursOn(h, '2026-12-05', 'CMM').open, { start: 480, end: 990 }); // a working Saturday
 });
 
-test('an in-progress task needs only its remaining time (at least 5 min)', () => {
+test('an in-progress task needs only its remaining time (never below 0)', () => {
   const log = [{ status: 'waiting', at: local(2, 8, 0).toISOString() }, { status: 'in_progress', at: local(2, 9, 0).toISOString() }];
   const running = task('r1', 'Atos C', 90, { status: 'in_progress', statusLog: log });
   assert.equal(remainingMinutes(running, 90, WED), 30);
-  assert.equal(remainingMinutes(running, 40, WED), 5);
+  assert.equal(remainingMinutes(running, 40, WED), 0); // was a made-up 5 min; now 0 and flagged over (r2 #4)
   assert.equal(remainingMinutes(running, null, WED), null);
   assert.equal(remainingMinutes(task('w', 'CMM', 90), 90, WED), 90);
   const f = run([running, task('w2', 'Atos C', 20)]);
   assert.deepEqual(f.machines['Atos C'].blocks.map((b) => b.minutes), [30, 20]);
   assert.deepEqual(f.machines['Atos C'].bookedUntil, local(2, 10, 50));
+});
+
+test('r2 #4 #17 #20: one rule for time left on a running task, used by the forecast and every total', () => {
+  const log = [{ status: 'waiting', at: local(2, 8, 0).toISOString() }, { status: 'in_progress', at: local(2, 9, 0).toISOString() }];
+  const running = task('r1', 'CMM', 70, { status: 'in_progress', statusLog: log }); // 60 min worked by 10:00
+  assert.deepEqual(timeLeft(running, 70, WED), { minutes: 10, worked: 60, over: 0, running: true });
+  assert.deepEqual(timeLeft(running, 24, WED), { minutes: 0, worked: 60, over: 36, running: true });
+  assert.deepEqual(timeLeft(task('w', 'CMM', 30), 30, WED), { minutes: 30, worked: 0, over: 0, running: false });
+  assert.equal(timeLeft(running, null, WED).minutes, null);
+  // Paused time doesn't count as worked.
+  const paused = [...log, { status: 'paused', at: local(2, 9, 30).toISOString() }, { status: 'in_progress', at: local(2, 9, 50).toISOString() }];
+  assert.equal(timeLeft({ ...running, statusLog: paused }, 70, WED).worked, 40);
+  // The queue total (board, team, TV) is the forecast's total (Calendar View).
+  const tasks = [running, task('w1', 'CMM', 30), task('w2', 'CMM', null), task('w3', 'CMM', 45)];
+  assert.equal(queueMinutes(tasks, estimateOf, WED), 85);
+  const f = run(tasks);
+  assert.equal(f.machines.CMM.totalMinutes, 85);
+  // An overrun running task takes no more time: the next one starts now; the block is marked over.
+  const over = run([{ ...running, est: 24 }, task('w1', 'CMM', 30)]);
+  const [a, b] = over.machines.CMM.blocks;
+  assert.deepEqual([a.minutes, a.over, a.running, a.segments.length], [0, 36, true, 0]);
+  assert.deepEqual(a.start, WED);
+  assert.deepEqual(b.start, WED);
+  assert.equal(over.machines.CMM.totalMinutes, 30);
+});
+
+test('r2 #21: the Booked until words are shared by the Calendar View and the TV', () => {
+  assert.equal(untilText(run([]).machines.CMM), 'Nothing booked');
+  assert.equal(untilText(run([task('t1', 'CMM', 60)]).machines.CMM), 'Booked until Wed 2 Dec, 11:00 am');
+  assert.equal(untilText(run([task('t1', 'CMM', 1000000)]).machines.CMM), 'Booked past the next 4 months');
+});
+
+test('r2 #9: a schedule change that is already over is refused; one still running or ahead is fine', () => {
+  const today = '2026-12-02';
+  assert.equal(changeProblem({ from: '2026-10-12', to: '2026-10-12', machines: [], closed: true }, today), 'That date has passed, so it would not change anything. Check the dates.');
+  assert.equal(changeProblem({ from: '2026-12-01', to: '2026-12-01', machines: [], closed: true }, today), 'That date has passed, so it would not change anything. Check the dates.');
+  assert.equal(changeProblem({ from: '2026-11-30', to: '2026-12-04', machines: [], closed: true }, today), null);
+  assert.equal(changeProblem({ from: '2026-12-02', machines: [], closed: true }, today), null);
+  assert.equal(changeProblem({ from: '2026-10-12', machines: [], closed: true }), null, 'no date check without today');
+});
+
+test('r2 #2: sameWeek tells a weekly-hours draft from the saved hours', () => {
+  assert.equal(sameWeek(DEFAULT_WEEK, structuredClone(DEFAULT_WEEK)), true);
+  assert.equal(sameWeek(DEFAULT_WEEK, { ...DEFAULT_WEEK, 5: null }), false);
+  assert.equal(sameWeek(DEFAULT_WEEK, { ...DEFAULT_WEEK, 1: { start: '07:00', end: '16:30' } }), false);
+  assert.equal(sameWeek({ ...DEFAULT_WEEK, 6: undefined }, DEFAULT_WEEK), true);
+});
+
+test('r2 #33: lab hours read on the 12-hour clock, like every other time in the app', () => {
+  assert.equal(dayHoursLabel({ start: '08:00', end: '16:30' }), '8:00 am – 4:30 pm');
+  assert.equal(dayHoursLabel(null), 'Off');
+  assert.equal(changeHoursLabel({ closed: false, start: '06:00', end: '22:00' }), '6:00 am – 10:00 pm');
+  assert.equal(changeHoursLabel({ closed: true }), 'Closed');
 });
 
 test('paused and in-progress go first; finished tasks are left out', () => {

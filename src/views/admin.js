@@ -6,8 +6,12 @@ import { plusIcon } from './icons.js';
 import { nameOf } from './shared.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
+import { leaveCalendar } from './calendar.js';
 
 export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar View'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
+
+/** The person the Task List is filtered to ('' for Everyone or Unassigned): a new item starts assigned to them. */
+const filteredPerson = (ui) => (ui.tl && ui.tl.person && ui.tl.person !== 'open' ? ui.tl.person : '');
 
 /** Admin page: header, tabs, the chosen tab and the Add task dialog. */
 export function adminView(ctx) {
@@ -19,7 +23,7 @@ export function adminView(ctx) {
       <header class="top">
         <div class="top-left"><h1>Metrology queue</h1><span class="role-chip">Admin</span>
           <nav class="tabs" aria-label="Admin sections">
-            ${ADMIN_TABS.map(([k, label]) => html`<button data-tab=${k} aria-pressed=${ui.tab === k ? 'true' : 'false'} @click=${() => { ui.tab = k; draw(); }}>${label}</button>`)}
+            ${ADMIN_TABS.map(([k, label]) => html`<button data-tab=${k} aria-pressed=${ui.tab === k ? 'true' : 'false'} @click=${() => { if (k !== ui.tab) leaveCalendar(ui); ui.tab = k; draw(); }}>${label}</button>`)}
           </nav></div>
         <div class="top-right">
           <span class="status-note ${ctx.backup && ctx.backup.bad ? 'bad' : ''}" data-backup>${ctx.backup ? ctx.backup.text : ''}</span>
@@ -31,7 +35,7 @@ export function adminView(ctx) {
           <button class="btn small" data-preview="team" @click=${() => { location.hash = 'team'; }}>Team</button>
           <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button>
           <button class="btn small" data-lock @click=${ctx.lock}>Lock</button>
-          <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = newItemForm(state); } else { ui.add = newAddForm(state); } draw(); }}>${plusIcon} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
+          <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = newItemForm(state, filteredPerson(ui)); } else { ui.add = newAddForm(state); } draw(); }}>${plusIcon} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
         </div>
       </header>
       ${ui.foldError ? html`<div class="toast" role="alert" data-fold-error>Couldn't move finished tasks into history (${ui.foldError}). They stay on the board, and this is tried again every 5 minutes.</div>` : nothing}

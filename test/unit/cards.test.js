@@ -259,6 +259,19 @@ test('undoing or reopening a repeating item removes its untouched next item', as
   assert.ok(admin.state.tasks.find((t) => t.id === `${id}-r2`), 'a next item someone already used is kept');
 });
 
+test('r2 #17: the next repeat made by finishing an item is not New for the person who finished it', async () => {
+  const { admin, team, now } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Calibrate', assignee: 'alex', dueDate: '2026-12-08', repeat: { every: 90, unit: 'days', from: 'completion' } });
+  assert.equal(team.isUnread(id), true, 'the lead put it on Alex\'s list');
+  await team.completeOwn(id);
+  assert.ok(team.state.tasks.find((t) => t.id === `${id}-r2`));
+  assert.equal(team.isUnread(`${id}-r2`), false);
+  // A comment on it later still makes it New.
+  now.advance(60000);
+  await admin.addComment(`${id}-r2`, 'Use the new block set');
+  assert.equal(team.isUnread(`${id}-r2`), true);
+});
+
 test('the next item keeps who last wrote the description', async () => {
   const { admin, team } = await setup();
   const id = await admin.addTaskListItem({ title: 'Calibrate', assignee: 'alex', repeat: { every: 1, unit: 'weeks', from: 'completion' } });

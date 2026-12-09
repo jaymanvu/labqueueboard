@@ -116,7 +116,7 @@ test('#9 before a restore the board is saved as a before-restore copy that the d
   assert.equal(snap.tasks.length, 1);
   assert.deepEqual(snapshotCounts(snap), { machineTasks: 0, items: 1, people: 0, comments: 0 });
   assert.deepEqual(restorableBackups(['board-2026-12-01.json', 'before-restore-2026-12-08-104205.json', 'board-2026-12-07.json', 'notes.txt', 'board-2026-12-07.json.tmp']), [
-    { name: 'before-restore-2026-12-08-104205.json', label: '2026-12-08 10:42 · saved before a restore' },
+    { name: 'before-restore-2026-12-08-104205.json', label: '2026-12-08 10:42 am · saved before a restore' },
     { name: 'board-2026-12-07.json', label: '2026-12-07' },
     { name: 'board-2026-12-01.json', label: '2026-12-01' },
   ]);

@@ -7,7 +7,7 @@ export const tests = {
     assert.match(await page.textContent('[data-my="q3"]'), /Waiting/);
     await shot(page, 'team');
     await page.click('[data-my="q1"] [data-complete]');
-    assert.match(await page.textContent('[data-my="q1"]'), /Completed at 10:42/);
+    assert.match(await page.textContent('[data-my="q1"]'), /Completed at 10:42 am/); // r2 #33: 12-hour clock
     assert.match(await page.textContent('[data-my="q1"]'), /Atos Q · finished/);
     const doc = await page.evaluate(() => window.__fake.doc('completions/alex'));
     assert.ok(doc.tasks.q1);
@@ -50,7 +50,7 @@ export const tests = {
       assert.ok(box.height >= 44, 'large name buttons');
     }
     assert.equal(await page.evaluate(() => document.activeElement.dataset.who), 'alex', 'focus on the first name');
-    assert.match(await page.textContent('[data-who-dialog]'), /Not on the list\? Ask the admin to add you \(People tab\)\./);
+    assert.match(await page.textContent('[data-who-dialog]'), /Not on the list\? Ask the admin to add you \(People & reasons tab\)\./);
     await shot(page, 'team-who-dialog');
     await page.click('[data-who="sam"]');
     await page.waitForSelector('[data-who-dialog]', { state: 'detached' });
@@ -124,4 +124,103 @@ export const tests = {
     const red = await page.$eval('[data-board] [data-row="l1"] [data-row-overdue]', (e) => getComputedStyle(e).color);
     assert.equal(red, 'rgb(138, 28, 12)');
   },
+};
+
+tests['r2 #17 #20: running work shows the time left or how far over it is; totals match the admin board'] = async ({ open, assert }) => {
+  const page = await open({ role: 'team', taskList: '0' });
+  // q1 (24 min) has run since 8:30: 1 h 48 min over at 10:42.
+  assert.equal((await page.textContent('[data-my="q1"] [data-left]')).trim(), 'over by 1 h 48 min');
+  assert.equal(await page.locator('[data-my="q3"] [data-left]').count(), 0, 'waiting work shows only its estimate');
+  const team = {};
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) team[m] = (await page.textContent(`[data-board] [data-col="${m}"] .col-meta`)).trim();
+  assert.equal(team['Atos Q'], '2 h 12 min left'); // r2 #25: was '2.2 h left'
+  const admin = await open({ role: 'admin', taskList: '0' });
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) assert.equal((await admin.textContent(`[data-col="${m}"] [data-hours]`)).trim(), team[m], m);
+  assert.equal((await admin.textContent('[data-task="q1"] [data-left]')).trim(), 'over by 1 h 48 min');
+  assert.equal((await admin.textContent('[data-task="q1"] [data-est]')).trim(), '24 min', 'the estimate itself is unchanged');
+  await admin.click('[data-tab="calendar"]');
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) assert.equal((await admin.textContent(`[data-lane-head="${m}"] [data-work]`)).trim(), team[m], `${m}: Calendar View agrees`);
+};
+tests['r2 #17: finished cards and the next repeat I made by finishing one are not New'] = async ({ open, assert }) => {
+  const page = await open({ role: 'team' });
+  assert.equal(await page.locator('[data-my="q1"] [data-unread]').count(), 1, 'the lead gave Alex q1');
+  assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1);
+  await page.click('[data-my="q1"] [data-complete]');
+  await page.waitForSelector('[data-my="q1"] [data-undo]');
+  assert.equal(await page.locator('[data-my="q1"] [data-unread]').count(), 0, 'finished: no New');
+  await page.click('[data-my="l1"] [data-complete]');
+  await page.waitForSelector('[data-my="l1-r2"]');
+  assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 0);
+  assert.equal(await page.locator('[data-my="l1-r2"] [data-unread]').count(), 0, 'the next one came from my own completion');
+};
+
+tests['r2 #12 when the shared-PC name resets, the last person\'s open card and comment draft close; only the same person gets them back'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'team' }, { width: 1024, height: 768 });
+  await page.click('[data-my="l1"] [data-open-details]');
+  await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Started fixturing, ');
+  await page.clock.fastForward('15:00'); // 15 minutes without use
+  await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
+  assert.match(await page.textContent('[data-who-switch]'), /Who are you\?/);
+  assert.match(await page.textContent('[data-toast]'), /name was cleared and what was open was closed/);
+  assert.equal(await page.evaluate(() => window.scrollY), 0, 'back at the top');
+  await shot(page, 'team-name-reset');
+  // Sam walks up: nothing of Alex's is open, and Alex's words are not in Sam's comment box.
+  await page.click('[data-who-switch]');
+  await page.click('[data-who="sam"]');
+  await page.waitForSelector('[data-who-dialog]', { state: 'detached' });
+  assert.equal(await page.locator('[data-dialog]').count(), 0, 'no dialog left open');
+  assert.equal(await page.locator('[data-toast]').count(), 0);
+  await page.click('[data-board] [data-row="l1"] .card-open');
+  await page.waitForSelector('[data-dialog="card"] textarea[name="comment"]');
+  assert.equal(await page.inputValue('[data-dialog="card"] textarea[name="comment"]'), '', 'Sam gets an empty comment box');
+  await page.keyboard.press('Escape');
+  // The same person picking their name again gets the card and the draft back.
+  await page.click('[data-who-switch]');
+  await page.click('[data-who="alex"]');
+  await page.click('[data-my="l1"] [data-open-details]');
+  await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Back after lunch');
+  await page.clock.fastForward('15:00');
+  await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
+  await page.click('[data-who-switch]');
+  await page.click('[data-who="alex"]');
+  await page.waitForSelector('[data-dialog="card"] textarea[name="comment"]');
+  assert.equal(await page.inputValue('[data-dialog="card"] textarea[name="comment"]'), 'Back after lunch');
+  await page.click('[data-add-comment]');
+  await page.waitForSelector('[data-dialog="card"] .comment >> text=Back after lunch');
+  assert.match(await page.textContent('[data-dialog="card"] .comment:last-child .comment-head'), /^Alex/, 'posted as Alex');
+};
+
+tests['r2 #13 a finished card keeps its place until a natural break, then moves under "Done today" with Undo'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'team' }, { width: 1024, height: 768 });
+  const order = () => page.$$eval('[data-my]', (els) => els.map((e) => e.dataset.my));
+  const doneGroup = () => page.$$eval('[data-done-group] [data-my]', (els) => els.map((e) => e.dataset.my));
+  const before = await order();
+  assert.deepEqual(before, ['l1', 'l2', 'q1', 'q3']);
+  await page.click('[data-my="l2"] [data-complete]');
+  await page.waitForSelector('[data-my="l2"] .completed');
+  assert.deepEqual(await order(), before, 'right after the tap nothing moves');
+  assert.equal(await page.locator('[data-done-head]').count(), 0);
+  // Picking the name again is a natural break: the finished card goes below the open ones.
+  await page.click('[data-who-switch]');
+  await page.click('[data-who="alex"]');
+  await page.waitForSelector('[data-done-head]');
+  assert.deepEqual(await order(), ['l1', 'q1', 'q3', 'l2']);
+  assert.equal((await page.textContent('[data-done-head]')).trim(), 'Done today (1)');
+  assert.deepEqual(await doneGroup(), ['l2']);
+  await page.waitForTimeout(500); // let the cards finish sliding
+  await shot(page, 'team-done-today');
+  // Undo is still there; the card stays where it was tapped until the screen is left alone for a while.
+  await page.click('[data-my="l2"] [data-undo]');
+  await page.waitForSelector('[data-my="l2"] [data-complete]');
+  assert.deepEqual(await order(), ['l1', 'q1', 'q3', 'l2'], 'an undone card does not jump under the finger');
+  await page.clock.runFor(80000); // no one touches the screen for over a minute
+  await page.waitForFunction(() => document.querySelectorAll('[data-done-head]').length === 0);
+  assert.deepEqual(await order(), before, 'back in its place among the open cards');
+  // Same for a finished card: left alone, it moves down to Done today.
+  await page.click('[data-my="l1"] [data-complete]');
+  await page.waitForSelector('[data-my="l1"] .completed');
+  assert.equal((await order())[0], 'l1', 'kept in place while the person is still tapping');
+  await page.clock.runFor(80000);
+  await page.waitForSelector('[data-done-group] [data-my="l1"]');
+  assert.notEqual((await order())[0], 'l1', 'the next job is at the top again');
 };

@@ -3,8 +3,10 @@ export const tests = {
     const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
     const heads = await page.locator('[data-col] h2').allTextContents();
     assert.deepEqual(heads.map((s) => s.trim()), ['Atos Q', 'Atos C', 'CMM']);
-    assert.equal((await page.locator('[data-col="Atos Q"] [data-hours]').textContent()).trim(), '2.6 h');
-    assert.equal((await page.locator('[data-col="CMM"] [data-hours]').textContent()).trim(), '4.9 h');
+    // r2 #20 (changed): work left, with the running job counted by what is left of it (here: nothing, it is over).
+    // r2 #25 (changed): under 10 hours in hours and minutes, like the cards (was "2.2 h left", "3.7 h left").
+    assert.equal((await page.locator('[data-col="Atos Q"] [data-hours]').textContent()).trim(), '2 h 12 min left');
+    assert.equal((await page.locator('[data-col="CMM"] [data-hours]').textContent()).trim(), '3 h 43 min left');
     assert.match(await page.locator('[data-col="Atos Q"] [data-row="q2"]').textContent(), /urgent/i);
     assert.match(await page.locator('[data-col="Atos C"] [data-card="c2"]').textContent(), /Paused since 09:15|Paused/);
     assert.equal(await page.locator('button, input, select, textarea').count(), 0);
@@ -15,7 +17,7 @@ export const tests = {
     await page.evaluate(() => window.__fake.setPresent(false));
     await page.waitForSelector('[data-banner]', { timeout: 10000 });
     const text = (await page.locator('[data-banner]').textContent()).trim();
-    assert.match(text, /^Can't reach the data folder — last update \d\d:\d\d$/);
+    assert.match(text, /^Can't reach the data folder — last update \d{1,2}:\d\d [ap]m$/); // r2 #33: 12-hour clock
     await page.evaluate(() => window.__fake.setPresent(true));
     await page.waitForSelector('[data-banner]', { state: 'detached', timeout: 10000 });
   },
@@ -92,7 +94,7 @@ tests['#23 with the data folder unreachable the header says it is not updating, 
   assert.match(await page.textContent('.tv-head'), /updates live/);
   await page.evaluate(() => window.__fake.setPresent(false));
   await page.waitForSelector('[data-not-updating]', { timeout: 10000 });
-  assert.match((await page.textContent('[data-not-updating]')).trim(), /^Not updating since \d\d:\d\d$/);
+  assert.match((await page.textContent('[data-not-updating]')).trim(), /^Not updating since \d{1,2}:\d\d [ap]m$/); // r2 #33
   assert.doesNotMatch(await page.textContent('.tv-head'), /updates live/);
   assert.ok(parseFloat(await page.$eval('[data-banner]', (e) => getComputedStyle(e).fontSize)) >= 30, 'TV-sized warning');
   assert.ok(await page.$eval('.tv', (e) => e.classList.contains('stale')), 'the columns are dimmed');
@@ -139,4 +141,100 @@ tests['#25 admin Preview: TV shows the TV\'s 16:9 board scaled to fit, with Back
   await shot(page, 'admin-preview-tv');
   await page.click('[data-exit-preview]');
   await page.waitForSelector('[data-tab="board"]');
+};
+tests['r2 #20 a running job shows the time left or how far over its estimate it is, not its whole estimate'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+  // m1 (CMM, estimate 1 h 10 min) has run since 8:30; at 10:42 it is 1 h 2 min over.
+  assert.equal((await page.textContent('[data-card="m1"] [data-left]')).trim(), 'Over by 1 h 2 min');
+  assert.match(await page.textContent('[data-card="m1"] .tv-sub'), /est\. 1 h 10 min/);
+  assert.ok(await page.$eval('[data-card="m1"] [data-left]', (e) => e.classList.contains('overrun')), 'amber');
+  // Waiting jobs keep their estimate.
+  assert.equal((await page.textContent('[data-row="m3"] .tv-est')).trim(), '1 h 35 min');
+  await shot(page, 'tv-running-left');
+  // Later in the day a fresh start shows the time left: restart q1 (24 min) now.
+  await page.evaluate(() => window.__fake.write('update', 'tasks/q1', { statusLog: [{ status: 'in_progress', at: new Date(Date.now() - 10 * 60000).toISOString(), by: 'lead' }] }));
+  await page.waitForFunction(() => /~14 min left/.test(document.querySelector('[data-card="q1"]').textContent), null, { timeout: 10000 });
+};
+tests['r2 #20 #21 the TV gives the same hours and Booked until as the Calendar View, and no summed backlog hours'] = async ({ open, assert }) => {
+  const tv = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+  const tvSays = {};
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) {
+    tvSays[m] = [(await tv.textContent(`[data-col="${m}"] [data-hours]`)).trim(), (await tv.textContent(`[data-col="${m}"] [data-booked-until]`)).trim()];
+  }
+  assert.deepEqual(tvSays.CMM, ['3 h 43 min left', 'Booked until Wed 2 Dec, 2:25 pm']); // r2 #25: was '3.7 h left'
+  assert.equal((await tv.textContent('.tv-head .sub')).split('·')[0].trim(), '11 tasks queued across 3 machines');
+  assert.doesNotMatch(await tv.textContent('.tv-head'), /backlog|\d+\.\d h/);
+  const admin = await open({ role: 'admin' });
+  await admin.click('[data-tab="calendar"]');
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) {
+    const cal = [(await admin.textContent(`[data-lane-head="${m}"] [data-work]`)).trim(), (await admin.textContent(`[data-lane-head="${m}"] [data-booked-until]`)).replace(/\s+/g, ' ').trim()];
+    assert.deepEqual(cal, tvSays[m], `${m}: TV and Calendar View agree`);
+  }
+  await admin.click('[data-tab="board"]');
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) assert.equal((await admin.textContent(`[data-col="${m}"] [data-hours]`)).trim(), tvSays[m][0], `${m}: board agrees`);
+};
+tests['r2 #21 with weeks of work the TV says the date the queue should be done'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'tv', seed: 'busy' }, { width: 1920, height: 1080 });
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) assert.match((await page.textContent(`[data-col="${m}"] [data-booked-until]`)).trim(), /^Booked until \w{3} \d{1,2} \w{3}, \d{1,2}:\d\d [ap]m$/);
+  await shot(page, 'tv-busy');
+};
+tests['r2 #18 an overdue job hidden under "+N more" is named in the header and counted on the overflow line'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'tv', seed: 'busy' }, { width: 1920, height: 1080 });
+  await page.evaluate(() => window.__fake.write('update', 'tasks/b-CMM-15', { dueDate: '2026-11-27' }));
+  await page.evaluate(() => window.__fake.write('update', 'tasks/b-AtosQ-12', { dueDate: '2026-12-02' }));
+  await page.waitForSelector('[data-overdue-where]', { timeout: 10000 });
+  assert.equal(await page.isVisible('[data-row="b-CMM-15"]'), false, 'the overdue row itself is below the fold');
+  assert.equal((await page.textContent('[data-overdue-jobs]')).trim(), '1 overdue job');
+  assert.equal((await page.textContent('[data-overdue-where]')).trim(), ': 3071 · Housing (CMM, 19th in line)');
+  // Rows stay in queue order; the overflow line says what is hidden, in red / amber.
+  await page.waitForSelector('[data-col="CMM"] [data-more-overdue]');
+  assert.match((await page.textContent('[data-col="CMM"] [data-more]')).trim(), /^\+\d+ more · [\d.]+ h · 1 overdue$/);
+  assert.match((await page.textContent('[data-col="Atos Q"] [data-more]')).trim(), /^\+\d+ more · .+ · 1 due today$/);
+  assert.equal(await page.$eval('[data-more-overdue]', (e) => getComputedStyle(e).color), 'rgb(255, 180, 160)');
+  await shot(page, 'tv-hidden-overdue');
+};
+tests['r2 #19 #24 an idle machine says Free and what is next; an empty one says Free · Nothing queued, once'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+  assert.equal(await page.locator('[data-free]').count(), 0, 'every machine is running something');
+  await page.evaluate(() => window.__fake.write('update', 'tasks/q1', { status: 'done', doneAt: new Date().toISOString(), doneBy: 'lead' }));
+  await page.waitForSelector('[data-col="Atos Q"] [data-free]', { timeout: 10000 });
+  const free = page.locator('[data-col="Atos Q"] [data-free]');
+  assert.equal((await free.locator('.tv-free-word').textContent()).trim(), 'Free');
+  assert.match((await free.locator('[data-free-next]').textContent()).trim(), /^Next: \S+ · .+/);
+  const first = await page.$eval('[data-col="Atos Q"] .tv-row', (e) => e.querySelector('.tv-row-name').textContent.trim());
+  assert.equal((await free.locator('[data-free-next]').textContent()).trim(), `Next: ${first}`, 'the first job in line');
+  const box = await free.boundingBox();
+  const label = await page.locator('[data-col="Atos Q"] .tv-label').boundingBox();
+  assert.ok(box.y < label.y, 'in the card slot, above Up next');
+  await shot(page, 'tv-free');
+  const empty = await open({ role: 'tv', seed: 'empty' }, { width: 1366, height: 768 });
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) {
+    const col = (await empty.textContent(`[data-col="${m}"]`)).replace(/\s+/g, ' ').trim();
+    assert.equal(col, `${m} Free Nothing queued`, `${m}: said once, no "0 min left"`);
+  }
+  assert.match(await empty.textContent('.tv-head .sub'), /^Nothing queued on any machine/);
+  await shot(empty, 'tv-empty');
+};
+tests['r2 #22 #23 row flags are larger and Overdue differs from Urgent by shape; a long name does not squash In progress'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'tv' }, { width: 1366, height: 768 });
+  await page.evaluate(() => window.__fake.write('set', 'people/kod', { label: 'Katharina Oberhausen-Delacroix', active: true }));
+  await page.evaluate(() => window.__fake.write('update', 'tasks/m1', { assignee: 'kod' }));
+  await page.evaluate(() => window.__fake.write('update', 'tasks/q3', { dueDate: '2026-11-30' }));
+  await page.waitForSelector('[data-row="q3"] [data-due-tag="overdue"]', { timeout: 10000 });
+  await page.waitForFunction(() => /Katharina/.test(document.querySelector('[data-card="m1"] .tv-who').textContent), null, { timeout: 10000 });
+  const style = (sel) => page.$eval(sel, (e) => { const c = getComputedStyle(e); return { size: parseFloat(c.fontSize), bg: c.backgroundColor, ring: c.boxShadow, h: e.getBoundingClientRect().height }; });
+  const urgent = await style('[data-row="q2"] .chip.urgent');
+  const overdue = await style('[data-row="q3"] .chip.overdue');
+  assert.ok(urgent.size >= 20 && overdue.size >= 20, `row chips ${urgent.size}/${overdue.size} px (were 16)`);
+  assert.equal(overdue.bg, 'rgba(0, 0, 0, 0)', 'Overdue is an outlined pill');
+  assert.notEqual(urgent.bg, 'rgba(0, 0, 0, 0)', 'Urgent stays solid');
+  assert.match(overdue.ring, /inset/);
+  // The In progress chip stays on one line next to a long name; the name is cut short with an ellipsis.
+  const chip = await style('[data-card="m1"] .chip.in_progress');
+  const who = await page.$eval('[data-card="m1"] .tv-who', (e) => ({ h: e.getBoundingClientRect().height, cut: e.scrollWidth > e.clientWidth, ws: getComputedStyle(e).whiteSpace }));
+  const ref = await style('[data-card="q1"] .chip.in_progress');
+  assert.equal(Math.round(chip.h), Math.round(ref.h), 'chip height as on a short-named card');
+  assert.equal(who.ws, 'nowrap');
+  assert.ok(who.h < 40, `name on one line (${who.h} px)`);
+  await shot(page, 'tv-long-name');
 };

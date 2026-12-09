@@ -213,28 +213,34 @@ export const tests = {
     assert.doesNotMatch(await page.textContent('[data-backup]'), /First backup/);
     assert.match(await page.textContent('[data-backup]'), /Backup today/);
   },
-  '#10 labels: queue counts, Assigned on machine cards, "1 open item", "You:" switch': async ({ open, assert }) => {
+  '#10 labels: queue counts, Assigned on machine cards, "1 to do", "You:" switch': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     assert.equal((await page.textContent('[data-col="Atos C"] [data-counts]')).trim(), '1 running · 1 paused · 1 waiting');
     assert.equal((await page.textContent('[data-col="CMM"] [data-counts]')).trim(), '1 running · 3 waiting');
     assert.match(await page.textContent('[data-task="q1"] [data-assigned-tag]'), /Assigned 2 Dec/);
     assert.match(await page.textContent('[data-who-switch]'), /You: Lead/);
     const names = await page.$$eval('[data-task="q1"] select[data-assign] option', (els) => els.map((e) => e.textContent.trim()));
-    assert.deepEqual(names, ['Open', 'Alex', 'Jordan', 'Lead', 'Priya', 'Sam']);
+    assert.deepEqual(names, ['Unassigned', 'Alex', 'Jordan', 'Lead', 'Priya', 'Sam'], 'r2 #28: "Unassigned", not "Open"');
     await page.click('[data-tab="people"]');
-    assert.match(await page.textContent('[data-person="sam"] [data-open-count]'), /^1 open item$/);
-    assert.match(await page.textContent('[data-person="alex"] [data-open-count]'), /^4 open items$/);
+    assert.match(await page.textContent('[data-person="sam"] [data-open-count]'), /^1 to do$/);
+    assert.match(await page.textContent('[data-person="alex"] [data-open-count]'), /^4 to do$/);
   },
-  '#13 after the name resets, a typed Task List item is kept until a name is chosen, then saved': async ({ open, assert }) => {
+  // r2 #12 (changed): the typed item used to stay open after the reset, so the next person could save it
+  // under their own name. Now it is put away, and comes back (then saved) only when the same person picks their name.
+  '#13 r2 #12 after the name resets, a typed Task List item is put away until the same person picks their name, then saved': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-add-own]');
+    assert.equal((await page.textContent('[data-item-for]')).trim(), 'Alex (you)');
     await page.fill('[data-dialog="item"] input[name="title"]', 'Clean the probe rack');
     await page.clock.fastForward('11:00'); // more than 10 minutes without use: the name is forgotten
-    await page.click('[data-submit-item]');
-    await page.waitForSelector('[data-who="alex"]');
-    assert.equal(await page.locator('[data-dialog="item"]').count(), 1, 'the dialog and what was typed are still there');
-    assert.equal(await page.inputValue('[data-dialog="item"] input[name="title"]'), 'Clean the probe rack');
-    await page.click('[data-who="alex"]'); // the picker is a dialog on top (findings 11/26)
+    await page.waitForSelector('[data-dialog="item"]', { state: 'detached' });
+    assert.match(await page.textContent('[data-who-switch]'), /Who are you\?/);
+    assert.match(await page.textContent('[data-toast]'), /name was cleared and what was open was closed/);
+    await page.click('[data-who-switch]');
+    await page.click('[data-who="alex"]');
+    await page.waitForSelector('[data-dialog="item"]');
+    assert.equal(await page.inputValue('[data-dialog="item"] input[name="title"]'), 'Clean the probe rack', 'what Alex typed is back for Alex');
+    assert.equal(await page.locator('[data-toast]').count(), 0);
     await page.click('[data-submit-item]');
     await page.waitForSelector('[data-dialog="item"]', { state: 'detached' });
     await page.waitForSelector('[data-my] >> text=Clean the probe rack');

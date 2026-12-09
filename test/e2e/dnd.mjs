@@ -49,10 +49,38 @@ export const tests = {
     const cmm = await ids(page, '[data-col="CMM"] [data-drag]', 'data-drag');
     await mouseDrag(page, '[data-task="q4"] .card-sub', `[data-task="${cmm[0]}"]`, 'below');
     await page.waitForSelector('[data-task="q4"] [data-move-time]');
-    assert.equal(await page.locator('[data-col="Atos Q"] [data-task="q4"]').count(), 1, 'not moved yet');
+    // r2 #6 (changed): the card stays where it was dropped, marked as not moved yet, until the time is given.
+    assert.equal(await page.locator('[data-col="CMM"] [data-task="q4"][data-pending]').count(), 1, 'shown in the column it is going to');
+    assert.equal((await doc(page, 'tasks/q4')).machine, 'Atos Q', 'not moved yet');
     await page.fill('[data-task="q4"] [data-move-time] input[name="moveTpp"]', '6');
     await page.click('[data-task="q4"] [data-confirm-move]');
-    await page.waitForSelector('[data-col="CMM"] [data-task="q4"]');
+    await page.waitForSelector('[data-col="CMM"] [data-task="q4"][data-drag]');
+    assert.equal((await doc(page, 'tasks/q4')).machine, 'CMM');
+  },
+  'r2 #6: dropped low on the screen, the time prompt is brought into view with the cursor in it': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' }, { width: 1440, height: 900 });
+    // Put q4 near the bottom of the window, as in the report.
+    await page.evaluate(() => { const r = document.querySelector('[data-task="q4"]').getBoundingClientRect(); window.scrollBy(0, r.bottom - window.innerHeight + 90); });
+    const a = await page.locator('[data-task="q4"] .card-sub').boundingBox();
+    const col = await page.locator('[data-col="CMM"]').boundingBox();
+    assert.ok(a.y > 600, `q4 is low on the screen (${a.y})`);
+    await page.mouse.move(a.x + a.width / 2, a.y + 6);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 4, a.y + 12, { steps: 2 });
+    await page.mouse.move(col.x + col.width / 2, a.y + 6, { steps: 12 });
+    await page.waitForTimeout(200);
+    await page.mouse.up();
+    await page.waitForSelector('[data-col="CMM"] [data-task="q4"][data-pending] [data-move-time]');
+    await page.waitForFunction(() => document.activeElement && document.activeElement.name === 'moveTpp');
+    await page.waitForFunction(() => {
+      const r = document.querySelector('[data-confirm-move]').getBoundingClientRect();
+      return r.top >= 0 && r.bottom <= window.innerHeight;
+    });
+    await page.waitForTimeout(400); // let the other cards finish sliding apart
+    await shot(page, 'dnd-move-time-low');
+    await page.keyboard.type('6');
+    await page.click('[data-confirm-move]');
+    await page.waitForSelector('[data-col="CMM"] [data-task="q4"][data-drag]');
   },
   'Task List: drag an item to another person and to Open': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });

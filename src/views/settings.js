@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { parseSnapshot, buildSnapshot, snapshotCounts } from '../core/backup.js';
 import { validPin } from '../core/pin.js';
+import { fmtClock } from '../core/format.js';
 import { plural } from './shared.js';
 export { backupStatus } from '../app/backupStatus.js';
 
@@ -41,7 +42,7 @@ export function settingsView(ctx) {
     } finally { ctx.importing = false; }
   }
   const counts = (c) => `${plural(c.machineTasks, 'machine task')}, ${plural(c.items, 'Task List item')}, ${plural(c.people, 'person', 'people')}, ${plural(c.comments, 'comment')}`;
-  const savedAt = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'an unknown time');
+  const savedAt = (iso) => (iso ? `${new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}, ${fmtClock(new Date(iso))}` : 'an unknown time');
   async function changePin(e) {
     e.preventDefault();
     const f = e.target;

@@ -1,5 +1,6 @@
 import { HISTORY_MIN, HISTORY_WINDOW } from './constants.js';
 import { groupFor, timesFor } from './jobs.js';
+import { actualMinutes } from './time.js';
 
 /** setup (blank = 0) + parts x min per part, or null when the machine has no time. */
 export function enteredMinutes(job, machine, parts) {
@@ -44,4 +45,23 @@ export function estimateFor(task, job, stats) {
     return { minutes: Math.round(entered * stats.ratio), source: 'history' };
   }
   return { minutes: entered, source: 'entered' };
+}
+
+/**
+ * Time left on a task, the one rule every screen uses (board and team column totals, the TV and the
+ * Calendar View). An In progress task needs its estimate minus the time worked so far, never below 0;
+ * once it has run past its estimate, `over` says by how much. Any other task needs its whole estimate.
+ * @returns {{minutes: number|null, worked: number, over: number, running: boolean}} minutes: null with no estimate
+ */
+export function timeLeft(task, estimate, now) {
+  const running = task.status === 'in_progress';
+  if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running };
+  if (!running) return { minutes: Math.max(0, estimate), worked: 0, over: 0, running };
+  const worked = actualMinutes(task.statusLog, now.toISOString()) || 0;
+  return { minutes: Math.max(0, estimate - worked), worked, over: Math.max(0, worked - estimate), running };
+}
+
+/** Minutes of work left in a queue (tasks with no estimate count as 0). */
+export function queueMinutes(tasks, estimateOf, now) {
+  return tasks.reduce((sum, t) => sum + (timeLeft(t, estimateOf(t), now).minutes || 0), 0);
 }

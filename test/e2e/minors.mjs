@@ -1,5 +1,6 @@
 // Browser checks for the deferred minor findings (#9, #11, #12, #16, #17).
 const job = (page, id) => page.evaluate((i) => window.__fake.doc(`jobs/${i}`), id);
+const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 
 export const tests = {
   '#9 a failing fold is shown in the admin header': async ({ open, assert }) => {
@@ -46,11 +47,16 @@ export const tests = {
     const page = await open({ role: 'admin' });
     await page.selectOption('[data-task="q4"] select[data-machine]', 'CMM');
     await page.waitForSelector('[data-task="q4"] [data-move-time]');
-    assert.equal(await page.locator('[data-col="Atos Q"] [data-task="q4"]').count(), 1, 'not moved yet');
+    // r2 #6 (changed): the card waits in the column it is going to, marked as not moved yet, with the cursor in the time box.
+    assert.equal(await page.locator('[data-col="CMM"] [data-task="q4"][data-pending]').count(), 1, 'shown where it is going');
+    assert.equal(await page.locator('[data-col="Atos Q"] [data-task="q4"]').count(), 0);
+    assert.equal(await doc(page, 'tasks/q4').then((t) => t.machine), 'Atos Q', 'not moved yet');
+    await page.waitForFunction(() => document.activeElement && document.activeElement.name === 'moveTpp');
     await shot(page, 'admin-move-time');
     await page.fill('[data-task="q4"] [data-move-time] input[name="moveTpp"]', '6');
     await page.click('[data-task="q4"] [data-confirm-move]');
-    await page.waitForSelector('[data-col="CMM"] [data-task="q4"]');
+    await page.waitForSelector('[data-col="CMM"] [data-task="q4"][data-drag]');
+    assert.equal(await page.locator('[data-pending]').count(), 0);
     assert.equal((await job(page, '4410')).cmm.minPerPart, 6);
     assert.equal((await page.textContent('[data-col="CMM"] [data-task="q4"] [data-est]')).trim(), '3 h 12 min');
   },
@@ -59,6 +65,8 @@ export const tests = {
     await page.selectOption('[data-task="q4"] select[data-machine]', 'CMM');
     await page.click('[data-task="q4"] [data-cancel-move]');
     assert.equal(await page.locator('[data-task="q4"] [data-move-time]').count(), 0);
+    assert.equal(await page.locator('[data-col="Atos Q"] [data-task="q4"]').count(), 1, 'back in its own column');
+    assert.equal(await page.locator('[data-col="CMM"] [data-task="q4"]').count(), 0);
     assert.equal(await page.inputValue('[data-task="q4"] select[data-machine]'), 'Atos Q');
   },
   '#17 admin can preview the TV and a team member\'s view': async ({ open, shot, assert }) => {

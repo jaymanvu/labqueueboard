@@ -114,14 +114,15 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const withAnchor = (repeat, dueDate) => (repeat && repeat.from === 'due' && !repeat.anchor && dueDate ? { ...repeat, anchor: dueDate } : repeat);
   /**
    * Make sure a Task List item's job number is in the Job library. 0000 (odd jobs) is created on first
-   * use; any other new number needs a part name, and is saved with no machine times (it can get them later).
+   * use; any other new number needs a part name, and is saved with no machine times and no cavities
+   * ("cavities not set": the first Add task for it asks for them, so shots are never guessed as 1 per shot).
    */
   async function ensureJobForItems(jobNumber, partName = null) {
     const jn = normalizeJobNumber(jobNumber) || GENERAL_JOB;
     if (state.jobs.get(jn) || (await store.getDoc(`jobs/${jobDocId(jn)}`))) return jn;
     const name = jn === GENERAL_JOB ? GENERAL_JOB_NAME : (partName || '').trim();
     if (!name) throw err('job-missing');
-    await store.setDoc(`jobs/${jobDocId(jn)}`, { jobNumber: jn, partName: name, cavities: 1, partsPerShot: 1, estimateFrom: {} });
+    await store.setDoc(`jobs/${jobDocId(jn)}`, { jobNumber: jn, partName: name, cavities: null, partsPerShot: null, estimateFrom: {} });
     return jn;
   }
   async function upsert(path, patch) {
@@ -180,10 +181,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '' }) {
       const jn = normalizeJobNumber(jobNumber);
+      // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
+      if (jn === GENERAL_JOB) throw err('general-job');
       const job = savedJob || (jn && state.jobs.get(jn));
       if (!job) throw err('job-missing');
+      if (!validDueDate(dueDate)) throw err('bad-date');
       if (jobNeeds(job, machine) !== 'ok') throw err('time-missing');
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
       const id = store.newId('tasks');
@@ -191,9 +195,22 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         machine, jobNumber: jn, parts, reason, reasonOther, assignee, urgent,
         status: 'waiting', rank: rankAtEnd(state.tasks, machine, urgent),
         estimateOverrideMin, excludeFromHistory: false,
+        dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
       });
       return id;
+    },
+    /** True when no task, live or in History, uses this job number (so deleting it loses nothing). */
+    jobUnused(jobNumber) {
+      return !state.tasks.some((t) => (t.jobNumber || (isTaskList(t) ? GENERAL_JOB : null)) === jobNumber)
+        && !state.history.some((r) => r.jobNumber === jobNumber);
+    },
+    /** Delete a job nothing uses (e.g. a mistyped number). 0000 and jobs with tasks or history stay. */
+    async deleteJob(jobNumber) {
+      adminOnly();
+      if (jobNumber === GENERAL_JOB) throw err('not-allowed');
+      if (!app.jobUnused(jobNumber)) throw err('job-in-use');
+      await store.deleteDoc(`jobs/${jobDocId(jobNumber)}`);
     },
     async setStatus(id, status) {
       adminOnly();
@@ -369,7 +386,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async addHoursChange({ from, to = null, machines = [], start = null, end = null, closed = false, note = '' }) {
       adminOnly();
       const c = { from, to: to || from, machines: allMachines(machines) ? [] : [...machines], start: closed ? null : start, end: closed ? null : end, closed: Boolean(closed), note: String(note || '').trim() };
-      if (changeProblem(c)) throw err('bad-hours');
+      if (changeProblem(c, fmtIsoDate(now()))) throw err('bad-hours');
       const id = store.newId('hours');
       const doc = await store.getDoc('settings/hours');
       const changes = [...((doc && doc.changes) || []), { id, ...c }];
@@ -588,7 +605,11 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (e && e.code && e.code !== 'invalid_argument') throw e;
         await store.setDoc(`completions/${me.userId}`, entry); // first completion: the document doesn't exist yet
       }
-      if (t.repeat) await app.createNextRepeat(id);
+      if (t.repeat) {
+        // The next one comes from finishing this one, so it isn't "New" for the person who finished it.
+        const nextId = await app.createNextRepeat(id);
+        if (nextId) await app.markSeen(nextId);
+      }
     },
     async undoOwn(id) {
       const t = task(id);

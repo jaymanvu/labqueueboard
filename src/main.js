@@ -17,7 +17,7 @@ import { peopleView } from './views/people.js';
 import { teamView } from './views/team.js';
 import { settingsView, backupStatus } from './views/settings.js';
 import { taskListView } from './views/taskList.js';
-import { calendarView } from './views/calendar.js';
+import { calendarView, leaveCalendar } from './views/calendar.js';
 import { createFlip } from './views/flip.js';
 import { installDragDrop } from './views/dnd.js';
 import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel, tvExitScreen } from './views/setup.js';
@@ -26,6 +26,8 @@ const LOADING_LIMIT_MS = 10000;
 const JOBS_EVERY_MS = 5 * 60000;
 const ADMIN_IDLE_MS = 30 * 60000;
 const TEAM_RESET_MS = 10 * 60000;
+// A finished card in My tasks moves down to "Done today" once the screen has been left alone this long.
+const KEEP_PLACE_IDLE_MS = 45000;
 const RETRY_FOLDER_MS = 10000;
 const TV_EXIT_IDLE_MS = 60000;
 
@@ -138,8 +140,21 @@ async function startBoard(probe) {
     openPcMenu: () => { ui.pcMenu = true; draw(); },
     lock: () => { ui.locked = true; draw(); },
     whoSwitch: () => { ui.who = true; draw(); },
-    // After a name is picked: back to the top, where "Using this PC: <name>" and My tasks are.
-    whoPicked: () => { ui.who = false; syncMe(); draw(); window.scrollTo(0, 0); },
+    // After a name is picked: back to the top, where "Using this PC: <name>" and My tasks are. What the
+    // last person had open when their name timed out comes back only if the same person picks their name.
+    whoPicked: () => {
+      const before = app.state.me.userId;
+      ui.who = false; syncMe();
+      const now = app.state.me.userId;
+      if (putAway && putAway.who === now) {
+        ui.card = ui.card || putAway.card; ui.addItem = ui.addItem || putAway.addItem; ui.toast = null;
+      } else if (putAway || (before && before !== now)) {
+        ui.card = null; ui.addItem = null; ui.toast = null; // someone else's open card and form are not theirs
+      }
+      putAway = null;
+      ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
+      draw(); window.scrollTo(0, 0);
+    },
     changePin: (oldPin, newPin) => app.changeAdminPin(oldPin, newPin),
   };
   ctx.run = (promise) => Promise.resolve(promise).then(
@@ -168,14 +183,46 @@ async function startBoard(probe) {
     if (!app.hasAdminPin()) { if (role === 'tv') await lab.setTvMode(false); chooseRole({ fromBoard: true }); return; }
     ui.tvExit = true; ui.pinError = null; armTvExitTimer(); draw();
   }
-  const syncMe = () => { const who = session.current(); if (app.state.me.userId !== who) app.setMe(who); };
-  const activity = () => {
+  // What the last person had open (card panel with a comment draft, Add item form) when their name timed
+  // out on a shared PC: put away, and given back only if the same person picks their name again.
+  let putAway = null;
+  /** Follow the PC's chosen person. True when the name has just timed out (and the last person's things were put away). */
+  const syncMe = () => {
+    const who = session.current();
+    const before = app.state.me.userId;
+    if (before === who) return false;
+    app.setMe(who);
+    if (!before || who) return false;
+    // The name timed out: close everything that belonged to that person, so the next person to walk up
+    // can't send it under their own name.
+    const open = Boolean(ui.card || ui.addItem);
+    putAway = open ? { who: before, card: ui.card, addItem: ui.addItem } : null;
+    ui.card = null; ui.addItem = null; ui.who = false; ui.placed = {};
+    if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; }
+    ui.toast = open ? 'No one used this PC for 10 minutes, so the name was cleared and what was open was closed. Choose who you are to carry on.' : null;
+    window.scrollTo(0, 0);
+    return true;
+  };
+  // A tap that finds the name timed out only wakes the screen: what was under the finger has just closed or
+  // changed, so the tap (and the click it makes) must not press whatever is drawn there now.
+  const swallowClick = () => {
+    const stop = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    const done = () => window.removeEventListener('click', stop, { capture: true });
+    window.addEventListener('click', stop, { capture: true, once: true });
+    // The click (if the browser sends one at all) comes straight after the pointerup: never eat a later tap.
+    window.addEventListener('pointerup', () => setTimeout(done, 0), { capture: true, once: true });
+    setTimeout(done, 1000);
+  };
+  const activity = (e) => {
     lastActivity = Date.now();
     if (ui.tvExit) armTvExitTimer();
     // If the name has timed out, forget it before this click runs, so it isn't credited to the last person.
-    const before = app.state.me.userId;
-    session.touch(); syncMe();
-    if (before && !app.state.me.userId) draw();
+    session.touch();
+    if (syncMe()) {
+      e.preventDefault(); e.stopPropagation();
+      if (e.type === 'pointerdown') swallowClick();
+      draw();
+    }
   };
   ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, activity, { capture: true }));
   window.addEventListener('keydown', (e) => {
@@ -351,6 +398,8 @@ async function startBoard(probe) {
   setTimeout(() => { if (!stopped) { ui.timedOut = true; draw(); } }, LOADING_LIMIT_MS);
   timers.push(setInterval(() => {
     if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) ui.locked = true;
+    // Nobody is touching the screen: finished cards can move down to "Done today" without moving under a finger.
+    if (ui.placed && Object.keys(ui.placed).length && Date.now() - lastActivity >= KEEP_PLACE_IDLE_MS) ui.placed = {};
     draw();
   }, 30000));
   window.addEventListener('resize', draw);

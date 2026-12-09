@@ -2,18 +2,15 @@ import { html, nothing } from 'lit-html';
 import { MACHINES, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
 import { fmtClock, fmtMinutes } from '../core/format.js';
 import { orderQueue, isDone } from '../core/tasks.js';
-import { dueState, dueFirst } from '../core/cards.js';
+import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
+import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel } from './shared.js';
+import { liveTasks, nameOf, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
-import { calendarView } from './calendar.js';
-
-const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
-// Task List items aren't a machine queue: "To do", not "Waiting" (the shared label stays for machines).
-const statusLabel = (t) => (t.machine === TASK_LIST && t.status === 'waiting' ? 'To do' : STATUS_LABEL[t.status]);
+import { calendarView, leaveCalendar } from './calendar.js';
 
 /** Where a card of mine stands: running, paused, its place in the machine's line, or a Task List item's due date. */
 function whereLabel(t, m, done, pos) {
@@ -22,6 +19,14 @@ function whereLabel(t, m, done, pos) {
   if (t.status === 'paused') return `${m} · paused`;
   if (m === TASK_LIST) return t.dueDate ? `${m} · due ${dateLabel(t.dueDate)}` : pos === 0 ? `${m} · next up` : m;
   return pos >= 0 ? `${m} · ${ordinal(pos + 1)} in line` : m;
+}
+
+/** A machine card's estimate and, while it runs, the time left ("25 min left" or "over by 1 h 2 min"). */
+function estWithLeft(t, est, now, finished) {
+  const left = timeLeft(t, est(t), now);
+  const words = finished ? null : leftText(left);
+  return html`<span class="est-wrap"><span class="card-est">${fmtMinutes(est(t))}</span>
+    ${words ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left>${words}</span>` : nothing}</span>`;
 }
 
 /** Team member page: who's using this PC, my tasks (machine + Task List), then the whole board. */
@@ -33,6 +38,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
   const est = estimateFn(state);
   const live = liveTasks(state);
   const today = todayIso();
+  const now = new Date();
   let mine = [];
   for (const m of [...MACHINES, TASK_LIST]) {
     const q = orderQueue(state.tasks.filter((t) => t.status !== 'done' && (m !== TASK_LIST || t.assignee === me)), m);
@@ -44,12 +50,29 @@ export function teamView(ctx, { previewAs = null } = {}) {
       mine.push({ t, done, where: whereLabel(t, m, done, pos) });
     }
   }
-  // Overdue and due-today first; otherwise the queue order above. A card finished here keeps its place.
+  // Overdue and due-today first; otherwise the queue order above. Finished cards go after the open ones
+  // ("Done today"), except a card tapped since this person was picked, which keeps its place (splitDone).
   mine = dueFirst(mine, today, (x) => x.t);
+  const groups = splitDone(mine, { isDone: (x) => x.done.done, idOf: (x) => x.t.id, placed: preview ? {} : ui.placed });
+  const place = (id, group) => { ui.placed = { ...(ui.placed || {}), [id]: group }; };
   const me_ = state.people.find((p) => p.id === me);
+  const myCard = ({ t, done, where }, group) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id}>
+          <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
+            <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span></div>
+          <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
+            ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done)}</div>
+          ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
+          <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
+          <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
+          ${done.done
+            ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
+                ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => { place(t.id, group); run(app.undoOwn(t.id)); }}>Undo</button>` : nothing}</div>`
+            : preview ? nothing : html`<div class="my-actions"><button class="btn complete" data-complete @click=${() => { place(t.id, group); run(app.completeOwn(t.id)); }}>${checkIcon} Mark complete</button>
+                <button class="btn" data-open-details @click=${() => open(t)}>${openIcon} Details</button></div>`}
+        </article>`;
   const open = (t) => { ui.card = { id: t.id }; draw(); };
   const calButton = html`<button class="btn small" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
-    @click=${() => { ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
+    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
   return html`<div class="page">${connectionBanner(state, ui)}
     <div class="page-in">
       <header class="top"><h1>Metrology queue</h1>
@@ -66,31 +89,21 @@ export function teamView(ctx, { previewAs = null } = {}) {
               ${calButton}
               <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
-      ${ui.teamCal ? calendarView(ctx) : html`<section class="panel">
+      ${ui.teamCal ? calendarView(ctx, { me }) : html`<section class="panel">
         <div class="panel-head"><h2>My tasks</h2>
           ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = newItemForm(state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
         ${!me ? html`<p class="empty">Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
-        <div class="my-list">${mine.map(({ t, done, where }) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id}>
-          <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
-            <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span></div>
-          <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
-            ${t.machine === TASK_LIST ? nothing : html`<span class="card-est">${fmtMinutes(est(t))}</span>`}</div>
-          ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
-          <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
-          <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
-          ${done.done
-            ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
-                ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
-            : preview ? nothing : html`<div class="my-actions"><button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>
-                <button class="btn" data-open-details @click=${() => open(t)}>${openIcon} Details</button></div>`}
-        </article>`)}</div>
+        <div class="my-list">${groups.open.map((x) => myCard(x, 'open'))}</div>
+        ${me && mine.length && !groups.open.length ? html`<p class="empty" data-all-done>Nothing left to do right now.</p>` : nothing}
+        ${groups.done.length ? html`<h3 class="done-head" data-done-head>Done today (${groups.done.length})</h3>
+          <div class="my-list" data-done-group>${groups.done.map((x) => myCard(x, 'done'))}</div>` : nothing}
       </section>
       <section class="panel" data-board>
         <div class="panel-head"><h2>Whole board</h2></div>
         <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
           const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
           return html`<div class="col mini" data-col=${m}>
-            <div class="col-head"><h3>${m}</h3><span class="col-meta">${m === TASK_LIST ? `${q.length} to do` : hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</span></div>
+            <div class="col-head"><h3>${m}</h3><span class="col-meta">${m === TASK_LIST ? `${q.length} to do` : hoursLeft(queueMinutes(q, est, now))}</span></div>
             ${q.map((t) => {
               const isMine = Boolean(me) && t.assignee === me;
               const overdue = dueState(t, today, state.completions) === 'overdue';

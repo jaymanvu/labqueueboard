@@ -1,7 +1,8 @@
 import { html, nothing } from 'lit-html';
-import { MACHINES, OTHER_REASON, HISTORY_MIN } from '../core/constants.js';
+import { MACHINES, OTHER_REASON, HISTORY_MIN, GENERAL_JOB, OPEN_LABEL } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
-import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor } from '../core/jobs.js';
+import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText } from '../core/jobs.js';
+import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
 import { closeIcon } from './icons.js';
 import { activePeople } from './shared.js';
@@ -12,7 +13,8 @@ const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
 export function newAddForm(state) {
   return {
     machine: 'Atos Q', job: '', qty: '', unit: 'parts', reason: state.reasons[0] || OTHER_REASON, reasonOther: '',
-    assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', touched: {}, tried: false, busy: false,
+    assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', dueDate: '', description: '', showDesc: false,
+    touched: {}, tried: false, busy: false,
   };
 }
 
@@ -22,23 +24,27 @@ const wholePositive = (s) => /^\d+$/.test(s.trim()) && Number(s) > 0;
 /** Everything the dialog shows, worked out from the form and the board state. */
 export function deriveAddForm(state, f) {
   const jobNumber = normalizeJobNumber(f.job);
+  // 0000 (General / odd jobs) is for Task List items only: it is never put on a machine.
+  const general = jobNumber === GENERAL_JOB;
   const existing = jobNumber ? state.jobs.get(jobNumber) : undefined;
-  const needs = jobNumber ? jobNeeds(existing, f.machine) : null;
+  const needs = jobNumber && !general ? jobNeeds(existing, f.machine) : null;
   const group = groupFor(f.machine, existing || {});
   const enteredTimes = { minPerPart: Number(f.tpp), ...(f.setup.trim() !== '' ? { setupMin: Number(f.setup) } : {}) };
+  const cav = wholePositive(f.cavities) ? Number(f.cavities) : null;
+  // A job first added from the Task List has no cavities yet: ask for them now, as for a new job.
+  const needsCavities = needs === 'new' || (Boolean(existing) && !general && !partsPerShotOf(existing));
   let job = existing;
   if (needs === 'new') {
-    const cav = wholePositive(f.cavities) ? Number(f.cavities) : null;
     job = { jobNumber, partName: f.partName.trim(), cavities: cav, partsPerShot: cav, estimateFrom: {}, [group]: enteredTimes };
   } else if (needs === 'missing-time') {
     job = { ...existing, [group]: enteredTimes };
   }
+  if (existing && needsCavities) job = { ...job, cavities: cav, partsPerShot: cav };
   const errors = [];
   if (!jobNumber) errors.push(['job', 'Enter a job number.']);
-  if (needs === 'new') {
-    if (!f.partName.trim()) errors.push(['partName', 'Enter the part name.']);
-    if (!wholePositive(f.cavities)) errors.push(['cavities', 'Enter the number of cavities (a whole number).']);
-  }
+  if (general) errors.push(['job', 'Use a real job number for machine work (0000 is for Task List items).']);
+  if (needs === 'new' && !f.partName.trim()) errors.push(['partName', 'Enter the part name.']);
+  if (needsCavities && !wholePositive(f.cavities)) errors.push(['cavities', 'Enter the number of cavities (a whole number).']);
   if (needs === 'new' || needs === 'missing-time') {
     if (!positive(f.tpp)) errors.push(['tpp', 'Enter the minutes per part.']);
     if (f.setup.trim() !== '' && !(Number(f.setup) >= 0)) errors.push(['setup', 'Setup must be a number of minutes, or blank.']);
@@ -47,6 +53,7 @@ export function deriveAddForm(state, f) {
   if (q.error) errors.push(['qty', q.error]);
   if (f.override.trim() !== '' && !wholePositive(f.override)) errors.push(['override', 'The override must be whole minutes.']);
   if (f.reason === OTHER_REASON && !f.reasonOther.trim()) errors.push(['reasonOther', 'Describe the reason.']);
+  if (!validDueDate(f.dueDate || null)) errors.push(['dueDate', 'That due date is not a real date: pick it again, or leave it blank.']);
 
   const parts = q.parts || 0;
   const stats = job && jobNumber ? historyStats(historyRecords(state), jobNumber, group, job) : { n: 0, ratio: null };
@@ -68,7 +75,7 @@ export function deriveAddForm(state, f) {
       ? `Entered ${fmtMinutes(entered)} · History ${fmtMinutes(Math.round(entered * stats.ratio))} (${stats.n} tasks) · using ${est.source === 'history' ? 'History' : 'Entered'}`
       : `History: ${stats.n} of ${HISTORY_MIN} tasks so far · using Entered`)
     : '';
-  return { jobNumber, existing, needs, group, job, errors, parts, est, math, histLine };
+  return { jobNumber, existing, needs, needsCavities, general, group, job, errors, parts, est, math, histLine };
 }
 
 /** The Add task dialog (admin). */
@@ -82,17 +89,25 @@ export function addTaskDialog(ctx) {
   const close = () => { ui.add = null; draw(); };
   const groupLabel = d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos';
   const times = d.existing && timesFor(d.existing, f.machine);
+  const cavField = html`<label class="field">Cavities<input name="cavities" inputmode="numeric" placeholder="required" .value=${f.cavities} @input=${set('cavities')}></label>`;
   async function submit() {
     f.tried = true;
     if (d.errors.length) { draw(); return; }
     f.busy = true; draw();
     try {
       if (d.needs === 'new') await app.saveJob(d.job);
-      else if (d.needs === 'missing-time') await app.updateJob(d.jobNumber, { [d.group]: d.job[d.group] });
+      else {
+        const patch = {
+          ...(d.needs === 'missing-time' ? { [d.group]: d.job[d.group] } : {}),
+          ...(d.needsCavities ? { cavities: d.job.cavities, partsPerShot: d.job.partsPerShot } : {}),
+        };
+        if (Object.keys(patch).length) await app.updateJob(d.jobNumber, patch);
+      }
       await app.addTask({
         machine: f.machine, jobNumber: d.jobNumber, parts: d.parts, reason: f.reason,
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,
         estimateOverrideMin: f.override.trim() ? Number(f.override) : null, job: d.job,
+        dueDate: f.dueDate || null, description: f.description,
       });
       ui.add = null;
     } catch (e) {
@@ -111,28 +126,39 @@ export function addTaskDialog(ctx) {
       <label class="big-field">Job number<input name="job" autocomplete="off" .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>
 
       ${d.needs === 'ok' ? html`<div class="note known" data-job-summary>
-        <strong>${d.jobNumber} · ${d.existing.partName} · ${d.existing.cavities} cavities</strong>
+        <strong>${d.jobNumber} · ${d.existing.partName} · ${cavitiesText(d.existing)}</strong>
         <span>${d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos (Q and C)'}: ${times.minPerPart} min/part · setup ${times.setupMin ? `${times.setupMin} min` : 'blank (0)'}</span>
         ${d.histLine ? html`<span>${d.histLine}</span>` : nothing}</div>` : nothing}
 
       ${d.needs === 'missing-time' ? html`<div class="note missing" data-missing>
-        <strong>Job ${d.jobNumber} (${d.existing.partName}) has no ${groupLabel} time yet</strong>
-        <span>Enter it once and it is saved to the job for next time.</span>
+        <strong>Job ${d.jobNumber} (${d.existing.partName}) has no ${d.needsCavities ? `cavities or ${groupLabel} time` : `${groupLabel} time`} yet</strong>
+        <span>Enter ${d.needsCavities ? 'them' : 'it'} once and ${d.needsCavities ? 'they are' : 'it is'} saved to the job for next time.</span>
         <div class="grid2">
+          ${d.needsCavities ? cavField : nothing}
+          ${d.needsCavities ? html`<span></span>` : nothing}
           <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
           <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="blank = 0" .value=${f.setup} @input=${set('setup')}></label>
         </div></div>` : nothing}
+
+      ${d.needs === 'ok' && d.needsCavities ? html`<div class="note missing" data-missing-cavities>
+        <strong>Job ${d.jobNumber} (${d.existing.partName}) has no cavities set yet</strong>
+        <span>Enter them once and they are saved to the job for next time.</span>
+        <div class="grid2">${cavField}</div></div>` : nothing}
 
       ${d.needs === 'new' ? html`<div class="note new" data-new-job>
         <strong>New job ${d.jobNumber} is not in the library yet</strong>
         <span>Enter its details and it is saved as a new job.</span>
         <div class="grid2">
           <label class="field">Part name<input name="partName" placeholder="required" .value=${f.partName} @input=${set('partName')}></label>
-          <label class="field">Cavities<input name="cavities" inputmode="numeric" placeholder="required" .value=${f.cavities} @input=${set('cavities')}></label>
+          ${cavField}
           <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
           <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="blank = 0" .value=${f.setup} @input=${set('setup')}></label>
         </div>
         <span>Parts per shot starts equal to cavities; change it on the job later for a blocked cavity.</span></div>` : nothing}
+
+      ${d.general ? html`<div class="note missing" data-general-job>
+        <strong>0000 is for Task List items</strong>
+        <span>Use a real job number for machine work, or add this as a Task List item instead.</span></div>` : nothing}
 
       <div class="big-field">Quantity
         <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
@@ -146,10 +172,16 @@ export function addTaskDialog(ctx) {
         <label class="big-field">Reason<select name="reason" .value=${f.reason} @change=${set('reason')}>
           ${[...state.reasons, OTHER_REASON].map((r) => html`<option value=${r} ?selected=${r === f.reason}>${r}</option>`)}</select></label>
         <label class="big-field">Assign to<select name="assignee" .value=${f.assignee} @change=${set('assignee')}>
-          <option value="" ?selected=${!f.assignee}>Open</option>
+          <option value="" ?selected=${!f.assignee}>${OPEN_LABEL}</option>
           ${activePeople(state).map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>
       </div>
       ${f.reason === OTHER_REASON ? html`<label class="big-field">Describe the reason<input name="reasonOther" .value=${f.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
+      <div class="grid2">
+        <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
+        ${f.showDesc || f.description ? html`<div></div>` : html`<div class="big-field">Description (optional)
+          <button class="btn" type="button" data-add-desc @click=${() => { f.showDesc = true; draw(); }}>Add a description</button></div>`}
+      </div>
+      ${f.showDesc || f.description ? html`<label class="big-field">Description (optional)<textarea name="description" rows="3" .value=${f.description} @input=${set('description')}></textarea></label>` : nothing}
       <div class="est-box">
         <div class="row"><span class="muted">Estimated time · ${d.est.source === 'history' ? 'from History' : d.est.source === 'override' ? 'set by hand' : 'from Entered times'}</span><span class="big" data-est-text>${fmtMinutes(d.est.minutes)}</span></div>
         <div class="muted" data-est-math>${d.math}</div>

@@ -1,12 +1,12 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { MACHINES, STATUSES, STATUS_LABEL } from '../core/constants.js';
+import { MACHINES, STATUSES, STATUS_LABEL, OPEN_LABEL } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
-import { estimateFor } from '../core/estimate.js';
+import { estimateFor, timeLeft, queueMinutes } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts } from './shared.js';
+import { liveTasks, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText } from './shared.js';
 import { upIcon, downIcon, openIcon, gripIcon } from './icons.js';
 
 function sourceOf(state, t) {
@@ -51,9 +51,47 @@ function moveTimePrompt(ctx, t) {
     </div></div>`;
 }
 
-function card(ctx, t, est, q) {
+/** Where a card waits for its time sits in a queue: In progress, Paused, Waiting urgent, Waiting. */
+const groupOf = (t) => (t.status === 'in_progress' ? 0 : t.status === 'paused' ? 1 : t.urgent ? 2 : 3);
+
+/**
+ * A card on its way to a machine its job has no time for: shown in that column, where it will land,
+ * with the time prompt, until the time is given (then it moves) or Cancel (then it goes back).
+ */
+function pendingCard(ctx, t) {
+  const state = ctx.app.state;
+  return html`<article class="card pending" data-task=${t.id} data-pending data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}>
+    <div class="card-main">
+      <div class="card-top">
+        <div class="card-title"><strong>${titleOf(state, t)}</strong>
+          <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
+          ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
+        <span class="tag">Not moved yet</span>
+      </div>
+      <div class="card-sub">${t.parts} parts · ${reasonText(t)} · from ${t.machine}</div>
+      ${moveTimePrompt(ctx, t)}
+    </div>
+  </article>`;
+}
+
+/** After the prompt first shows: bring it into view and put the cursor in the time box. */
+function revealMoveTime(m) {
+  if (m.shown) return;
+  m.shown = true;
+  setTimeout(() => {
+    const box = document.querySelector('[data-move-time]');
+    if (!box) return;
+    const input = box.querySelector('input[name="moveTpp"]');
+    if (input) input.focus({ preventScroll: true });
+    box.scrollIntoView({ block: 'nearest' });
+  }, 0);
+}
+
+function card(ctx, t, est, q, now) {
   const { app, ui, run, draw } = ctx;
   const state = app.state;
+  const left = timeLeft(t, est(t), now);
+  const leftWords = leftText(left);
   const people = activePeople(state, t.assignee);
   const waiting = t.status === 'waiting';
   const src = sourceOf(state, t);
@@ -70,15 +108,15 @@ function card(ctx, t, est, q) {
         <div class="card-title"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleOf(state, t)}</strong></button>
           <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
           ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
-        <span class="card-est" data-est>${fmtMinutes(est(t))}</span>
+        <span class="est-wrap"><span class="card-est" data-est>${fmtMinutes(est(t))}</span>
+          ${leftWords ? html`<span class="run-left ${left.over ? 'overrun' : ''}" data-left>${leftWords}</span>` : nothing}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}${t.createdAt ? html`<span class="tag" data-assigned-tag>Assigned ${shortDate(t.createdAt)}</span>` : nothing}</div>
-      ${ui.moveTime && ui.moveTime.id === t.id ? moveTimePrompt(ctx, t) : nothing}
       <div class="controls">
         <label class="field">Assigned
           <select data-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
-            <option value="" ?selected=${!t.assignee}>Open</option>
+            <option value="" ?selected=${!t.assignee}>${OPEN_LABEL}</option>
             ${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}
           </select></label>
         <label class="field">Status
@@ -108,16 +146,27 @@ export function boardView(ctx) {
   const est = estimateFn(state);
   const live = liveTasks(state);
   const doneNow = state.tasks.filter((t) => isDone(t, state.completions).done);
+  const now = new Date();
+  // A card waiting for a machine time shows in the column it is going to, not in the one it is leaving.
+  const mt = ctx.ui.moveTime;
+  const moving = mt ? live.find((t) => t.id === mt.id) : null;
+  if (moving) revealMoveTime(mt);
   return html`<div class="board">${MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const done = doneNow.filter((t) => t.machine === m);
+    const shown = q.filter((t) => !moving || t.id !== moving.id).map((t) => ({ t, pending: false }));
+    if (moving && mt.machine === m && moving.machine !== m) {
+      let at = mt.beforeId ? shown.findIndex((x) => x.t.id === mt.beforeId) : -1;
+      if (at < 0) at = shown.filter((x) => groupOf(x.t) <= groupOf(moving)).length;
+      shown.splice(at, 0, { t: moving, pending: true });
+    }
     return html`<section class="col" data-col=${m} data-drop=${m} data-drop-kind="machine">
       <div class="col-head"><h2>${m}</h2>
-        <div class="col-meta"><strong data-hours>${hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</strong> · <span data-counts>${queueCounts(q)}</span></div></div>
-      ${repeat(q, (t) => t.id, (t) => card(ctx, t, est, q))}
+        <div class="col-meta"><strong data-hours>${hoursLeft(queueMinutes(q, est, now))}</strong> · <span data-counts>${queueCounts(q)}</span></div></div>
+      ${repeat(shown, (x) => (x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.pending ? pendingCard(ctx, x.t) : card(ctx, x.t, est, q, now)))}
       ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       ${done.length ? html`<div class="done-list" data-done><div class="label">Done today</div>
-        ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${nameOf(state, isDone(t, state.completions).by || t.assignee)}</span>
+        ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
           <button class="link-btn" data-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
     </section>`;
   })}</div>`;

@@ -103,13 +103,15 @@ export const tests = {
     await page.click('[data-close-card]');
     await page.waitForFunction(() => !document.querySelector('[data-my="l1"] [data-unread]'), null, { timeout: 10000 });
   },
-  'Task List items have a job number: 0000 by default, a new number asks for the part name': async ({ open, shot, assert }) => {
+  'Task List items have a job number: blank means 0000, a new number asks for the part name and a confirm': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');
     assert.match(await page.textContent('[data-item="l1"] [data-item-job]'), /0000 · General \/ odd jobs/);
     await page.click('[data-add]');
     await page.fill('[data-dialog="item"] input[name="title"]', 'Odd job');
-    assert.equal(await page.inputValue('[data-dialog="item"] input[name="jobNumber"]'), '0000');
+    // r2 #1: the box starts empty (blank = 0000), so typing into it never makes "00002238".
+    assert.equal(await page.inputValue('[data-dialog="item"] input[name="jobNumber"]'), '');
+    assert.equal(await page.getAttribute('[data-dialog="item"] input[name="jobNumber"]', 'placeholder'), '0000 = odd jobs');
     await page.click('[data-submit-item]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /Odd job/.test(e.textContent) && /0000/.test(e.textContent)));
     await page.click('[data-add]');
@@ -122,6 +124,10 @@ export const tests = {
     await page.fill('[data-dialog="item"] input[name="newJobPart"]', 'Cover');
     await shot(page, 'item-new-job');
     await page.click('[data-submit-item]');
+    // r2 #26: a new job goes into the shared Job library only after an explicit confirm.
+    await page.waitForSelector('[data-new-job-confirm]');
+    assert.equal(await page.evaluate(() => window.__fake.doc('jobs/9911')), null, 'nothing saved before the confirm');
+    await page.click('[data-confirm-new-job]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /9911 · Cover/.test(e.textContent)));
     // Change it from the panel.
     await page.click('[data-item="l3"] [data-open-details]');

@@ -1,7 +1,7 @@
-import { OPEN_LABEL } from '../core/constants.js';
+import { OPEN_LABEL, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
 import { isDone } from '../core/tasks.js';
 
-/** Display name for a user id from the People list; Open for no one. */
+/** Display name for a user id from the People list; "Unassigned" for no one. */
 export function nameOf(state, userId) {
   if (!userId) return OPEN_LABEL;
   const p = state.people.find((x) => x.id === userId);
@@ -13,7 +13,26 @@ export function liveTasks(state) {
   return state.tasks.filter((t) => !isDone(t, state.completions).done);
 }
 
-export const hours = (min) => `${(min / 60).toFixed(1)} h`;
+/**
+ * Hours of queued work in the same style as the cards ("2 h 35 min") up to 10 hours; longer queues in
+ * decimal hours ("31.9 h"), where "141 h 24 min" would be harder to read.
+ */
+export const hours = (min) => (min < 600 ? _fmtMinutes(min) : `${(min / 60).toFixed(1)} h`);
+
+/** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 23 -> "23rd": a place in line. */
+export const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
+
+/** A queue's work left, the same words on the board, the team view, the TV and the Calendar View: "2 h 18 min left". */
+export const hoursLeft = (min) => `${hours(min)} left`;
+
+/**
+ * For a running task (from timeLeft in core/estimate.js): "25 min left", or "over by 1 h 2 min" once it has
+ * run past its estimate. Null for a task that isn't running or has no estimate.
+ */
+export function leftText(info) {
+  if (!info || !info.running || info.minutes === null) return null;
+  return info.over > 0 ? `over by ${_fmtMinutes(info.over)}` : `${_fmtMinutes(info.minutes)} left`;
+}
 
 export function titleOf(state, task) {
   const job = state.jobs.get(task.jobNumber);
@@ -33,7 +52,7 @@ export function since(task) {
 
 import { html as _html, nothing as _nothing } from 'lit-html';
 import { dueState } from '../core/cards.js';
-import { fmtIsoDate } from '../core/format.js';
+import { fmtIsoDate, fmtMinutes as _fmtMinutes } from '../core/format.js';
 import { repeatLabel } from '../core/repeat.js';
 
 export const todayIso = () => fmtIsoDate(new Date());
@@ -66,13 +85,16 @@ export function queueCounts(q) {
   return parts.length ? parts.map(([k, w]) => `${k} ${w}`).join(' · ') : 'nothing queued';
 }
 
-/** "1 open item", "3 open items" (many: the plural when it isn't word + s). */
+/** "1 comment", "3 comments" (many: the plural when it isn't word + s). */
 export const plural = (n, word, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 /** Overdue / Due today / due date / repeat / new / comments, for any card. */
-export function cardTags(state, t, { unread = false } = {}) {
+export function cardTags(state, t, { unread: isNew = false } = {}) {
+  let unread = isNew;
   const ds = dueState(t, todayIso(), state.completions);
   const n = (state.comments || []).filter((c) => c.taskId === t.id).length;
+  // A finished card needs no attention, so it never says New.
+  if (unread && (t.status === 'done' || isDone(t, state.completions).done)) unread = false;
   return _html`${ds === 'overdue' ? _html`<span class="chip overdue" data-due-tag="overdue">Overdue</span>` : ds === 'today' ? _html`<span class="chip duetoday" data-due-tag="today">Due today</span>` : _nothing}
     ${t.dueDate && !ds ? _html`<span class="tag" data-due>Due ${shortDate(t.dueDate)}</span>` : _nothing}
     ${t.repeat ? _html`<span class="tag" data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : _nothing}
@@ -90,4 +112,19 @@ export function jobLine(state, t) {
 
 export function cardTitle(state, t) {
   return t.machine === 'Task List' ? t.title : titleOf(state, t);
+}
+
+/** Status word for a card: Task List items aren't a machine queue, so "To do", not "Waiting". */
+export function statusLabel(t, status = t.status) {
+  return t.machine === TASK_LIST && status === 'waiting' ? 'To do' : STATUS_LABEL[status];
+}
+
+/**
+ * Who a finished task is credited to: its assignee, plus "marked done by Lead" when someone else (the
+ * admin) marked it done; for unassigned work, "done by Lead". by: who marked it done (doneBy).
+ */
+export function doneByText(state, t, by) {
+  const assignee = t.assignee || null;
+  if (!assignee) return by ? `done by ${nameOf(state, by)}` : OPEN_LABEL;
+  return by && by !== assignee ? `${nameOf(state, assignee)} · marked done by ${nameOf(state, by)}` : nameOf(state, assignee);
 }

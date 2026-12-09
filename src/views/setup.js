@@ -42,10 +42,13 @@ export function whoScreen({ people, title = 'Who are you?', note, allowAdd, onPi
       <div class="top"><h2 id="who-title">${title}</h2>${onCancel ? html`<button class="btn small" data-cancel-who @click=${onCancel}>Cancel</button>` : nothing}</div>
       ${note ? html`<p class="who-note" data-who-note>${note}</p>` : nothing}
       <div class="who-list">${people.map((p) => html`<button class="btn who" data-who=${p.id} @click=${() => onPick(p.id)}>${p.label}</button>`)}</div>
-      ${people.length ? nothing : html`<p class="status-note">Nobody is on the People list yet.</p>`}
-      ${allowAdd ? html`<div class="controls"><label class="field grow">Add my name<input name="newName" @input=${(e) => { draft = e.target.value; }}></label>
+      ${allowAdd ? html`${people.length ? nothing : html`<p class="status-note" data-no-names>No names yet: add yours below.</p>`}
+        <div class="controls"><label class="field grow">Add my name<input name="newName" @input=${(e) => { draft = e.target.value; }}
+          @keydown=${(e) => { if (e.key === 'Enter' && draft.trim()) onAdd(draft.trim()); }}></label>
         <button class="btn small primary" data-add-me @click=${() => draft.trim() && onAdd(draft.trim())}>Add</button></div>`
-        : html`<p class="status-note" data-not-listed>Not on the list? Ask the admin to add you (People tab).</p>`}
+        : people.length
+          ? html`<p class="status-note" data-not-listed>Not on the list? Ask the admin to add you (People & reasons tab).</p>`
+          : html`<p class="status-note" data-not-listed>No names yet. The admin adds people under People & reasons; they appear here as soon as they're added.</p>`}
     </div></div>`;
 }
 

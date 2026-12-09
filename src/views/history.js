@@ -4,7 +4,7 @@ import { historyDetail } from './cardDetail.js';
 import { fmtClock, fmtIsoDate, fmtMinutes } from '../core/format.js';
 import { csvForHistory } from '../core/backup.js';
 import { historyRecords } from '../app/app.js';
-import { nameOf } from './shared.js';
+import { nameOf, doneByText } from './shared.js';
 
 const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${fmtClock(d)}`; };
 
@@ -15,7 +15,7 @@ export function historyView(ctx) {
   const f = (ui.hist ||= { job: '', machine: '', who: '' });
   const rows = historyRecords(state)
     .filter((r) => (!f.job.trim() || [r.jobNumber, r.title].some((v) => (v || '').toLowerCase().startsWith(f.job.trim().toLowerCase())))
-      && (!f.machine || r.machine === f.machine) && (!f.who || r.doneBy === f.who))
+      && (!f.machine || r.machine === f.machine) && (!f.who || r.doneBy === f.who || r.assignee === f.who))
     .sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : -1));
   let est = 0;
   let act = 0;
@@ -49,7 +49,7 @@ export function historyView(ctx) {
         return html`<tr data-hrow=${r.taskId} class=${r.excluded ? 'excluded' : ''}>
           <td>${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
           <td>${r.machine}</td><td>${r.parts}</td><td>${r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
-          <td>${nameOf(state, r.doneBy)}</td><td>${fmtMinutes(r.estimatedMin)}</td>
+          <td data-done-by>${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}</td><td>${fmtMinutes(r.estimatedMin)}</td>
           <td>${fmtMinutes(r.actualMin)} ${d ? html`<span class=${d > 0 ? 'over' : 'under'}>${d > 0 ? '+' : '−'}${Math.abs(d)} min</span>` : nothing}</td>
           <td><span>${r.excluded ? 'Not counted' : 'Counted'}</span>
             <button class="btn small" data-count ?disabled=${r.actualMin == null} @click=${() => run(toggle(r))}>${r.excluded ? 'Count it' : 'Don’t count'}</button></td>

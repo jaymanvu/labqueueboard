@@ -30,6 +30,18 @@ export function dueFirst(items, todayIso, taskOf = (x) => x) {
 }
 
 /**
+ * My tasks: finished cards go after the open ones, so the next job stays at the top of the screen.
+ * placed: { id: 'open' | 'done' } for cards tapped (Mark complete / Undo) since this person was picked
+ * on this screen: those stay in the group they were tapped in, so nothing moves under a finger (a
+ * second tap must not finish the next card); they move at the next natural break (picking a name, the
+ * name reset, a reload, or the screen left alone for a while).
+ */
+export function splitDone(items, { isDone, idOf, placed = {} }) {
+  const group = (x) => (placed && placed[idOf(x)]) || (isDone(x) ? 'done' : 'open');
+  return { open: items.filter((x) => group(x) === 'open'), done: items.filter((x) => group(x) === 'done') };
+}
+
+/**
  * Who may change which card field. Admin: everything. Team member: on Task List items assigned to
  * them, the description and comments; the due date and repeat only on items they added themselves
  * (a due date the admin set stays fixed — they comment to ask for a new one). Machine tasks: nothing.

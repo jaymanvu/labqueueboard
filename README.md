@@ -15,8 +15,8 @@ data lives only in the data folder and its backups — never in git.
 | Role | For | Notes |
 |---|---|---|
 | **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Job library, History, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
-| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use. |
-| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. |
+| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. |
+| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today jobs; the header names the overdue jobs (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). |
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
@@ -25,25 +25,46 @@ The PIN stops mistakes, not a determined colleague: anyone could pick another pe
 **Calendar View** (a tab for the admin, a button in the team view's header; not on the TV) forecasts how
 far out the queued work reaches. Each machine's live queue is laid end to end from now, in queue order
 (In progress, Paused, then Waiting with urgent first), using the same estimates as the board; an In
-progress task only needs what is left (estimate minus time already worked, at least 5 min). Work is
+progress task only needs what is left (estimate minus time already worked, never below 0; once it runs past
+its estimate it shows "over by …" and takes no more time). This one "time left" rule also gives the hours in
+the board and team column headers and on the TV, so every screen reads the same ("2 h 18 min left"; in decimal hours from 10 hours up, "31.9 h left"). Work is
 counted only in the lab's working hours, split across days, for the next 4 months; anything later is
 shown as "past the next 4 months". A task with no estimate gets a "?" mark and takes no time.
 
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
   and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
-  a red line shows now. Each machine shows **Booked until …** and its hours of work. Task List items sit
-  on their due date (red when overdue); items without a due date are counted. Click a block or an item to
-  open its card.
+  a red line shows now, with an hour scale in Hours and Days zoom and a colour key underneath. Each machine
+  shows **Booked until …** and its hours left (the TV shows the same line under each machine). A job that
+  runs over several days is labelled on each day it is wide enough; a running job is drawn at least 24 px
+  wide from the now line so it can be clicked. Task List items sit on their due date (red when overdue);
+  items without a due date are counted. Click a block or an item to open its card. On a team PC the
+  person's own jobs are outlined and **Show only mine** hides the rest.
 - **One machine:** a taller lane plus a table of each task's expected start and finish.
 
 **Lab hours** (under the calendar; only the admin can change them, everyone else sees them):
-- **Normal weekly hours** — start and end per weekday, or off. Default Mon–Fri 08:00–16:30.
+- **Normal weekly hours** — start and end per weekday, or off. Default Mon–Fri 8:00 am – 4:30 pm. Edits
+  show "Unsaved changes" with Save and Discard until saved; leaving the tab drops them.
 - **Schedule changes** — for planned longer shifts, closed days or a working Saturday: a date or date
   range, which machines (all, or any of Atos Q / Atos C / CMM), hours or Closed, and a note. If two
-  changes cover the same day and machine, the one added last counts.
+  changes cover the same day and machine, the one added last counts. A change that is already over is
+  refused (it could not change anything), and Remove asks first.
 
 They are stored in `settings/hours` in the data folder and included in backups (restoring a backup made
 before the Calendar View keeps the current hours).
+
+Times read on the lab's 12-hour clock everywhere in the app ("10:42 am"); time boxes use the PC's own time input.
+
+## Job numbers and the Job library
+
+- **0000 · General / odd jobs** is built in, for Task List items only: it can be renamed but never put on
+  a machine. A blank job number on a Task List item means 0000.
+- Job numbers may contain letters. A number that isn't in the library is added to it only after an explicit
+  "Add job … to the Job library for everyone?" confirm; a near match ("00002238", "2283" or a known part
+  name) first asks "Did you mean 2238 · Gear?".
+- A job first added from the Task List has no cavities ("cavities not set"); the first Add task for it asks
+  for them. A job no task or history uses can be deleted from the Job library.
+- When the admin marks someone's work done, it is credited to the assignee and shown as
+  "Alex · marked done by Lead" (the record keeps both); History's Person filter matches either.
 
 ## Installing (each PC)
 

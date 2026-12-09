@@ -1,14 +1,12 @@
 // Calendar View: lab working hours and the forecast of how far out each machine's queue reaches.
 // Pure functions, local time throughout; dates are 'YYYY-MM-DD' and times 'HH:MM'.
 import { MACHINES } from './constants.js';
-import { fmtIsoDate } from './format.js';
+import { fmtIsoDate, fmtClock, fmtHhmm } from './format.js';
 import { orderQueue, isDone } from './tasks.js';
-import { actualMinutes } from './time.js';
+import { timeLeft } from './estimate.js';
 
 /** How far ahead the forecast looks (about 4 months). */
 export const HORIZON_DAYS = 122;
-/** An in-progress task always needs at least this much more time. */
-export const MIN_REMAINING_MIN = 5;
 
 const NORMAL_DAY = { start: '08:00', end: '16:30' };
 /** Normal weekly hours, by JavaScript weekday (0 = Sunday): Mon-Fri 08:00-16:30, weekends off. */
@@ -73,16 +71,25 @@ export const allMachines = (machines) => !machines || !machines.length || MACHIN
  * Check a schedule change before it is saved. Returns a plain-words problem, or null when it is fine.
  * @param {{from, to, machines, start, end, closed}} c
  */
-export function changeProblem(c) {
+export function changeProblem(c, today = null) {
   if (!validDate(c.from)) return 'Pick the first date.';
   if (c.to && !validDate(c.to)) return 'The last date is not a real date.';
   if (c.to && c.to < c.from) return 'The last date is before the first date.';
+  // A change that is over can never move the forecast, so there is nothing to add.
+  if (today && (c.to || c.from) < today) return 'That date has passed, so it would not change anything. Check the dates.';
   if (!Array.isArray(c.machines) || c.machines.some((m) => !MACHINES.includes(m))) return 'Pick which machines this is for.';
   if (!c.closed) {
     if (!validTime(c.start) || !validTime(c.end)) return 'Enter a start and an end time, or choose Closed.';
     if (toMin(c.end) <= toMin(c.start)) return 'The end time must be after the start time.';
   }
   return null;
+}
+
+/** True when two weekly-hours tables ({0..6: {start,end}|null}) give the same hours every day. */
+export function sameWeek(a, b) {
+  const day = (w, d) => (w && w[d] ? `${w[d].start}-${w[d].end}` : 'off');
+  for (let d = 0; d < 7; d++) if (day(a, d) !== day(b, d)) return false;
+  return true;
 }
 
 /** Problem with a weekly-hours table ({0..6: {start,end}|null}), or null. */
@@ -188,20 +195,17 @@ function lay(hours, machine, from, minutes, limit) {
 
 /**
  * Minutes a task still needs: its estimate, or for an In progress task the estimate minus the time
- * already worked (at least MIN_REMAINING_MIN). Null when the task has no estimate.
+ * already worked, never below 0 (the shared timeLeft rule). Null when the task has no estimate.
  */
 export function remainingMinutes(task, estimate, now) {
-  if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return null;
-  if (task.status !== 'in_progress') return Math.max(0, estimate);
-  const worked = actualMinutes(task.statusLog, now.toISOString()) || 0;
-  return Math.max(MIN_REMAINING_MIN, estimate - worked);
+  return timeLeft(task, estimate, now).minutes;
 }
 
 /**
  * Forecast of each machine's live queue laid end to end in working time from `now`.
  * @param {{tasks, completions?, hours, now: Date, estimateOf: (task) => number|null, days?: number}} opts
  * @returns {{start: string, end: Date, days: Array, machines: Object<string, {
- *   blocks: Array<{task, id, estimate, minutes, start: Date, end: Date, segments, noEstimate, beyond}>,
+ *   blocks: Array<{task, id, estimate, minutes, start: Date, end: Date, segments, noEstimate, beyond, running, over}>,
  *   totalMinutes: number, bookedUntil: Date|null, beyond: boolean}>}}
  *   bookedUntil: when the last task should finish (null for an empty queue or when it is past the horizon).
  */
@@ -218,7 +222,8 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
     let beyond = false;
     for (const task of orderQueue(live, m)) {
       const estimate = estimateOf(task);
-      const minutes = remainingMinutes(task, estimate, now);
+      const left = timeLeft(task, estimate, now);
+      const minutes = left.minutes;
       const noEstimate = minutes === null;
       // Where the next working minute is: a block with no time sits there with no length.
       const placed = lay(hours, m, cursor, noEstimate ? 0 : minutes, limit);
@@ -227,6 +232,7 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       blocks.push({
         task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes,
         start: startAt, end: late ? null : placed.end, segments: placed.segments, noEstimate, beyond: late,
+        running: left.running, over: left.over,
       });
       total += noEstimate ? 0 : minutes;
       if (late) beyond = true;
@@ -244,14 +250,21 @@ export function fmtDay(v) {
   return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
 }
 
-/** "2:30 pm" (en-GB style, 12-hour clock). */
-export function fmtTime12(d) {
-  const h = d.getHours();
-  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
-}
+/** "2:30 pm" (the lab's 12-hour clock, as everywhere in the app). */
+export const fmtTime12 = fmtClock;
 
 /** "Wed 2 Dec, 2:30 pm". */
-export const fmtWhen = (d) => `${fmtDay(d)}, ${fmtTime12(d)}`;
+export const fmtWhen = (d) => `${fmtDay(d)}, ${fmtClock(d)}`;
+
+/**
+ * A machine's forecast in a few words, the same on the Calendar View and the TV:
+ * "Nothing booked", "Booked past the next 4 months" or "Booked until Wed 2 Dec, 2:30 pm".
+ */
+export function untilText(fm) {
+  if (!fm || !fm.blocks.length) return 'Nothing booked';
+  if (fm.beyond) return 'Booked past the next 4 months';
+  return `Booked until ${fmtWhen(fm.bookedUntil)}`;
+}
 
 /** "2 Dec" or "2–5 Dec" or "30 Dec – 2 Jan" for a schedule change's dates. */
 export function fmtRange(from, to) {
@@ -265,5 +278,8 @@ export function fmtRange(from, to) {
 /** "All machines" or "Atos Q, CMM". */
 export const machinesLabel = (machines) => (allMachines(machines) ? 'All machines' : MACHINES.filter((m) => machines.includes(m)).join(', '));
 
-/** "08:00–16:30" or "Closed" for a schedule change. */
-export const changeHoursLabel = (c) => (c.closed ? 'Closed' : `${c.start}–${c.end}`);
+/** "8:00 am – 4:30 pm" for a day's {start, end} ('HH:MM'), or "Off". */
+export const dayHoursLabel = (h) => (h ? `${fmtHhmm(h.start)} – ${fmtHhmm(h.end)}` : 'Off');
+
+/** "6:00 am – 10:00 pm" or "Closed" for a schedule change. */
+export const changeHoursLabel = (c) => (c.closed ? 'Closed' : dayHoursLabel(c));

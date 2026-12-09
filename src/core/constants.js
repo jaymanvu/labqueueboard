@@ -21,7 +21,7 @@ export const STATUS_LABEL = {
 };
 
 /** Label for a task with no assignee. Never a status. */
-export const OPEN_LABEL = 'Open';
+export const OPEN_LABEL = 'Unassigned';
 
 export const DEFAULT_REASONS = ['First article', 'Tool change', 'Process change', 'Customer return', 'Re-check'];
 export const OTHER_REASON = 'Other';
