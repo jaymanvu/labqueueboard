@@ -5,6 +5,10 @@
 // Mouse: press on the card (not on a button or menu) and move. Touch: press and hold for a moment, then
 // move; a quick swipe still scrolls the page. While dragging, a copy follows the pointer and the other
 // cards slide apart to open a gap where it will land. Esc cancels.
+//
+// The gap only opens where the card can really land: queues keep In progress, Paused, then Waiting
+// (urgent above the rest), so a card is placed among the cards of its own kind (data-status and
+// data-urgent on each card), never above an urgent card it can't pass.
 
 const MOUSE_START_PX = 6;
 const TOUCH_HOLD_MS = 280;
@@ -14,6 +18,27 @@ const NEAR_ZONE_PX = 90;
 // Press here and a drag can't start (the title opens the card, so it may start a drag; the click after a drag is dropped).
 const NO_DRAG = 'button:not(.card-open), select, input, textarea, a, label, [contenteditable]';
 
+// Where a card sits in a queue's shown order: In progress, Paused, Waiting urgent, Waiting.
+const ORDER = { in_progress: 0, paused: 1 };
+export function orderOf(el) {
+  const status = el.getAttribute('data-status');
+  if (status in ORDER) return ORDER[status];
+  return el.getAttribute('data-urgent') === 'true' ? 2 : 3;
+}
+
+/**
+ * The card the dragged one will land just above (null = the end), kept inside the dragged card's own
+ * group: a waiting card goes among the waiting cards of the same urgency; a running or paused card
+ * stays where it is in its own column and goes to the end of its group in another column.
+ * cards: the column's cards in shown order, without the dragged one.
+ */
+export function landingBefore(d, isHome, cards, py) {
+  const mine = cards.filter((k) => k.order === d.order);
+  const afterGroup = cards.find((k) => k.order > d.order) || null;
+  if (!d.waiting) return isHome ? cards.find((k) => k.id === d.nextId) || null : afterGroup;
+  return mine.find((k) => py < k.mid) || afterGroup;
+}
+
 export function installDragDrop(root, { onDrop, onEnd }) {
   let pending = null;
   let drag = null;
@@ -21,7 +46,8 @@ export function installDragDrop(root, { onDrop, onEnd }) {
 
   const kidsOf = (zone, sy) => [...zone.children].map((el) => {
     const r = el.getBoundingClientRect();
-    return { el, top: r.top + sy, mid: r.top + sy + r.height / 2, id: el.hasAttribute('data-drag') ? el.getAttribute('data-drag') : null };
+    const id = el.hasAttribute('data-drag') ? el.getAttribute('data-drag') : null;
+    return { el, top: r.top + sy, mid: r.top + sy + r.height / 2, id, order: id ? orderOf(el) : null };
   });
 
   function begin(x, y) {
@@ -54,7 +80,7 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     const homeCards = homeInfo.kids.filter((k) => k.id);
     const at = homeCards.findIndex((k) => k.id === id);
     drag = {
-      id, kind, card, ghost, info, homeInfo, x, y, touch,
+      id, kind, card, ghost, info, homeInfo, x, y, touch, order: orderOf(card), waiting: card.getAttribute('data-status') === 'waiting',
       from: homeInfo.key,
       nextId: homeCards[at + 1] ? homeCards[at + 1].id : null,
       offX: x - rect.left, offY: y - rect.top, startLeft: rect.left, startTop: rect.top,
@@ -65,7 +91,16 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     update(x, y);
   }
 
+  // The column under the pointer, by where the columns were when the drag began. A column that is the
+  // drop target grows by one card (the gap), which pushes the columns below it down; its extra space only
+  // counts while it is already the target and the pointer is over no other column, or a card dragged
+  // over a column in the first row would keep landing there instead of in the column under the pointer.
   function zoneAt(px, py) {
+    const inside = (zi, extra) => px >= zi.left && px <= zi.right && py >= zi.top && py <= zi.bottom + extra;
+    const under = drag.info.find((zi) => inside(zi, 0));
+    if (under) return under;
+    const current = drag.target && drag.info.find((zi) => zi.key === drag.target.key);
+    if (current && inside(current, drag.gap)) return current;
     let best = null;
     let bestD = Infinity;
     for (const zi of drag.info) {
@@ -88,7 +123,7 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     let beforeId = null;
     if (zi) {
       const cards = zi.kids.filter((k) => k.id && k.el !== d.card);
-      const before = cards.find((k) => py < k.mid);
+      const before = landingBefore(d, zi === d.homeInfo, cards, py);
       beforeId = before ? before.id : null;
       if (before) insertAt = zi.kids.indexOf(before);
       // After the last card: everything that follows it (Done list, "Nothing here") moves down.

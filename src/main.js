@@ -6,8 +6,10 @@ import { probeFolder } from './store/folder/probe.js';
 import { createApp } from './app/app.js';
 import { createSession } from './app/session.js';
 import { foldFinished } from './app/fold.js';
-import { runDailyBackup } from './app/dailyBackup.js';
-import { tvView, fitTvColumns } from './views/tv.js';
+import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
+import { restorableBackups } from './core/backup.js';
+import { activePeople } from './views/shared.js';
+import { tvView, fitTv } from './views/tv.js';
 import { adminView } from './views/admin.js';
 import { jobsView } from './views/jobs.js';
 import { historyView } from './views/history.js';
@@ -17,13 +19,14 @@ import { settingsView, backupStatus } from './views/settings.js';
 import { taskListView } from './views/taskList.js';
 import { createFlip } from './views/flip.js';
 import { installDragDrop } from './views/dnd.js';
-import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel } from './views/setup.js';
+import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel, tvExitScreen } from './views/setup.js';
 
 const LOADING_LIMIT_MS = 10000;
 const JOBS_EVERY_MS = 5 * 60000;
 const ADMIN_IDLE_MS = 30 * 60000;
 const TEAM_RESET_MS = 10 * 60000;
 const RETRY_FOLDER_MS = 10000;
+const TV_EXIT_IDLE_MS = 60000;
 
 const root = document.getElementById('app');
 const lab = window.lab ? withFs(window.lab) : null;
@@ -94,10 +97,14 @@ async function chooseFolder(error = null, { fromBoard = false } = {}) {
   draw(false, error);
 }
 
-function chooseRole() {
+// fromBoard: opened from a running board (This PC, leaving TV, or "Use this PC as Team or TV instead"
+// on the PIN screen): stop the board so it doesn't draw over this screen, and offer the way back.
+function chooseRole({ fromBoard = false, cancelLabel } = {}) {
+  if (stopBoard) { stopBoard(); stopBoard = null; }
   screen(roleScreen({
     current: config.role,
     onPick: async (role) => { config = await lab.config.set({ role }); lab.reload(); },
+    onCancel: fromBoard ? () => lab.reload() : null, cancelLabel,
   }));
 }
 
@@ -124,11 +131,14 @@ async function startBoard(probe) {
     tabs: { tasklist: taskListView, jobs: jobsView, history: historyView, people: peopleView, settings: settingsView },
     backup: null,
     saveFile: (opts) => lab.saveFile(opts),
-    listBackups: async () => (await lab.fs.list('backups')).map((f) => f.name).filter((n) => /^board-\d{4}-\d{2}-\d{2}\.json$/.test(n)).sort().reverse(),
+    listBackups: async () => restorableBackups((await lab.fs.list('backups')).map((f) => f.name)),
+    saveBeforeRestore: () => saveBeforeRestore({ app, fs: lab.fs }),
     readBackup: (name) => lab.fs.readText(`backups/${name}`),
     openPcMenu: () => { ui.pcMenu = true; draw(); },
     lock: () => { ui.locked = true; draw(); },
     whoSwitch: () => { ui.who = true; draw(); },
+    // After a name is picked: back to the top, where "Using this PC: <name>" and My tasks are.
+    whoPicked: () => { ui.who = false; syncMe(); draw(); window.scrollTo(0, 0); },
     changePin: (oldPin, newPin) => app.changeAdminPin(oldPin, newPin),
   };
   ctx.run = (promise) => Promise.resolve(promise).then(
@@ -137,7 +147,7 @@ async function startBoard(probe) {
       const code = (e && (e.code || e.message)) || 'unknown error';
       if (code === 'folder-unavailable') ui.toast = "Couldn't save — the data folder can't be reached. Try again when it's back.";
       else if (code === 'read-only') ui.toast = 'This PC is read-only until the app is updated.';
-      else if (code === 'no-person') { ui.who = true; ui.toast = null; }
+      else if (code === 'no-person') { ui.who = 'to-save'; ui.toast = null; }
       else if (code === 'not-allowed' || code === 'not-yours') ui.toast = "That's not something this role can change.";
       else ui.toast = `Couldn't save — try again. (${code})`;
       draw();
@@ -145,13 +155,22 @@ async function startBoard(probe) {
   );
 
   // Leaving the TV or team role needs the admin PIN; with no PIN set yet there is nothing to check.
+  // On the TV the PIN screen goes back to the board after a minute without typing, so a stray
+  // Ctrl+Shift+Q can't leave the lab TV blank.
+  let tvExitTimer = null;
+  const armTvExitTimer = () => {
+    clearTimeout(tvExitTimer);
+    tvExitTimer = ui.tvExit && role === 'tv' ? setTimeout(() => { if (ui.tvExit) closeTvExit(); }, TV_EXIT_IDLE_MS) : null;
+  };
+  function closeTvExit() { ui.tvExit = false; ui.pinError = null; armTvExitTimer(); draw(); }
   async function leaveRole() {
-    if (!app.hasAdminPin()) { if (role === 'tv') await lab.setTvMode(false); chooseRole(); return; }
-    ui.tvExit = true; ui.pinError = null; draw();
+    if (!app.hasAdminPin()) { if (role === 'tv') await lab.setTvMode(false); chooseRole({ fromBoard: true }); return; }
+    ui.tvExit = true; ui.pinError = null; armTvExitTimer(); draw();
   }
   const syncMe = () => { const who = session.current(); if (app.state.me.userId !== who) app.setMe(who); };
   const activity = () => {
     lastActivity = Date.now();
+    if (ui.tvExit) armTvExitTimer();
     // If the name has timed out, forget it before this click runs, so it isn't credited to the last person.
     const before = app.state.me.userId;
     session.touch(); syncMe();
@@ -161,13 +180,53 @@ async function startBoard(probe) {
   window.addEventListener('keydown', (e) => {
     if (role === 'tv' && e.ctrlKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) leaveRole();
   });
+  // Esc, the same in every dialog: first cancel an edit in progress in the card panel, otherwise close the
+  // top-most dialog the way its Cancel / Close button would. Not while dragging: there Esc cancels the drag.
+  function onEscape(e) {
+    if (e.key !== 'Escape' || stopped || (dnd && dnd.active)) return;
+    const c = ui.card;
+    const close = (fn) => {
+      // Leaving a field that saves when you leave it (the due date) saves it, as clicking Close would.
+      const el = document.activeElement;
+      if (el && el !== document.body && typeof el.blur === 'function') el.blur();
+      fn(); draw();
+    };
+    if (ui.tvExit) return close(() => { ui.tvExit = false; ui.pinError = null; armTvExitTimer(); });
+    if (role === 'admin' && (ui.locked || !app.hasAdminPin())) return undefined; // the PIN screen can't be dismissed
+    if (ui.who) {
+      if (role === 'admin' && !session.current()) return undefined; // the admin must pick a name
+      return close(() => { ui.who = false; });
+    }
+    if (ui.pcMenu) return close(() => { ui.pcMenu = false; });
+    if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
+    if (ui.add) return close(() => { ui.add = null; });
+    if (ui.addItem) return close(() => { ui.addItem = null; });
+    if (c) {
+      const inner = ['confirmDelete', 'repeatEdit', 'jobEdit', 'renaming', 'editComment', 'editing'].find((k) => c[k]);
+      if (inner) {
+        e.preventDefault();
+        c[inner] = inner === 'confirmDelete' || inner === 'renaming' || inner === 'editing' ? false : null;
+        if (inner === 'editing') c.merging = false;
+        draw();
+        return undefined;
+      }
+      return close(() => { ui.card = null; });
+    }
+    if (ui.histCard) return close(() => { ui.histCard = null; });
+    return undefined;
+  }
+  window.addEventListener('keydown', onEscape, { capture: true });
   window.addEventListener('hashchange', () => draw());
   if (role === 'tv') lab.setTvMode(true);
 
   function boardView(now) {
     const hash = location.hash;
     if (role === 'admin' && hash === '#tv') {
-      return html`${tvView(app.state, { now, timedOut: ui.timedOut })}<button class="btn small exit-preview" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button>`;
+      // Drawn as the TV's 1920 x 1080 board scaled to fit (what any 16:9 TV shows), under a bar with the way back.
+      return html`<div class="tv-preview" data-tv-preview>
+        <div class="tv-preview-bar"><span>Preview: what the lab TV shows</span>
+          <button class="btn small exit-preview" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></div>
+        <div class="tv-stage">${tvView(app.state, { now, timedOut: ui.timedOut })}</div></div>`;
     }
     if (role === 'admin' && hash === '#team') return teamView(ctx, { previewAs: ui.previewPerson || '' });
     if (role === 'admin') return adminView(ctx);
@@ -176,19 +235,26 @@ async function startBoard(probe) {
   }
 
   function overlay() {
-    const people = app.state.people.filter((p) => p.active !== false);
+    const people = activePeople(app.state);
     if (ui.tvExit) {
+      const onSubmit = async (pin) => {
+        if (await app.checkAdminPin(pin)) {
+          await lab.setTvMode(false);
+          ui.tvExit = false; armTvExitTimer(); chooseRole({ fromBoard: true });
+        } else { ui.pinError = 'That PIN is not right.'; draw(); }
+      };
+      if (role === 'tv') return tvExitScreen({ error: ui.pinError, onCancel: closeTvExit, onSubmit });
       return pinScreen({
-        mode: 'unlock', error: ui.pinError,
-        onCancel: () => { ui.tvExit = false; draw(); },
-        onSubmit: async (pin) => {
-          if (await app.checkAdminPin(pin)) { await lab.setTvMode(false); ui.tvExit = false; chooseRole(); } else { ui.pinError = 'That PIN is not right.'; draw(); }
-        },
+        mode: 'unlock', error: ui.pinError, message: 'Changing how this PC is used needs the admin PIN.',
+        onCancel: closeTvExit, onSubmit,
       });
     }
+    // Chose Admin by mistake: a role with fewer rights needs no PIN. Offered while this PC hasn't been
+    // used as admin yet (no name chosen), not on the lock screen of a working admin PC.
+    const switchRole = () => chooseRole({ fromBoard: true, cancelLabel: 'Back to the PIN' });
     if (role === 'admin' && !app.hasAdminPin()) {
       return pinScreen({
-        mode: 'set', error: ui.pinError,
+        mode: 'set', error: ui.pinError, onSwitchRole: switchRole,
         onSubmit: async (pin, confirm) => {
           if (pin !== confirm) { ui.pinError = "The two PINs don't match."; draw(); return; }
           try { await app.setAdminPin(pin); ui.locked = false; ui.pinError = null; } catch (e) { ui.pinError = e.code === 'bad-pin' ? 'Use 4 to 8 digits.' : `Couldn't save the PIN (${e.code || e.message}).`; }
@@ -198,7 +264,7 @@ async function startBoard(probe) {
     }
     if (role === 'admin' && ui.locked) {
       return pinScreen({
-        mode: 'unlock', error: ui.pinError,
+        mode: 'unlock', error: ui.pinError, onSwitchRole: config.person ? null : switchRole,
         onSubmit: async (pin) => {
           if (await app.checkAdminPin(pin)) { ui.locked = false; ui.pinError = null; lastActivity = Date.now(); } else ui.pinError = 'That PIN is not right.';
           draw();
@@ -207,28 +273,29 @@ async function startBoard(probe) {
     }
     if (role === 'admin' && (!session.current() || ui.who)) {
       return whoScreen({
-        people, title: 'Which person are you?', note: 'Your name is recorded on the tasks you add and change.', allowAdd: true,
-        onPick: async (id) => { session.select(id); config = await lab.config.set({ person: id }); ui.who = false; syncMe(); draw(); },
+        people, title: 'Which person are you?', allowAdd: true,
+        note: ui.who === 'to-save' ? 'Choose your name to save this change.' : 'Your name is recorded on the tasks you add and change.',
+        onPick: async (id) => { session.select(id); config = await lab.config.set({ person: id }); ctx.whoPicked(); },
         onAdd: async (label) => {
-          const id = store.newId('people');
-          await app.addPerson({ userId: id, label });
-          session.select(id); config = await lab.config.set({ person: id }); ui.who = false; syncMe(); draw();
+          const id = await app.addPerson({ userId: store.newId('people'), label });
+          session.select(id); config = await lab.config.set({ person: id }); ctx.whoPicked();
         },
         onCancel: session.current() ? () => { ui.who = false; draw(); } : null,
       });
     }
     if (role === 'team' && ui.who) {
       return whoScreen({
-        people, onPick: (id) => { session.select(id); ui.who = false; syncMe(); draw(); },
+        people, note: ui.who === 'to-save' ? 'Choose your name to save this change.' : null,
+        onPick: (id) => { session.select(id); ctx.whoPicked(); },
         onCancel: () => { ui.who = false; draw(); },
       });
     }
     if (ui.pcMenu) {
       return pcPanel({
-        config, version,
+        config, version, needsPin: role !== 'admin' && app.hasAdminPin(),
         onRole: () => {
           ui.pcMenu = false;
-          if (role === 'admin') chooseRole(); else leaveRole();
+          if (role === 'admin') chooseRole({ fromBoard: true }); else leaveRole();
         },
         onFolder: () => { ui.pcMenu = false; chooseFolder(null, { fromBoard: true }); },
         onToggle: async (key, value) => {
@@ -259,6 +326,7 @@ async function startBoard(probe) {
     onEnd: ({ id, rect }) => { flip.hint(id, rect); draw(); },
   }) : null;
 
+  let whoOpen = false;
   function draw() {
     if (stopped) return;
     if (dnd && dnd.active) return; // redrawn when the drag ends
@@ -270,11 +338,15 @@ async function startBoard(probe) {
     flip.before();
     screen(html`${body}${overlay()}`);
     flip.after();
-    if (role === 'tv' || location.hash === '#tv') fitTvColumns(root);
+    // The name picker just opened: put focus on the first name, so the keyboard (and Esc) work in it.
+    const picker = root.querySelector('[data-who-dialog]');
+    if (picker && !whoOpen) { const first = picker.querySelector('[data-who], input'); if (first) first.focus(); }
+    whoOpen = Boolean(picker);
+    if (role === 'tv' || location.hash === '#tv') fitTv(root);
   }
 
   const unsubscribe = app.subscribe(() => { if (!stopped) draw(); });
-  stopBoard = () => { stopped = true; unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); };
+  stopBoard = () => { stopped = true; clearTimeout(tvExitTimer); unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); window.removeEventListener('keydown', onEscape, { capture: true }); };
   setTimeout(() => { if (!stopped) { ui.timedOut = true; draw(); } }, LOADING_LIMIT_MS);
   timers.push(setInterval(() => {
     if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) ui.locked = true;

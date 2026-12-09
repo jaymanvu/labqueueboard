@@ -4,6 +4,7 @@ import { fmtMinutes } from '../core/format.js';
 import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor } from '../core/jobs.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
 import { closeIcon } from './icons.js';
+import { activePeople } from './shared.js';
 import { historyRecords } from '../app/app.js';
 
 const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
@@ -101,7 +102,7 @@ export function addTaskDialog(ctx) {
     draw();
   }
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add" @keydown=${(e) => { if (e.key === 'Escape') close(); }}>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add">
       <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label="Close" data-cancel @click=${close}>${closeIcon}</button></div>
       <div class="big-field">Machine
         <div class="seg" role="group" aria-label="Machine">
@@ -126,8 +127,8 @@ export function addTaskDialog(ctx) {
         <strong>New job ${d.jobNumber} is not in the library yet</strong>
         <span>Enter its details and it is saved as a new job.</span>
         <div class="grid2">
-          <label class="field">Part name<input name="partName" .value=${f.partName} @input=${set('partName')}></label>
-          <label class="field">Cavities<input name="cavities" inputmode="numeric" .value=${f.cavities} @input=${set('cavities')}></label>
+          <label class="field">Part name<input name="partName" placeholder="required" .value=${f.partName} @input=${set('partName')}></label>
+          <label class="field">Cavities<input name="cavities" inputmode="numeric" placeholder="required" .value=${f.cavities} @input=${set('cavities')}></label>
           <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
           <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="blank = 0" .value=${f.setup} @input=${set('setup')}></label>
         </div>
@@ -146,7 +147,7 @@ export function addTaskDialog(ctx) {
           ${[...state.reasons, OTHER_REASON].map((r) => html`<option value=${r} ?selected=${r === f.reason}>${r}</option>`)}</select></label>
         <label class="big-field">Assign to<select name="assignee" .value=${f.assignee} @change=${set('assignee')}>
           <option value="" ?selected=${!f.assignee}>Open</option>
-          ${state.people.filter((p) => p.active !== false).map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>
+          ${activePeople(state).map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>
       </div>
       ${f.reason === OTHER_REASON ? html`<label class="big-field">Describe the reason<input name="reasonOther" .value=${f.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
       <div class="est-box">
@@ -157,7 +158,7 @@ export function addTaskDialog(ctx) {
       <div class="form-error" role="alert" data-form-error>${f.saveError || (shown ? shown[1] : '')}</div>
       <div class="actions">
         <button class="btn" type="button" @click=${close}>Cancel</button>
-        <button class="btn primary" type="button" data-submit ?disabled=${d.errors.length > 0 || f.busy} @click=${submit}>Add to ${f.machine} queue</button>
+        <button class="btn primary" type="button" data-submit ?disabled=${f.busy} @click=${submit}>Add to ${f.machine} queue</button>
       </div>
     </div></div>`;
 }

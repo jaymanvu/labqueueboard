@@ -19,7 +19,7 @@ export function waitingScreen({ folder, onPick }) {
     <button class="btn" data-pick-folder @click=${onPick}>Choose a different folder…</button>`);
 }
 
-export function roleScreen({ onPick, current }) {
+export function roleScreen({ onPick, current, onCancel = null, cancelLabel = 'Back to the board' }) {
   const opt = (role, title, text) => html`<button class="role-opt ${current === role ? 'on' : ''}" data-role=${role} @click=${() => onPick(role)}>
     <strong>${title}</strong><span>${text}</span></button>`;
   return shell('How is this PC used?', html`
@@ -27,45 +27,84 @@ export function roleScreen({ onPick, current }) {
       ${opt('team', 'Team member', 'See my tasks and the board, mark work complete, comment. Shared PCs ask "Who are you?".')}
       ${opt('admin', 'Admin', 'Add and route tasks, manage jobs, people and settings. Unlocked with the admin PIN.')}
       ${opt('tv', 'TV', 'Full-screen board, no controls. Leaving TV mode needs the admin PIN.')}
-    </div>`);
+    </div>
+    ${onCancel ? html`<div class="actions"><button class="btn" data-cancel-role @click=${onCancel}>${cancelLabel}</button></div>` : nothing}`);
 }
 
+/**
+ * "Who are you?" name picker. Drawn as a dialog over the board (not as a page of its own), so it is
+ * always in view wherever the page is scrolled. onCancel null: a name must be picked (admin first run).
+ */
 export function whoScreen({ people, title = 'Who are you?', note, allowAdd, onPick, onAdd, onCancel }) {
   let draft = '';
-  return shell(title, html`
-    ${note ? html`<p>${note}</p>` : nothing}
-    <div class="who-list">${people.map((p) => html`<button class="btn who" data-who=${p.id} @click=${() => onPick(p.id)}>${p.label}</button>`)}</div>
-    ${people.length ? nothing : html`<p class="status-note">Nobody is on the People list yet.${allowAdd ? '' : ' Ask the admin to add you on the People tab.'}</p>`}
-    ${allowAdd ? html`<div class="controls"><label class="field grow">Add my name<input name="newName" @input=${(e) => { draft = e.target.value; }}></label>
-      <button class="btn small primary" data-add-me @click=${() => draft.trim() && onAdd(draft.trim())}>Add</button></div>` : nothing}
-    ${onCancel ? html`<button class="link-btn" @click=${onCancel}>Cancel</button>` : nothing}`);
+  return html`<div class="overlay" @click=${(e) => { if (onCancel && e.target === e.currentTarget) onCancel(); }}>
+    <div class="dialog who-dialog" role="dialog" aria-modal="true" aria-labelledby="who-title" data-who-dialog>
+      <div class="top"><h2 id="who-title">${title}</h2>${onCancel ? html`<button class="btn small" data-cancel-who @click=${onCancel}>Cancel</button>` : nothing}</div>
+      ${note ? html`<p class="who-note" data-who-note>${note}</p>` : nothing}
+      <div class="who-list">${people.map((p) => html`<button class="btn who" data-who=${p.id} @click=${() => onPick(p.id)}>${p.label}</button>`)}</div>
+      ${people.length ? nothing : html`<p class="status-note">Nobody is on the People list yet.</p>`}
+      ${allowAdd ? html`<div class="controls"><label class="field grow">Add my name<input name="newName" @input=${(e) => { draft = e.target.value; }}></label>
+        <button class="btn small primary" data-add-me @click=${() => draft.trim() && onAdd(draft.trim())}>Add</button></div>`
+        : html`<p class="status-note" data-not-listed>Not on the list? Ask the admin to add you (People tab).</p>`}
+    </div></div>`;
 }
 
-export function pinScreen({ mode, error, onSubmit, onCancel }) {
+/**
+ * Admin PIN: set it (first admin) or enter it. message: why the PIN is asked for (default: to open the
+ * admin screens). onSwitchRole: offer "Use this PC as Team or TV instead" — a role with fewer rights,
+ * so it needs no PIN (for a PC that chose Admin by mistake).
+ */
+export function pinScreen({ mode, error, message, onSubmit, onCancel, onSwitchRole = null }) {
   const submit = (e) => {
     e.preventDefault();
     const f = e.target;
     onSubmit(f.pin.value, f.confirm ? f.confirm.value : null);
   };
+  const text = message || (mode === 'set'
+    ? 'Choose a 4–8 digit PIN. Anyone who knows it can use the admin screens on any PC.'
+    : 'Enter the admin PIN to open the admin screens.');
   return shell(mode === 'set' ? 'Set the admin PIN' : 'Admin PIN', html`
-    <p>${mode === 'set' ? 'Choose a 4–8 digit PIN. Anyone who knows it can use the admin screens on any PC.' : 'Enter the admin PIN to open the admin screens.'}</p>
+    <p data-pin-message>${text}</p>
+    ${mode === 'set' ? html`<p class="status-note" data-pin-whole-lab><strong>This PIN will be the admin PIN for the whole lab.</strong></p>` : nothing}
     <form @submit=${submit} class="pin-form">
       <label class="big-field">PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus></label>
       ${mode === 'set' ? html`<label class="big-field">Type it again<input name="confirm" type="password" inputmode="numeric" autocomplete="off"></label>` : nothing}
       ${error ? html`<p class="form-error" role="alert" data-pin-error>${error}</p>` : nothing}
       <div class="actions">${onCancel ? html`<button class="btn" type="button" @click=${onCancel}>Cancel</button>` : nothing}
         <button class="btn primary" type="submit" data-pin-submit>${mode === 'set' ? 'Set PIN' : 'Unlock'}</button></div>
-    </form>`);
+    </form>
+    ${onSwitchRole ? html`<p class="status-note switch-role">Chose Admin by mistake?
+      <button class="link-btn" type="button" data-switch-role @click=${onSwitchRole}>Use this PC as Team or TV instead</button></p>` : nothing}`);
+}
+
+/**
+ * Ctrl+Shift+Q on the TV: the admin PIN to leave TV mode, dark and large like the board. Cancel (or
+ * Esc, or a minute without typing — main.js) goes back to the board.
+ */
+export function tvExitScreen({ error, onSubmit, onCancel }) {
+  const submit = (e) => { e.preventDefault(); onSubmit(e.target.pin.value); };
+  return html`<div class="tv tv-pin" data-tv-pin>
+    <div class="tv-pin-card" role="dialog" aria-modal="true" aria-labelledby="tv-pin-title">
+      <h1 id="tv-pin-title">Leave TV mode?</h1>
+      <p data-pin-message>Enter the admin PIN to leave TV mode and change how this PC is used.</p>
+      <form @submit=${submit} class="pin-form">
+        <label class="big-field">Admin PIN<input name="pin" type="password" inputmode="numeric" autocomplete="off" autofocus></label>
+        ${error ? html`<p class="form-error" role="alert" data-pin-error>${error}</p>` : html`<p class="form-error"></p>`}
+        <div class="actions"><button class="btn" type="button" data-pin-cancel @click=${onCancel}>Cancel — back to the board</button>
+          <button class="btn primary" type="submit" data-pin-submit>Leave TV mode</button></div>
+      </form>
+      <p class="tv-pin-note">The board comes back by itself after a minute without typing.</p>
+    </div></div>`;
 }
 
 /** "This PC" panel: role, data folder, start with Windows, name reset on shared PCs. */
-export function pcPanel({ config, version, onRole, onFolder, onToggle, onClose }) {
+export function pcPanel({ config, version, needsPin = false, onRole, onFolder, onToggle, onClose }) {
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pc-title" data-pc-menu>
       <div class="top"><h2 id="pc-title">This PC</h2><button class="btn small" @click=${onClose}>Close</button></div>
       <p class="status-note">Data folder: <strong>${config.folder || '—'}</strong> · app version ${version || '—'}</p>
       <div class="controls">
-        <button class="btn" data-change-role @click=${onRole}>Change how this PC is used</button>
+        <button class="btn" data-change-role @click=${onRole}>Change how this PC is used${needsPin ? html` <span class="muted">(needs the admin PIN)</span>` : nothing}</button>
         <button class="btn" data-change-folder @click=${onFolder}>Change data folder…</button>
       </div>
       <label class="check"><input type="checkbox" data-start-windows .checked=${Boolean(config.startWithWindows)} @change=${(e) => onToggle('startWithWindows', e.target.checked)}> Start with Windows</label>

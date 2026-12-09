@@ -88,6 +88,11 @@ export function rankForMove(tasks, machine, taskId, dir) {
   return (neighbour + (beyond.rank ?? 0)) / 2;
 }
 
+/** Whether the up (dir -1) or down (dir 1) arrow can move the task: false at either end of its urgency group. */
+export function canMove(tasks, machine, taskId, dir) {
+  return rankForMove(tasks, machine, taskId, dir) !== null;
+}
+
 /**
  * Rank that puts a waiting task where it was dropped: just above `beforeId` in the queue's shown order
  * (null = the end). It stays inside its own urgency group, so a non-urgent task dropped among urgent

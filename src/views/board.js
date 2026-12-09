@@ -2,11 +2,11 @@ import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { MACHINES, STATUSES, STATUS_LABEL } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
-import { orderQueue, isDone } from '../core/tasks.js';
+import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags } from './shared.js';
+import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts } from './shared.js';
 import { upIcon, downIcon, openIcon, gripIcon } from './icons.js';
 
 function sourceOf(state, t) {
@@ -51,18 +51,19 @@ function moveTimePrompt(ctx, t) {
     </div></div>`;
 }
 
-function card(ctx, t, est) {
+function card(ctx, t, est, q) {
   const { app, ui, run, draw } = ctx;
   const state = app.state;
-  const people = state.people.filter((p) => p.active !== false || p.id === t.assignee);
+  const people = activePeople(state, t.assignee);
   const waiting = t.status === 'waiting';
   const src = sourceOf(state, t);
-  // Every live card can be dragged to another machine; only waiting ones change place within a queue.
-  return html`<article class="card draggable" data-task=${t.id} data-status=${t.status} data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id}>
+  // Every live card can be dragged to another machine; only waiting ones change place within a queue,
+  // and only among the waiting cards of the same urgency (the arrows at either end of that group are off).
+  return html`<article class="card draggable" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id}>
     <div class="mover">
       <span class="grip" title="Drag to move" aria-hidden="true">${gripIcon}</span>
-      <button class="icon-btn" data-up aria-label="Move up" ?disabled=${!waiting} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
-      <button class="icon-btn" data-down aria-label="Move down" ?disabled=${!waiting} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>
+      <button class="icon-btn" data-up aria-label="Move up" ?disabled=${!waiting || !canMove(q, t.machine, t.id, -1)} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
+      <button class="icon-btn" data-down aria-label="Move down" ?disabled=${!waiting || !canMove(q, t.machine, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>
     </div>
     <div class="card-main">
       <div class="card-top">
@@ -72,7 +73,7 @@ function card(ctx, t, est) {
         <span class="card-est" data-est>${fmtMinutes(est(t))}</span>
       </div>
       <div class="card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}</div>
-      <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}</div>
+      <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}${t.createdAt ? html`<span class="tag" data-assigned-tag>Assigned ${shortDate(t.createdAt)}</span>` : nothing}</div>
       ${ui.moveTime && ui.moveTime.id === t.id ? moveTimePrompt(ctx, t) : nothing}
       <div class="controls">
         <label class="field">Assigned
@@ -88,7 +89,7 @@ function card(ctx, t, est) {
           <select data-machine .value=${t.machine} @change=${(e) => pickMachine(ctx, t, e)}>
             ${MACHINES.map((m) => html`<option value=${m} ?selected=${m === t.machine}>${m}</option>`)}
           </select></label>
-        <button class="btn small" data-open-details @click=${() => { ui.card = { id: t.id }; draw(); }}>${openIcon} Open</button>
+        <button class="btn small" data-open-details @click=${() => { ui.card = { id: t.id }; draw(); }}>${openIcon} Details</button>
         <button class="btn small urgent-btn" data-urgent aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
         ${ui.confirmDelete === t.id
           ? html`<span class="confirm">Delete this task?
@@ -109,12 +110,11 @@ export function boardView(ctx) {
   const doneNow = state.tasks.filter((t) => isDone(t, state.completions).done);
   return html`<div class="board">${MACHINES.map((m) => {
     const q = orderQueue(live, m);
-    const running = q.filter((t) => t.status !== 'waiting').length;
     const done = doneNow.filter((t) => t.machine === m);
     return html`<section class="col" data-col=${m} data-drop=${m} data-drop-kind="machine">
       <div class="col-head"><h2>${m}</h2>
-        <div class="col-meta"><strong data-hours>${hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</strong> · ${running} running · ${q.length - running} waiting</div></div>
-      ${repeat(q, (t) => t.id, (t) => card(ctx, t, est))}
+        <div class="col-meta"><strong data-hours>${hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</strong> · <span data-counts>${queueCounts(q)}</span></div></div>
+      ${repeat(q, (t) => t.id, (t) => card(ctx, t, est, q))}
       ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       ${done.length ? html`<div class="done-list" data-done><div class="label">Done today</div>
         ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${nameOf(state, isDone(t, state.completions).by || t.assignee)}</span>

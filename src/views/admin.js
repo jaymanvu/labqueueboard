@@ -23,7 +23,9 @@ export function adminView(ctx) {
           </nav></div>
         <div class="top-right">
           <span class="status-note ${ctx.backup && ctx.backup.bad ? 'bad' : ''}" data-backup>${ctx.backup ? ctx.backup.text : ''}</span>
-          <button class="btn small" data-who-switch title="Change who is recorded on your changes" @click=${ctx.whoSwitch}>${nameOf(state, state.me.userId)}</button>
+          ${state.me.userId
+            ? html`<button class="btn small" data-who-switch title="Your name is recorded on the changes you make. Click to change it." @click=${ctx.whoSwitch}>You: <strong>${nameOf(state, state.me.userId)}</strong></button>`
+            : html`<button class="btn small primary" data-who-switch @click=${ctx.whoSwitch}>Choose your name</button>`}
           <span class="status-note">Preview:</span>
           <button class="btn small" data-preview="tv" @click=${() => { location.hash = 'tv'; }}>TV</button>
           <button class="btn small" data-preview="team" @click=${() => { location.hash = 'team'; }}>Team</button>

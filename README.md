@@ -16,7 +16,7 @@ data lives only in the data folder and its backups — never in git.
 |---|---|---|
 | **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Job library, History, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
 | **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use. |
-| **TV** | The lab TV | Full-screen board, no controls. **Ctrl+Shift+Q** and the admin PIN leave TV mode. |
+| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. |
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
@@ -30,6 +30,8 @@ The PIN stops mistakes, not a determined colleague: anyone could pick another pe
 3. Windows may say "Windows protected your PC" because the app isn't code-signed: click **More info → Run anyway**.
 4. First start: **Choose folder…** (the shared data folder) → **How is this PC used?** → for Admin, set the PIN
    (first time only) and pick or add your name. The app checks it can create, rename and delete files there.
+   Chose Admin by mistake? Until a name is picked, the PIN screen offers **Use this PC as Team or TV instead**
+   (a role with fewer rights needs no PIN).
 5. On the TV PC, tick **This PC → Start with Windows** so it opens full screen after a restart, and set the
    Windows power plan so the display never sleeps.
 
@@ -51,7 +53,9 @@ same time both survive; if two people edit the same description at once, both ve
 asks which to keep. Admin PCs also keep the last 14 daily backups on their own disk
 (`%AppData%\Lab Queue Board\backups`).
 
-**Restore:** Admin → Settings → Restore from a backup (keeps the current admin PIN).
+**Restore:** Admin → Settings → Restore from a backup (keeps the current admin PIN and backup status). It first saves
+the board as it was in `backups/before-restore-YYYY-MM-DD-HHMMSS.json` (never cleaned up automatically), which is
+listed there too, so a restore can be undone.
 
 **Forgotten PIN:** close the app on every PC, then remove the `adminPin` entry from `settings/app` in
 `board.json` (and any file in `changes/` that mentions `adminPin`). The next PC opened as Admin asks for a new

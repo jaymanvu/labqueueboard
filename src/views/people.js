@@ -1,13 +1,15 @@
 import { html, nothing } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
 import { OTHER_REASON } from '../core/constants.js';
 import { upIcon } from './icons.js';
+import { activePeople, plural } from './shared.js';
 
 /** People & reasons tab. */
 export function peopleView(ctx) {
   const { app, ui, draw, run, store } = ctx;
   const state = app.state;
   const p = (ui.people ||= { name: '', newReason: '', removing: null, reassignTo: '' });
-  const active = state.people.filter((x) => x.active !== false);
+  const active = activePeople(state);
   const addPerson = () => {
     const label = p.name.trim();
     if (!label) return;
@@ -15,9 +17,13 @@ export function peopleView(ctx) {
     p.name = '';
     run(app.addPerson({ userId: store.newId('people'), label }));
   };
-  const startRemove = (x) => {
-    if (!app.openWorkFor(x.id)) { run(app.removePerson(x.id)); return; }
-    p.removing = x.id; p.reassignTo = ''; draw();
+  // Always confirm: removing takes the person off every pick list. Open work goes to Open or to someone else.
+  const startRemove = (x) => { p.removing = x.id; p.reassignTo = ''; draw(); };
+  const remove = (x) => {
+    const to = p.reassignTo || null;
+    const self = x.id === state.me.userId;
+    p.removing = null;
+    run(app.removePerson(x.id, { reassignTo: to }).then(() => { if (self) ctx.whoSwitch(); }));
   };
   const reasons = state.reasons;
   const setReasons = (list) => run(app.setReasons(list));
@@ -30,19 +36,25 @@ export function peopleView(ctx) {
   return html`<div class="two-panels">
     <section class="panel">
       <div class="panel-head"><h2>People</h2>
-        <span class="status-note">Names for the Assign lists and the "Who are you?" picker on each PC.</span></div>
+        <span class="status-note">Names for the Assign lists and the "Who are you?" picker on each PC. Adding a removed name again brings that person back.</span></div>
       <div class="list">${active.map((x) => html`<div class="list-row" data-person=${x.id}>
         <span class="avatar" aria-hidden="true">${(x.label || '?').charAt(0).toUpperCase()}</span>
-        <span class="grow"><strong>${x.label}</strong><br><span class="status-note">${app.openWorkFor(x.id)} open items</span></span>
+        <span class="grow"><strong>${x.label}</strong><br><span class="status-note" data-open-count>${plural(app.openWorkFor(x.id), 'open item')}</span></span>
         <button class="btn small" data-remove-person aria-label="Remove ${x.label}" @click=${() => startRemove(x)}>Remove</button>
       </div>
-      ${p.removing === x.id ? html`<div class="confirm" data-remove-confirm>${x.label} has ${app.openWorkFor(x.id)} open items. Move them to
-        <select data-reassign .value=${p.reassignTo} @change=${(e) => { p.reassignTo = e.target.value; }}>
-          <option value="">Open (unassigned)</option>${active.filter((y) => y.id !== x.id).map((y) => html`<option value=${y.id}>${y.label}</option>`)}
-        </select>
-        <button class="btn small danger" data-confirm-remove @click=${() => { const to = p.reassignTo || null; p.removing = null; run(app.removePerson(x.id, { reassignTo: to })); }}>Remove ${x.label}</button>
-        <button class="btn small" @click=${() => { p.removing = null; draw(); }}>Cancel</button></div>` : nothing}`)}</div>
-      <div class="controls"><label class="field grow">Add a person<input name="personName" placeholder="Name" .value=${p.name} @input=${(e) => { p.name = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addPerson(); }}></label>
+      ${p.removing === x.id ? (() => {
+        const n = app.openWorkFor(x.id);
+        return html`<div class="confirm stack" data-remove-confirm>
+          <span>Remove ${x.label}? They leave the pick lists; their finished work and history keep their name.</span>
+          ${x.id === state.me.userId ? html`<span data-remove-self>You are using this PC as ${x.label}: you will be asked to choose another name.</span>` : nothing}
+          ${n ? html`<span>Move their ${plural(n, 'open item')} to
+            <select data-reassign .value=${p.reassignTo} @change=${(e) => { p.reassignTo = e.target.value; }}>
+              <option value="">Open (unassigned)</option>${active.filter((y) => y.id !== x.id).map((y) => html`<option value=${y.id}>${y.label}</option>`)}
+            </select></span>` : nothing}
+          <span class="controls"><button class="btn small danger" data-confirm-remove @click=${() => remove(x)}>Remove ${x.label}</button>
+            <button class="btn small" data-cancel-remove @click=${() => { p.removing = null; draw(); }}>Cancel</button></span></div>`;
+      })() : nothing}`)}</div>
+      <div class="controls"><label class="field grow">Add a person<input name="personName" placeholder="Name" .value=${live(p.name)} @input=${(e) => { p.name = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addPerson(); }}></label>
         <button class="btn small primary" data-add-person @click=${addPerson}>Add</button></div>
     </section>
     <section class="panel">
@@ -53,7 +65,7 @@ export function peopleView(ctx) {
         <button class="btn small" data-reason-remove aria-label="Remove ${r}" @click=${() => setReasons(reasons.filter((x) => x !== r))}>Remove</button>
       </div>`)}
         <div class="list-row" data-reason-other><span class="grow muted">${OTHER_REASON} (always last)</span></div></div>
-      <div class="controls"><label class="field grow">Add reason<input name="newReason" .value=${p.newReason} @input=${(e) => { p.newReason = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addReason(); }}></label>
+      <div class="controls"><label class="field grow">Add reason<input name="newReason" .value=${live(p.newReason)} @input=${(e) => { p.newReason = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addReason(); }}></label>
         <button class="btn small primary" data-add-reason @click=${addReason}>Add</button></div>
     </section>
   </div>`;

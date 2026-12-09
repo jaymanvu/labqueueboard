@@ -29,7 +29,10 @@ export const tests = {
     assert.equal(await page.locator('[data-new-job]').count(), 0);
     assert.equal(await page.locator('[data-missing] input').count(), 2);
     await page.fill('input[name="qty"]', '4');
-    assert.equal(await page.isDisabled('[data-submit]'), true);
+    // Add stays clickable and says what is missing (it used to be greyed out with no message).
+    await page.click('[data-submit]');
+    assert.match(await page.textContent('[data-form-error]'), /minutes per part/);
+    assert.equal(await page.locator('[data-dialog="add"]').count(), 1);
     await page.fill('[data-missing] input[name="tpp"]', '6');
     await shot(page, 'admin-add-missing');
     await page.click('[data-submit]');
@@ -44,9 +47,15 @@ export const tests = {
     await page.fill('input[name="job"]', '2240');
     await page.fill('input[name="qty"]', '4');
     await page.fill('[data-new-job] input[name="tpp"]', '10');
-    assert.equal(await page.isDisabled('[data-submit]'), true);
+    assert.equal(await page.getAttribute('[data-new-job] input[name="partName"]', 'placeholder'), 'required');
+    assert.equal(await page.getAttribute('[data-new-job] input[name="cavities"]', 'placeholder'), 'required');
+    // Add is never greyed out: a click names the first missing field.
+    await page.click('[data-submit]');
+    assert.match(await page.textContent('[data-form-error]'), /part name/);
     await page.fill('[data-new-job] input[name="partName"]', 'Cover');
-    assert.equal(await page.isDisabled('[data-submit]'), true);
+    await page.click('[data-submit]');
+    assert.match(await page.textContent('[data-form-error]'), /cavities/);
+    assert.equal(await page.evaluate(() => window.__fake.doc('jobs/2240')), null, 'nothing saved yet');
     await page.fill('[data-new-job] input[name="cavities"]', '2');
     assert.equal(await page.isDisabled('[data-submit]'), false);
     await shot(page, 'admin-add-new');
@@ -64,10 +73,10 @@ export const tests = {
     await page.fill('input[name="job"]', '2238');
     for (const bad of ['0', '', '2.5']) {
       await page.fill('input[name="qty"]', bad);
-      assert.equal(await page.isDisabled('[data-submit]'), true, `disabled for "${bad}"`);
       assert.match(await page.textContent('[data-form-error]'), /whole number/);
+      await page.click('[data-submit]');
+      assert.equal(await page.locator('[data-dialog="add"]').count(), 1, `still open for "${bad}"`);
     }
-    await page.click('[data-submit]', { force: true }).catch(() => {});
     assert.equal(await taskCount(page), before);
   },
   'shots convert to parts and an override sets the card estimate': async ({ open, assert }) => {

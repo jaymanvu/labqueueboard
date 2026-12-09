@@ -34,8 +34,9 @@ export const tests = {
     await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Booked for Friday.');
     await page.click('[data-add-comment]');
     await page.waitForSelector('[data-dialog="card"] .comment >> text=Booked for Friday.');
+    // The due date is saved when you leave the field (or press Enter), not on every change.
     await page.fill('[data-dialog="card"] input[name="dueDate"]', '2026-12-05');
-    await page.dispatchEvent('[data-dialog="card"] input[name="dueDate"]', 'change');
+    await page.press('[data-dialog="card"] input[name="dueDate"]', 'Enter');
     await page.waitForFunction(async () => (await window.__fake.doc('tasks/l1')).dueDate === '2026-12-05');
     await page.waitForSelector('.activity >> text=changed the due date');
     await shot(page, 'card-detail');
@@ -93,10 +94,11 @@ export const tests = {
     assert.equal(next.dueDate, '2027-03-02');
     assert.equal(next.assignee, 'alex');
   },
-  'the "new" dot shows on a card someone else commented on': async ({ open, assert }) => {
+  'the "New" chip shows on a card someone else commented on': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1, 'never opened, assigned and commented on by the lead');
-    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 0, 'an item Alex added for themselves has no dot');
+    assert.equal((await page.textContent('[data-my="l1"] [data-unread]')).trim(), 'New');
+    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 0, 'an item Alex added for themselves has no New chip');
     await page.click('[data-my="l1"] [data-open-card]');
     await page.click('[data-close-card]');
     await page.waitForFunction(() => !document.querySelector('[data-my="l1"] [data-unread]'), null, { timeout: 10000 });

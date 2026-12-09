@@ -116,3 +116,37 @@ export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
   ]);
   return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
+
+const BACKUP_FILE_RE = /^(?:board-(\d{4}-\d{2}-\d{2})|before-restore-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2}))\.json$/;
+
+/** File name of the copy of the board saved just before a restore (outside the daily board-* pattern, so it is never cleaned up). */
+export function beforeRestoreName(now) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `before-restore-${fmtIsoDate(now)}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+}
+
+/**
+ * The backups a restore can pick from, newest first: daily copies and copies saved before a restore.
+ * @returns {{name: string, label: string}[]}
+ */
+export function restorableBackups(names) {
+  const out = [];
+  for (const name of names) {
+    const m = BACKUP_FILE_RE.exec(name);
+    if (!m) continue;
+    if (m[1]) out.push({ name, key: `${m[1]} 99`, label: m[1] });
+    else out.push({ name, key: `${m[2]} ${m[3]}${m[4]}${m[5]}`, label: `${m[2]} ${m[3]}:${m[4]} · saved before a restore` });
+  }
+  return out.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0)).map(({ name, label }) => ({ name, label }));
+}
+
+/** What a snapshot holds, for the restore confirmation: machine tasks, Task List items, people, comments. */
+export function snapshotCounts(snap) {
+  const tasks = snap.tasks || [];
+  return {
+    machineTasks: tasks.filter((t) => t.machine !== TASK_LIST).length,
+    items: tasks.filter((t) => t.machine === TASK_LIST).length,
+    people: (snap.people || []).filter((p) => p.active !== false).length,
+    comments: (snap.comments || []).length,
+  };
+}

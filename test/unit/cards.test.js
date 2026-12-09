@@ -5,7 +5,7 @@ import { createApp, historyRecords } from '../../src/app/app.js';
 import { foldFinished } from '../../src/app/fold.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { TASK_LIST } from '../../src/core/constants.js';
-import { dueState, canEditField } from '../../src/core/cards.js';
+import { dueState, canEditField, dueFirst } from '../../src/core/cards.js';
 import { nextOccurrence } from '../../src/core/repeat.js';
 import { hashPin, verifyPin } from '../../src/core/pin.js';
 import { createSession } from '../../src/app/session.js';
@@ -33,6 +33,20 @@ test('dueState: overdue, due today or nothing', () => {
   assert.equal(dueState({ dueDate: '2026-12-09', status: 'waiting' }, '2026-12-08'), null);
   assert.equal(dueState({ dueDate: null, status: 'waiting' }, '2026-12-08'), null);
   assert.equal(dueState({ dueDate: '2026-12-01', status: 'done' }, '2026-12-08'), null);
+});
+
+test('dueFirst: overdue, then due today, else queue order; a completion never moves a card (team #12)', () => {
+  const tasks = [
+    { id: 'a', status: 'waiting', dueDate: null },
+    { id: 'b', status: 'waiting', dueDate: '2026-12-08' },
+    { id: 'c', status: 'waiting', dueDate: '2026-12-01' },
+    { id: 'd', status: 'in_progress', dueDate: '2026-12-09' },
+    { id: 'e', status: 'waiting', dueDate: '2026-11-30' },
+  ];
+  assert.deepEqual(dueFirst(tasks, '2026-12-08').map((t) => t.id), ['c', 'e', 'b', 'a', 'd']);
+  // Wrapped items, and the same order whether or not 'c' has just been completed by its assignee.
+  const items = tasks.map((t) => ({ t, done: { done: t.id === 'c' } }));
+  assert.deepEqual(dueFirst(items, '2026-12-08', (x) => x.t).map((x) => x.t.id), ['c', 'e', 'b', 'a', 'd']);
 });
 
 test('canEditField: admin edits all; the due date the admin set is read-only for the assignee', () => {

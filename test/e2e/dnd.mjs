@@ -110,6 +110,49 @@ export const tests = {
     await page.waitForFunction((id) => document.querySelector(`[data-task="${id}"]`).style.transform === '', waiting[1]);
     assert.deepEqual((await plain(page, 'Atos Q')).slice(0, 2), [waiting[1], waiting[0]]);
   },
+  '#4 Task List: a card dragged across a first-row person to someone in the second row lands with that person': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' }, { width: 1440, height: 1000 });
+    await page.click('[data-tab="tasklist"]');
+    const alex = await page.locator('[data-tl-group="alex"]').boundingBox();
+    const priya = await page.locator('[data-tl-group="priya"]').boundingBox();
+    assert.ok(priya.y > alex.y + alex.height - 1 && Math.abs(priya.x - alex.x) < 2, 'Priya sits right under Alex (two rows)');
+    // The path crosses Alex's group (which opens a gap and grows) and ends on Priya's group.
+    await mouseDrag(page, '[data-item="l3"] .tags', '[data-tl-group="priya"] .empty', 'above');
+    await page.waitForSelector('[data-tl-group="priya"] [data-item="l3"]');
+    assert.equal((await doc(page, 'tasks/l3')).assignee, 'priya');
+    assert.deepEqual(await tl(page, 'alex'), ['l1', 'l2']);
+  },
+  '#7 a dragged card opens its gap only below the urgent tasks, and lands there': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    assert.deepEqual(await col(page, 'Atos Q'), ['q1', 'q2', 'q3', 'q4']);
+    const a = await page.locator('[data-task="q4"] .card-sub').boundingBox();
+    const b = await page.locator('[data-task="q2"]').boundingBox();
+    await page.mouse.move(a.x + a.width / 2, a.y + 4);
+    await page.mouse.down();
+    await page.mouse.move(a.x + a.width / 2 + 4, a.y + 12, { steps: 2 });
+    await page.mouse.move(b.x + b.width / 2, b.y + 6, { steps: 12 }); // over the top of the urgent card
+    await page.waitForTimeout(250);
+    const shift = (id) => page.evaluate((x) => document.querySelector(`[data-task="${x}"]`).style.transform, id);
+    assert.equal(await shift('q2'), '', 'the urgent card stays put');
+    assert.match(await shift('q3'), /translateY\(\d/, 'the gap opens above the first non-urgent card');
+    await page.mouse.up();
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-col="Atos Q"] [data-drag]')].map((e) => e.dataset.drag).join() === 'q1,q2,q4,q3');
+  },
+  '#7 arrows that cannot move the card are off': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    const off = (sel) => page.locator(sel).isDisabled();
+    assert.equal(await off('[data-task="q1"] [data-up]'), true, 'in progress');
+    assert.equal(await off('[data-task="q2"] [data-up]'), true, 'first urgent');
+    assert.equal(await off('[data-task="q2"] [data-down]'), true, 'urgent stays above the rest');
+    assert.equal(await off('[data-task="q3"] [data-up]'), true, 'can\'t pass the urgent card');
+    assert.equal(await off('[data-task="q3"] [data-down]'), false);
+    assert.equal(await off('[data-task="q4"] [data-up]'), false);
+    assert.equal(await off('[data-task="q4"] [data-down]'), true, 'last');
+    await page.click('[data-tab="tasklist"]');
+    assert.equal(await off('[data-item="l1"] [data-up]'), true);
+    assert.equal(await off('[data-item="l1"] [data-down]'), false);
+    assert.equal(await off('[data-item="l2"] [data-down]'), true);
+  },
   'Task List cards: Mark complete, Open, Reopen; the title can be renamed': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');

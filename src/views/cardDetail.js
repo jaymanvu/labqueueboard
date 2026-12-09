@@ -1,10 +1,12 @@
 import { html, nothing } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
 import { STATUS_LABEL, TASK_LIST } from '../core/constants.js';
-import { canEditField } from '../core/cards.js';
+import { canEditField, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
-import { repeatLabel } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, cardTags, jobLine } from './shared.js';
+import { repeatLabel, sameRepeat } from '../core/repeat.js';
+import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural } from './shared.js';
+import { repeatFields, repeatFromFields } from './taskList.js';
 import { closeIcon, checkIcon, editIcon } from './icons.js';
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
@@ -31,7 +33,54 @@ export function cardDetail(ctx) {
     run(merging ? app.resolveDescription(t.id, text) : app.updateCard(t.id, { description: text }, { descBase: c.base }));
   };
   const conflicts = t.descriptionConflicts || [];
-  const people = state.people.filter((p) => p.active !== false);
+  const people = activePeople(state);
+  // Due date: saved when the person leaves the field or presses Enter, not on every keystroke, so a
+  // half-typed year (0002, 0020, 0202…) is never saved. Unchanged or impossible dates are not saved.
+  const saveDue = (input) => {
+    const v = input.value || null;
+    if ((input.validity && input.validity.badInput) || !validDueDate(v)) {
+      input.value = t.dueDate || '';
+      c.dueError = true; draw();
+      return;
+    }
+    if (c.dueError) { c.dueError = false; draw(); }
+    if (v === (t.dueDate || null) || (c.dueSent !== undefined && v === c.dueSent)) return;
+    c.dueSent = v;
+    run(app.updateCard(t.id, { dueDate: v }).finally(() => { c.dueSent = undefined; }));
+  };
+  // Repeat: the admin (any item) or the person who added the item can change it here.
+  const startRepeatEdit = () => {
+    const r = t.repeat || { every: 90, unit: 'days', from: 'completion' };
+    c.repeatEdit = { on: true, every: String(r.every), unit: r.unit, from: r.from, tried: false };
+    draw();
+  };
+  const repeatEditor = () => {
+    const r = c.repeatEdit;
+    const set = (k) => (e) => { r[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; draw(); };
+    const typed = r.on ? repeatFromFields(r, t.dueDate || null) : { repeat: null, error: null };
+    const save = () => {
+      r.tried = true;
+      if (typed.error) { draw(); return; }
+      c.repeatEdit = null;
+      if (sameRepeat(typed.repeat, t.repeat)) { draw(); return; }
+      run(app.updateCard(t.id, { repeat: typed.repeat }));
+    };
+    return html`<div class="repeat-edit" data-repeat-edit>
+      <label class="check"><input type="checkbox" name="repeatOn" .checked=${r.on} @change=${set('on')}> Repeat</label>
+      ${r.on ? repeatFields(r, set) : html`<p class="status-note">Off: no new item is made when this one is completed.</p>`}
+      ${r.tried && typed.error ? html`<p class="form-error" role="alert" data-repeat-error>${typed.error}</p>` : nothing}
+      <div class="controls"><button class="btn small primary" data-save-repeat @click=${save}>Save</button>
+        <button class="btn small" data-cancel-repeat @click=${() => { c.repeatEdit = null; draw(); }}>Cancel</button></div>
+    </div>`;
+  };
+  const addComment = () => {
+    const text = (c.comment || '').trim();
+    if (!text || c.posting) return;
+    c.posting = true; draw();
+    // The box is emptied once the comment is saved; if saving needs a name first, the text stays.
+    run(app.addComment(t.id, text).finally(() => { c.posting = false; })
+      .then(() => { if ((c.comment || '').trim() === text) c.comment = ''; draw(); }));
+  };
   const saveTitle = () => {
     const title = (c.titleDraft || '').trim();
     if (!title) return;
@@ -53,8 +102,8 @@ export function cardDetail(ctx) {
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="card-title" data-dialog="card">
       <div class="top">${c.renaming
-        ? html`<div class="rename"><input name="title" aria-label="Title" .value=${c.titleDraft} @input=${(e) => { c.titleDraft = e.target.value; }}
-              @keydown=${(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') { c.renaming = false; draw(); } }}>
+        ? html`<div class="rename"><input name="title" aria-label="Title" .value=${live(c.titleDraft)} @input=${(e) => { c.titleDraft = e.target.value; }}
+              @keydown=${(e) => { if (e.key === 'Enter') saveTitle(); }}>
             <button class="btn small primary" data-save-title @click=${saveTitle}>Save</button>
             <button class="btn small" @click=${() => { c.renaming = false; draw(); }}>Cancel</button></div>`
         : html`<h2 id="card-title">${cardTitle(state, t)}</h2>
@@ -75,10 +124,14 @@ export function cardDetail(ctx) {
         <dt>Assigned to</dt><dd>${nameOf(state, t.assignee)}</dd>
         <dt>Assigned</dt><dd data-assigned-date>${shortDate(t.createdAt)} by ${nameOf(state, t.createdBy)}</dd>
         <dt>Due</dt><dd>${can('dueDate')
-          ? html`<input type="date" name="dueDate" .value=${t.dueDate || ''} @change=${(e) => run(app.updateCard(t.id, { dueDate: e.target.value || null }))}>`
-          : html`<span data-due-readonly>${t.dueDate ? shortDate(t.dueDate) : 'No due date'}</span>${isItem && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
+          ? html`<input type="date" name="dueDate" min=${DUE_MIN} max=${DUE_MAX} .value=${t.dueDate || ''}
+              @blur=${(e) => saveDue(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveDue(e.target); }}>
+            ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>That isn't a real date, so the due date was not changed.</span>` : nothing}`
+          : html`<span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
         <dt>Completed</dt><dd data-completed-date>${done.done ? stamp(done.at) : '—'}</dd>
-        ${isItem ? html`<dt>Repeat</dt><dd>${t.repeat ? html`${repeatLabel(t.repeat)} ${can('repeat') ? html`<button class="link-btn" data-stop-repeat @click=${() => run(app.stopRepeat(t.id))}>Stop repeating</button>` : nothing}` : 'Off'}</dd>` : nothing}
+        ${isItem ? html`<dt>Repeat</dt><dd data-repeat-row>${c.repeatEdit ? repeatEditor() : html`<span data-repeat-value>${t.repeat ? repeatLabel(t.repeat) : 'Off'}</span>
+          ${can('repeat') ? html` <button class="link-btn" data-change-repeat @click=${startRepeatEdit}>${t.repeat ? 'Change…' : 'Make it repeat…'}</button>
+            ${t.repeat ? html`<button class="link-btn" data-stop-repeat @click=${() => run(app.stopRepeat(t.id))}>Stop repeating</button>` : nothing}` : nothing}`}</dd>` : nothing}
       </dl>
 
       <section class="detail-block">
@@ -96,7 +149,7 @@ export function cardDetail(ctx) {
         </div>` : nothing}
         ${c.editing ? html`
           ${changedUnderneath ? html`<p class="form-error" data-changed-underneath>Someone else just changed this description. Saving keeps both versions so you can choose.</p>` : nothing}
-          <textarea name="description" rows="6" .value=${c.draft} @input=${(e) => { c.draft = e.target.value; }}></textarea>
+          <textarea name="description" rows="6" .value=${live(c.draft)} @input=${(e) => { c.draft = e.target.value; }}></textarea>
           <div class="actions"><button class="btn" @click=${() => { c.editing = false; c.merging = false; draw(); }}>Cancel</button><button class="btn primary" data-save-desc @click=${saveDesc}>Save</button></div>`
         : html`<p class="desc" data-desc>${t.description || html`<span class="muted">No description.</span>`}</p>`}
       </section>
@@ -107,11 +160,15 @@ export function cardDetail(ctx) {
         <label class="field">Status<select data-item-status .value=${done.done ? 'done' : t.status} @change=${(e) => run(app.setStatus(t.id, e.target.value))}>
           ${['waiting', 'in_progress', 'paused', 'done'].map((s) => html`<option value=${s} ?selected=${s === (done.done ? 'done' : t.status)}>${STATUS_LABEL[s]}</option>`)}</select></label>
         <button class="btn small urgent-btn" aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
-        <button class="btn small" data-delete-item @click=${() => { ui.card = null; run(app.deleteTask(t.id)); }}>Delete</button>
+        ${c.confirmDelete
+          ? html`<span class="confirm push-right" data-delete-confirm>Delete this item${comments.length ? ` and its ${plural(comments.length, 'comment')}` : ''}?
+              <button class="btn small danger" data-confirm-delete-item @click=${() => { ui.card = null; run(app.deleteTask(t.id)); }}>Delete item</button>
+              <button class="btn small" data-cancel-delete-item @click=${() => { c.confirmDelete = false; draw(); }}>Cancel</button></span>`
+          : html`<button class="btn small push-right" data-delete-item @click=${() => { c.confirmDelete = true; draw(); }}>Delete</button>`}
       </div></section>` : nothing}
 
       ${(t.dueLog || []).length ? html`<section class="detail-block"><h3>Activity</h3>
-        <ul class="activity">${t.dueLog.map((e) => html`<li>${stamp(e.at)} · ${nameOf(state, e.by)} changed the due date from ${e.from ? shortDate(e.from) : 'none'} to ${e.to ? shortDate(e.to) : 'none'}</li>`)}</ul></section>` : nothing}
+        <ul class="activity">${t.dueLog.map((e) => html`<li>${stamp(e.at)} · ${nameOf(state, e.by)} changed the due date from ${e.from ? dateLabel(e.from) : 'none'} to ${e.to ? dateLabel(e.to) : 'none'}</li>`)}</ul></section>` : nothing}
 
       <section class="detail-block">
         <h3>Comments</h3>
@@ -120,15 +177,16 @@ export function cardDetail(ctx) {
             ${x.by === state.me.userId ? html`<button class="link-btn" data-edit-comment @click=${() => { c.editComment = { id: x.id, text: x.text }; draw(); }}>Edit</button>` : nothing}
             ${x.by === state.me.userId || app.role === 'admin' ? html`<button class="link-btn" data-delete-comment @click=${() => run(app.deleteComment(x.id))}>Delete</button>` : nothing}</div>
           ${c.editComment && c.editComment.id === x.id
-            ? html`<textarea rows="3" .value=${c.editComment.text} @input=${(e) => { c.editComment.text = e.target.value; }}></textarea>
+            ? html`<textarea rows="3" name="editComment" .value=${live(c.editComment.text)} @input=${(e) => { c.editComment.text = e.target.value; }}></textarea>
               <div class="actions"><button class="btn small" @click=${() => { c.editComment = null; draw(); }}>Cancel</button>
                 <button class="btn small primary" data-save-comment @click=${() => { const { id, text } = c.editComment; c.editComment = null; run(app.editComment(id, text)); }}>Save</button></div>`
             : html`<p>${x.text}</p>`}
         </div>`)}
         ${comments.length ? nothing : html`<p class="empty">No comments yet.</p>`}</div>
-        ${state.me.userId ? html`<textarea name="comment" rows="3" placeholder="Write a comment…" .value=${c.comment || ''} @input=${(e) => { c.comment = e.target.value; }}></textarea>
-          <div class="actions"><button class="btn primary small" data-add-comment @click=${() => { const text = (c.comment || '').trim(); if (!text) return; c.comment = ''; run(app.addComment(t.id, text)); }}>Add comment</button></div>`
-          : html`<p class="status-note">Choose who you are to comment.</p>`}
+        ${state.me.userId ? html`<textarea name="comment" rows="3" placeholder="Write a comment…" .value=${live(c.comment || '')} @input=${(e) => { c.comment = e.target.value; }}></textarea>
+          <div class="actions"><button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
+          : html`<div class="controls" data-need-who><span class="status-note">To comment, first choose who you are.${c.comment ? ' What you typed is kept.' : ''}</span>
+              <button class="btn small primary" data-choose-who @click=${() => ctx.whoSwitch()}>Choose who you are</button></div>`}
       </section>
     </div></div>`;
 }
@@ -148,7 +206,7 @@ export function historyDetail(ctx) {
       ${(r.descriptionConflicts || []).length ? html`<section class="detail-block" data-history-conflicts><h3>Other versions of the description</h3>
         ${r.descriptionConflicts.map((v) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, v.by)}</strong><span class="status-note">${stamp(v.at)}</span></div><p>${v.text}</p></div>`)}</section>` : nothing}
       ${(r.dueLog || []).length ? html`<section class="detail-block" data-history-duelog><h3>Due date changes</h3>
-        ${r.dueLog.map((d) => html`<p class="status-note">${stamp(d.at)} · ${nameOf(state, d.by)}: ${d.from ? shortDate(d.from) : 'none'} → ${d.to ? shortDate(d.to) : 'none'}</p>`)}</section>` : nothing}
+        ${r.dueLog.map((d) => html`<p class="status-note">${stamp(d.at)} · ${nameOf(state, d.by)}: ${d.from ? dateLabel(d.from) : 'none'} → ${d.to ? dateLabel(d.to) : 'none'}</p>`)}</section>` : nothing}
       <section class="detail-block"><h3>Comments</h3>${(r.comments || []).map((x) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}</span></div><p>${x.text}</p></div>`)}
         ${(r.comments || []).length ? nothing : html`<p class="empty">No comments.</p>`}</section>
     </div></div>`;

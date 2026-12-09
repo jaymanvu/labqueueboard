@@ -20,6 +20,16 @@ export function dueState(task, todayIso, completions) {
 }
 
 /**
+ * My tasks order: overdue first, then due today, otherwise as given (the queue order). A completion is
+ * left out on purpose: finishing a card must not move it, or the next card slides under the finger and
+ * a double tap finishes that one too. taskOf: the task of each item.
+ */
+export function dueFirst(items, todayIso, taskOf = (x) => x) {
+  const rank = (x) => ({ overdue: 0, today: 1 })[dueState(taskOf(x), todayIso, null)] ?? 2;
+  return items.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x);
+}
+
+/**
  * Who may change which card field. Admin: everything. Team member: on Task List items assigned to
  * them, the description and comments; the due date and repeat only on items they added themselves
  * (a due date the admin set stays fixed — they comment to ask for a new one). Machine tasks: nothing.
@@ -36,4 +46,20 @@ export function canEditField(field, task, { role, me }) {
   if (field === 'description') return true;
   if (field === 'dueDate' || field === 'repeat') return task.createdBy === me;
   return false;
+}
+
+/** The range a due date may take (the date picker's min and max). */
+export const DUE_MIN = '2000-01-01';
+export const DUE_MAX = '2100-12-31';
+
+/**
+ * True for no due date (null or '') or a real 'YYYY-MM-DD' calendar date between DUE_MIN and DUE_MAX.
+ * Half-typed dates from the date picker (year 0002, 152026) are refused.
+ */
+export function validDueDate(v) {
+  if (v === null || v === undefined || v === '') return true;
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v) || v < DUE_MIN || v > DUE_MAX) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
 }

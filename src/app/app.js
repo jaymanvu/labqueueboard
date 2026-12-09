@@ -1,6 +1,6 @@
 import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME } from '../core/constants.js';
-import { canEditField, isTaskList } from '../core/cards.js';
-import { nextOccurrence } from '../core/repeat.js';
+import { canEditField, isTaskList, validDueDate } from '../core/cards.js';
+import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
@@ -322,8 +322,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       task(id);
       await store.updateDoc(`tasks/${id}`, { excludeFromHistory: excluded });
     },
+    /**
+     * Add a person; returns their id. Adding the name of someone who was removed brings them back
+     * (same id, so their past work shows their name again) instead of making a second entry.
+     */
     async addPerson({ userId, label }) {
-      await store.setDoc(`people/${userId}`, { label, active: true });
+      adminOnly();
+      const name = String(label || '').trim();
+      if (!name) throw err('bad-name');
+      const removed = state.people.find((p) => p.active === false && String(p.label || '').toLowerCase() === name.toLowerCase());
+      if (removed) { await store.updateDoc(`people/${removed.id}`, { active: true }); return removed.id; }
+      await store.setDoc(`people/${userId}`, { label: name, active: true });
+      return userId;
     },
     /** Unfinished machine tasks and Task List items assigned to this person. */
     openWorkFor(userId) {
@@ -365,9 +375,15 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const keepComments = new Set((snap.comments || []).map((c) => c.id));
       for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
-      // The admin PIN belongs to the lab, not to the backup's moment in time: keep the current one.
-      const currentPin = state.settings.adminPin;
-      await store.setDoc('settings/app', { ...(snap.settings || {}), ...(currentPin ? { adminPin: currentPin } : {}) });
+      // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:
+      // keep the current ones (otherwise the header would say no backup has run yet).
+      const cur = state.settings || {};
+      await store.setDoc('settings/app', {
+        ...(snap.settings || {}),
+        ...(cur.adminPin ? { adminPin: cur.adminPin } : {}),
+        ...(cur.lastDailyBackupAt ? { lastDailyBackupAt: cur.lastDailyBackupAt } : {}),
+        lastArchiveError: cur.lastArchiveError ?? null,
+      });
       for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
       for (const t of s.tasks) if (!keepTasks.has(t.id)) await store.deleteDoc(`tasks/${t.id}`);
       for (const p of s.people) if (!keepPeople.has(p.id)) await store.deleteDoc(`people/${p.id}`);
@@ -397,6 +413,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       requirePerson();
       if (!isAdmin() && assignee !== me.userId) throw err('not-yours');
       if (!title || !String(title).trim()) throw err('bad-title');
+      if (!validDueDate(dueDate)) throw err('bad-date');
+      const badRepeat = repeatProblem(repeat, dueDate);
+      if (badRepeat) throw err(badRepeat);
       const jn = await ensureJobForItems(jobNumber, newJobPart);
       const id = store.newId('tasks');
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === (assignee || null));
@@ -412,6 +431,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     /**
      * Change card fields (title, description, dueDate, repeat) as the role allows. A description save
      * carries the version it started from (descBase), so a clash with someone else's edit is kept.
+     * An unchanged due date is neither saved nor logged; a date outside 2000-2100 is refused.
      */
     async updateCard(id, patch, { descBase, newJobPart = null } = {}) {
       requirePerson();
@@ -429,14 +449,22 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if ('jobNumber' in out) out.jobNumber = await ensureJobForItems(out.jobNumber, newJobPart);
       if ('dueDate' in out) {
         out.dueDate = out.dueDate || null;
-        out.dueLog = [...(t.dueLog || []), { at: iso(), by: me.userId, from: t.dueDate || null, to: out.dueDate }];
+        if (!validDueDate(out.dueDate)) throw err('bad-date');
+        if (out.dueDate === (t.dueDate || null)) delete out.dueDate;
+        else out.dueLog = [...(t.dueLog || []), { at: iso(), by: me.userId, from: t.dueDate || null, to: out.dueDate }];
+      }
+      const dueAfter = 'dueDate' in out ? out.dueDate : (t.dueDate || null);
+      if ('repeat' in out) {
+        const bad = repeatProblem(out.repeat, dueAfter);
+        if (bad) throw err(bad);
       }
       if ('description' in out) {
         out.descBase = descBase !== undefined ? descBase : (t.descriptionRev ?? null);
         out.descriptionBy = me.userId;
       }
       if ('repeat' in out && out.repeat && !t.seriesId) out.seriesId = t.id;
-      if ('repeat' in out) out.repeat = withAnchor(out.repeat, out.dueDate ?? t.dueDate);
+      if ('repeat' in out) out.repeat = withAnchor(out.repeat, dueAfter);
+      if (!Object.keys(out).length) return;
       await store.updateDoc(`tasks/${id}`, out);
     },
     /** After a clash, save the text the person settled on and clear the kept versions. */
