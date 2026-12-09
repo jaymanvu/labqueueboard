@@ -1,11 +1,11 @@
-import { DEFAULT_REASONS, TASK_LIST } from '../core/constants.js';
+import { DEFAULT_REASONS, TASK_LIST, MACHINES } from '../core/constants.js';
 import { canEditField, isTaskList } from '../core/cards.js';
 import { nextOccurrence } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
 import { estimateFor, historyStats } from '../core/estimate.js';
-import { rankAtEnd, rankForMove, rankBefore, isDone, toHistoryRecord } from '../core/tasks.js';
+import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -193,14 +193,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`tasks/${id}`, patch);
       if (status === 'done' && t.repeat) await app.createNextRepeat(id);
     },
-    async setAssignee(id, userId) {
+    /** beforeId (Task List items): drop the item just above that one in the new person's list; null = the end. */
+    async setAssignee(id, userId, { beforeId } = {}) {
       adminOnly();
       const t = task(id);
       // Clear the previous assignee's completion entry so it can't count again if the task comes back.
       if (t.assignee && t.assignee !== (userId || null)) await removeCompletion(t);
       const patch = { assignee: userId || null, assignedAt: iso(), assignedBy: me.userId };
       if (isTaskList(t) && (userId || null) !== t.assignee) {
-        patch.rank = rankAtEnd(state.tasks.filter((x) => isTaskList(x) && x.assignee === (userId || null)), TASK_LIST, t.urgent);
+        const theirs = state.tasks.filter((x) => isTaskList(x) && x.assignee === (userId || null) && x.id !== id);
+        patch.rank = beforeId !== undefined && t.status === 'waiting'
+          ? rankAt([...theirs, { ...t, assignee: userId || null }], TASK_LIST, id, beforeId)
+          : rankAtEnd(theirs, TASK_LIST, t.urgent);
       }
       await store.updateDoc(`tasks/${id}`, patch);
     },
@@ -209,7 +213,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, patch);
     },
     /** Move a task to another machine. If its job has no time there, `times` must supply it. */
-    async setMachine(id, machine, { times = null } = {}) {
+    async setMachine(id, machine, { times = null, beforeId } = {}) {
       adminOnly();
       const t = task(id);
       if (isTaskList(t) || machine === TASK_LIST) throw err('not-allowed');
@@ -219,7 +223,39 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (!times) throw err('time-missing');
         await app.updateJob(t.jobNumber, { [groupFor(machine, job)]: times });
       }
-      await store.updateDoc(`tasks/${id}`, { machine, rank: rankAtEnd(state.tasks, machine, t.urgent) });
+      const others = state.tasks.filter((x) => x.id !== id);
+      const rank = beforeId !== undefined && t.status === 'waiting'
+        ? rankAt([...others, { ...t, machine }], machine, id, beforeId)
+        : rankAtEnd(others, machine, t.urgent);
+      await store.updateDoc(`tasks/${id}`, { machine, rank });
+    },
+    /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
+    async moveTo(id, beforeId) {
+      adminOnly();
+      const t = task(id);
+      if (t.status !== 'waiting') return false;
+      const rank = rankAt(queueTasks(t), t.machine, id, beforeId);
+      if (rank === null || rank === t.rank) return false;
+      await store.updateDoc(`tasks/${id}`, { rank });
+      return true;
+    },
+    /**
+     * A card dropped by drag and drop. Board: `to` is a machine. Task List: `to` is a person id, or null
+     * for Open. beforeId is the card it was dropped above (null = the end). A job with no time on the new
+     * machine throws 'time-missing' unless `times` is given, as with setMachine.
+     */
+    async dropTask(id, { to, beforeId = null, times = null }) {
+      adminOnly();
+      const t = task(id);
+      if (isDone(t, state.completions).done) return false;
+      if (isTaskList(t)) {
+        if (to === TASK_LIST || MACHINES.includes(to)) throw err('not-allowed');
+        if ((to || null) !== (t.assignee || null)) { await app.setAssignee(id, to || null, { beforeId }); return true; }
+        return app.moveTo(id, beforeId);
+      }
+      if (!MACHINES.includes(to)) throw err('not-allowed');
+      if (to !== t.machine) { await app.setMachine(id, to, { times, beforeId }); return true; }
+      return app.moveTo(id, beforeId);
     },
     async toggleUrgent(id) {
       adminOnly();

@@ -45,7 +45,7 @@ test('canEditField: admin edits all; the due date the admin set is read-only for
   assert.equal(canEditField('description', byAdmin, { role: 'team', me: 'alex' }), true);
   assert.equal(canEditField('description', own, { role: 'team', me: 'sam' }), false);
   assert.equal(canEditField('description', machine, { role: 'team', me: 'alex' }), false);
-  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), true, 'their own item: yes');
   assert.equal(canEditField('repeat', own, { role: 'team', me: 'alex' }), true);
   assert.equal(canEditField('repeat', byAdmin, { role: 'team', me: 'alex' }), false);
 });
@@ -307,4 +307,43 @@ test('the New dot shows on a person\'s own item once someone else comments on it
   const own = await team.addTaskListItem({ title: 'Clean fixture', assignee: 'alex' });
   await admin.addComment(own, 'Use the new cleaner');
   assert.equal(team.isUnread(own), true);
+});
+
+test('drag and drop: reorder, move to another machine at a spot, reassign a Task List item at a spot', async () => {
+  const { admin } = await setup();
+  const { rankAt, orderQueue } = await import('../../src/core/tasks.js');
+  // rankAt keeps urgency groups: a non-urgent task dropped above an urgent one lands first among non-urgent.
+  const q = [
+    { id: 'u', machine: 'CMM', status: 'waiting', urgent: true, rank: 1 },
+    { id: 'a', machine: 'CMM', status: 'waiting', rank: 1 },
+    { id: 'b', machine: 'CMM', status: 'waiting', rank: 2 },
+    { id: 'c', machine: 'CMM', status: 'waiting', rank: 3 },
+  ];
+  const place = (id, before) => { const r = rankAt(q, 'CMM', id, before); return orderQueue(q.map((t) => (t.id === id ? { ...t, rank: r } : t)), 'CMM').map((t) => t.id).join(''); };
+  assert.equal(place('c', 'a'), 'ucab');
+  assert.equal(place('a', null), 'ubca');
+  assert.equal(place('c', 'u'), 'ucab', 'dropped above an urgent task: top of the non-urgent ones');
+  assert.equal(place('b', 'c'), 'uabc', 'dropped where it already is');
+
+  const x = await admin.addTaskListItem({ title: 'X', assignee: 'alex' });
+  const y = await admin.addTaskListItem({ title: 'Y', assignee: 'alex' });
+  const z = await admin.addTaskListItem({ title: 'Z', assignee: 'sam' });
+  const list = (who) => orderQueue(admin.state.tasks.filter((t) => t.machine === TASK_LIST && t.assignee === who), TASK_LIST).map((t) => t.title).join('');
+  await admin.dropTask(y, { to: 'alex', beforeId: x });
+  assert.equal(list('alex'), 'YX');
+  await admin.dropTask(z, { to: 'alex', beforeId: x });
+  assert.equal(list('alex'), 'YZX');
+  assert.equal(list('sam'), '');
+  await admin.dropTask(x, { to: null, beforeId: null });
+  assert.equal(admin.state.tasks.find((t) => t.id === x).assignee, null);
+  await assert.rejects(() => admin.dropTask(x, { to: 'CMM' }), /not-allowed/);
+});
+
+test('title: the admin can rename a Task List item; the assignee only one they added; machine tasks have none', () => {
+  const byAdmin = { machine: TASK_LIST, assignee: 'alex', createdBy: 'lead' };
+  const own = { machine: TASK_LIST, assignee: 'alex', createdBy: 'alex' };
+  assert.equal(canEditField('title', byAdmin, { role: 'admin', me: 'lead' }), true);
+  assert.equal(canEditField('title', byAdmin, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), true);
+  assert.equal(canEditField('title', { machine: 'CMM' }, { role: 'admin', me: 'lead' }), false);
 });

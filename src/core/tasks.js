@@ -88,6 +88,26 @@ export function rankForMove(tasks, machine, taskId, dir) {
   return (neighbour + (beyond.rank ?? 0)) / 2;
 }
 
+/**
+ * Rank that puts a waiting task where it was dropped: just above `beforeId` in the queue's shown order
+ * (null = the end). It stays inside its own urgency group, so a non-urgent task dropped among urgent
+ * ones lands at the top of the non-urgent ones. `tasks` holds the destination queue (the task included).
+ */
+export function rankAt(tasks, machine, taskId, beforeId) {
+  const me = tasks.find((t) => t.id === taskId);
+  if (!me) return null;
+  const others = orderQueue(tasks.filter((t) => t.id !== taskId), machine);
+  const cut = beforeId ? others.findIndex((t) => t.id === beforeId) : -1;
+  const pos = cut < 0 ? others.length : cut;
+  const group = others.map((t, i) => ({ t, i })).filter(({ t }) => t.status === 'waiting' && Boolean(t.urgent) === Boolean(me.urgent));
+  const above = group.filter((g) => g.i < pos).pop();
+  const below = group.find((g) => g.i >= pos);
+  if (!above && !below) return me.rank ?? 1;
+  if (!above) return (below.t.rank ?? 0) - 1;
+  if (!below) return (above.t.rank ?? 0) + 1;
+  return ((above.t.rank ?? 0) + (below.t.rank ?? 0)) / 2;
+}
+
 /** Rank that drops a waiting task just above another waiting task of the same urgency, or null. */
 export function rankBefore(tasks, machine, taskId, targetId) {
   if (taskId === targetId) return null;

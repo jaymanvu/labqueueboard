@@ -6,7 +6,7 @@ import { dueState } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { connectionBanner } from './banner.js';
 import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags, todayIso, cardTitle } from './shared.js';
-import { checkIcon, plusIcon } from './icons.js';
+import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
 
@@ -56,7 +56,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         <div class="panel-head"><h2>My tasks</h2>
           ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = newItemForm(state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
         ${!me ? html`<p class="empty">Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
-        <div class="my-list">${mine.map(({ t, done, where }) => html`<article class="my-card" data-my=${t.id}>
+        <div class="my-list">${mine.map(({ t, done, where }) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id}>
           <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
             <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : STATUS_LABEL[t.status]}</span></div>
           <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
@@ -66,7 +66,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
           ${done.done
             ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
                 ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
-            : preview ? nothing : html`<button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>`}
+            : preview ? nothing : html`<div class="my-actions"><button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>
+                <button class="btn" data-open-details @click=${() => open(t)}>${openIcon} Open</button></div>`}
         </article>`)}</div>
       </section>
       <section class="panel" data-board>

@@ -15,6 +15,8 @@ import { peopleView } from './views/people.js';
 import { teamView } from './views/team.js';
 import { settingsView, backupStatus } from './views/settings.js';
 import { taskListView } from './views/taskList.js';
+import { createFlip } from './views/flip.js';
+import { installDragDrop } from './views/dnd.js';
 import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel } from './views/setup.js';
 
 const LOADING_LIMIT_MS = 10000;
@@ -241,14 +243,33 @@ async function startBoard(probe) {
     return nothing;
   }
 
+  // Cards slide to their new place whenever the order changes (arrows, dragging, or another PC).
+  const flip = createFlip(root);
+  // Admin: drag cards to reorder them, to another machine (Board) or to another person (Task List).
+  const dnd = role === 'admin' ? installDragDrop(root, {
+    onDrop: ({ id, kind, from, to, beforeId, rect }) => {
+      flip.hint(id, rect);
+      if (kind === 'item' && ui.tl && ui.tl.byDue && from === to) { draw(); return; } // sorted by due date: order is fixed
+      const target = kind === 'item' && to === 'open' ? null : to;
+      app.dropTask(id, { to: target, beforeId }).then(() => draw(), (e) => {
+        if (e && e.code === 'time-missing') { ui.moveTime = { id, machine: to, tpp: '', setup: '', beforeId }; draw(); return; }
+        ctx.run(Promise.reject(e));
+      });
+    },
+    onEnd: ({ id, rect }) => { flip.hint(id, rect); draw(); },
+  }) : null;
+
   function draw() {
     if (stopped) return;
+    if (dnd && dnd.active) return; // redrawn when the drag ends
     const now = new Date();
     syncMe();
     ctx.config = config;
     ctx.backup = backupStatus(app.state, now);
     const body = (role === 'admin' && (ui.locked || !app.hasAdminPin())) || ui.tvExit ? nothing : boardView(now);
+    flip.before();
     screen(html`${body}${overlay()}`);
+    flip.after();
     if (role === 'tv' || location.hash === '#tv') fitTvColumns(root);
   }
 

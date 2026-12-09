@@ -1,9 +1,10 @@
 import { html, nothing } from 'lit-html';
+import { repeat } from 'lit-html/directives/repeat.js';
 import { TASK_LIST, STATUS_LABEL } from '../core/constants.js';
 import { orderQueue, isDone } from '../core/tasks.js';
 import { dueState } from '../core/cards.js';
 import { nameOf, cardTags, todayIso, shortDate } from './shared.js';
-import { upIcon, downIcon, closeIcon } from './icons.js';
+import { upIcon, downIcon, closeIcon, checkIcon, openIcon, gripIcon } from './icons.js';
 
 export function newItemForm(state, assignee = '') {
   return { title: '', description: '', dueDate: '', assignee, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
@@ -58,16 +59,24 @@ function itemCard(ctx, t, { canMove }) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
   const done = isDone(t, state.completions).done;
-  return html`<article class="card item ${dueState(t, todayIso(), state.completions) || ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}>
-    ${canMove ? html`<div class="mover">
+  const open = () => { ui.card = { id: t.id }; draw(); };
+  return html`<article class="card item draggable ${dueState(t, todayIso(), state.completions) || ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}
+      data-drag=${t.id} data-drag-kind="item" data-flip=${t.id}>
+    <div class="mover">
+      <span class="grip" title="Drag to move or reassign" aria-hidden="true">${gripIcon}</span>
+      ${canMove ? html`
       <button class="icon-btn" data-up aria-label="Move up" @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
-      <button class="icon-btn" data-down aria-label="Move down" @click=${() => run(app.move(t.id, 1))}>${downIcon}</button></div>` : nothing}
+      <button class="icon-btn" data-down aria-label="Move down" @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>` : nothing}</div>
     <div class="card-main">
       <div class="card-top"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${t.title}</strong></button>
         <span class="chip ${done ? 'done' : t.status}">${done ? 'Done' : STATUS_LABEL[t.status]}</span>
         ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
       ${t.description ? html`<div class="card-sub desc-preview">${t.description.split('\n')[0]}</div>` : nothing}
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}<span class="tag">Assigned ${shortDate(t.createdAt)}</span></div>
+      <div class="controls card-actions">
+        <button class="btn small complete-sm" data-item-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${checkIcon} Mark complete</button>
+        <button class="btn small" data-open-details @click=${open}>${openIcon} Open</button>
+      </div>
     </div></article>`;
 }
 
@@ -77,6 +86,8 @@ export function taskListView(ctx) {
   const state = app.state;
   const v = (ui.tl ||= { person: '', byDue: false });
   const items = state.tasks.filter((t) => t.machine === TASK_LIST && !isDone(t, state.completions).done);
+  // Finished but not yet moved to History (that happens overnight): listed under each person, with Reopen.
+  const finished = state.tasks.filter((t) => t.machine === TASK_LIST && isDone(t, state.completions).done);
   const people = state.people.filter((p) => p.active !== false);
   const groups = [{ id: null, label: 'Open (unassigned)' }, ...people.map((p) => ({ id: p.id, label: p.label }))]
     .filter((g) => !v.person || g.id === v.person || (v.person === 'open' && g.id === null));
@@ -92,10 +103,14 @@ export function taskListView(ctx) {
       </div></div>
     <div class="board">${groups.map((g) => {
       const mine = order(items.filter((t) => (t.assignee || null) === g.id));
-      return html`<section class="col" data-tl-group=${g.id || 'open'}>
+      const doneHere = finished.filter((t) => (t.assignee || null) === g.id);
+      return html`<section class="col" data-tl-group=${g.id || 'open'} data-drop=${g.id || 'open'} data-drop-kind="item">
         <div class="col-head"><h2>${g.label}</h2><span class="col-meta">${mine.length} open · ${mine.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length} overdue</span></div>
-        ${mine.map((t) => itemCard(ctx, t, { canMove: !v.byDue }))}
+        ${repeat(mine, (t) => t.id, (t) => itemCard(ctx, t, { canMove: !v.byDue }))}
         ${mine.length ? nothing : html`<div class="empty">Nothing here.</div>`}
+        ${doneHere.length ? html`<div class="done-list" data-done><div class="label">Done</div>
+          ${doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${t.title} · ${nameOf(state, isDone(t, state.completions).by || t.assignee)}</span>
+            <button class="link-btn" data-reopen @click=${() => ctx.run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
       </section>`;
     })}</div>
   </section>`;

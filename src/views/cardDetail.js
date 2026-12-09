@@ -5,7 +5,7 @@ import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
 import { repeatLabel } from '../core/repeat.js';
 import { nameOf, cardTitle, shortDate, cardTags } from './shared.js';
-import { closeIcon } from './icons.js';
+import { closeIcon, checkIcon, editIcon } from './icons.js';
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
 
@@ -32,10 +32,36 @@ export function cardDetail(ctx) {
   };
   const conflicts = t.descriptionConflicts || [];
   const people = state.people.filter((p) => p.active !== false);
+  const saveTitle = () => {
+    const title = (c.titleDraft || '').trim();
+    if (!title) return;
+    c.renaming = false;
+    run(app.updateCard(t.id, { title }));
+  };
+  // Finish or reopen from the panel: the admin for any card; a team member for their own.
+  const mine = t.assignee && t.assignee === state.me.userId;
+  const completeAction = () => {
+    if (done.done) {
+      if (app.role === 'admin') return html`<div class="detail-actions"><span class="status-note">Completed ${stamp(done.at)}</span><button class="btn small" data-detail-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`;
+      if (mine && done.by === state.me.userId) return html`<div class="detail-actions"><span class="status-note">Completed ${stamp(done.at)}</span><button class="btn small" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button></div>`;
+      return nothing;
+    }
+    if (app.role === 'admin') return html`<div class="detail-actions"><button class="btn complete" data-detail-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${checkIcon} Mark complete</button></div>`;
+    if (app.role === 'team' && mine) return html`<div class="detail-actions"><button class="btn complete" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button></div>`;
+    return nothing;
+  };
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="card-title" data-dialog="card">
-      <div class="top"><h2 id="card-title">${cardTitle(state, t)}</h2><button class="icon-btn" aria-label="Close" data-close-card @click=${close}>${closeIcon}</button></div>
+      <div class="top">${c.renaming
+        ? html`<div class="rename"><input name="title" aria-label="Title" .value=${c.titleDraft} @input=${(e) => { c.titleDraft = e.target.value; }}
+              @keydown=${(e) => { if (e.key === 'Enter') saveTitle(); if (e.key === 'Escape') { c.renaming = false; draw(); } }}>
+            <button class="btn small primary" data-save-title @click=${saveTitle}>Save</button>
+            <button class="btn small" @click=${() => { c.renaming = false; draw(); }}>Cancel</button></div>`
+        : html`<h2 id="card-title">${cardTitle(state, t)}</h2>
+          ${can('title') ? html`<button class="btn small" data-rename @click=${() => { c.renaming = true; c.titleDraft = t.title || ''; draw(); }}>${editIcon} Rename</button>` : nothing}`}
+        <button class="icon-btn" aria-label="Close" data-close-card @click=${close}>${closeIcon}</button></div>
       <div class="tags">${cardTags(state, t)}</div>
+      ${completeAction()}
       <dl class="facts">
         <dt>Queue</dt><dd>${t.machine}${isItem ? '' : ` · ${t.parts} parts`}</dd>
         <dt>Status</dt><dd>${done.done ? 'Done' : STATUS_LABEL[t.status]}</dd>
