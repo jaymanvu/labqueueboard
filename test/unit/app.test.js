@@ -214,3 +214,13 @@ test('import writes the snapshot before removing anything, so a failed import ne
   }));
   assert.ok(await mem.getDoc(`tasks/${keep}`));
 });
+
+test('the folder status drives the connection banner and recovers', async () => {
+  const { admin } = await setup();
+  admin.setStoreStatus({ ok: false, error: 'ROOT_MISSING', readOnly: false, lastOk: new Date('2026-12-02T09:00:00Z') });
+  assert.equal(admin.state.connection.ok, false);
+  admin.setStoreStatus({ ok: true, error: null, readOnly: false, lastOk: new Date('2026-12-02T09:01:00Z') });
+  assert.equal(admin.state.connection.ok, true);
+  admin.setStoreStatus({ ok: true, error: 'newer-format', readOnly: true, lastOk: new Date() });
+  assert.equal(admin.state.connection.readOnly, true);
+});

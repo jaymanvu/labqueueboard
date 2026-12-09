@@ -4,18 +4,21 @@ import { upIcon } from './icons.js';
 
 /** People & reasons tab. */
 export function peopleView(ctx) {
-  const { app, ui, draw, run } = ctx;
+  const { app, ui, draw, run, store } = ctx;
   const state = app.state;
-  const p = (ui.people ||= { query: '', results: [], newReason: '' });
+  const p = (ui.people ||= { name: '', newReason: '', removing: null, reassignTo: '' });
   const active = state.people.filter((x) => x.active !== false);
-  const known = new Set(active.map((x) => x.id));
-  async function search(q) {
-    p.query = q;
-    draw();
-    if (!ctx.user || !q.trim()) { p.results = []; draw(); return; }
-    try { p.results = await ctx.user.search(q.trim()); } catch { p.results = []; }
-    draw();
-  }
+  const addPerson = () => {
+    const label = p.name.trim();
+    if (!label) return;
+    if (active.some((x) => x.label.toLowerCase() === label.toLowerCase())) { ui.toast = `${label} is already on the list.`; draw(); return; }
+    p.name = '';
+    run(app.addPerson({ userId: store.newId('people'), label }));
+  };
+  const startRemove = (x) => {
+    if (!app.openWorkFor(x.id)) { run(app.removePerson(x.id)); return; }
+    p.removing = x.id; p.reassignTo = ''; draw();
+  };
   const reasons = state.reasons;
   const setReasons = (list) => run(app.setReasons(list));
   const addReason = () => {
@@ -27,20 +30,23 @@ export function peopleView(ctx) {
   return html`<div class="two-panels">
     <section class="panel">
       <div class="panel-head"><h2>People</h2>
-        <span class="status-note">Names in the Assign lists. What each person can change comes from how the board is shared with their claude.ai account.</span></div>
+        <span class="status-note">Names for the Assign lists and the "Who are you?" picker on each PC.</span></div>
       <div class="list">${active.map((x) => html`<div class="list-row" data-person=${x.id}>
         <span class="avatar" aria-hidden="true">${(x.label || '?').charAt(0).toUpperCase()}</span>
-        <span class="grow"><strong>${x.label}</strong><br><span class="status-note">${state.tasks.filter((t) => t.assignee === x.id).length} tasks on the board</span></span>
-        <button class="btn small" data-remove-person aria-label="Remove ${x.label}" @click=${() => run(app.removePerson(x.id))}>Remove</button>
-      </div>`)}</div>
-      <label class="field">Add a person from your organization<input name="personSearch" placeholder="Type a name" .value=${p.query} @input=${(e) => search(e.target.value)}></label>
-      ${p.results.length ? html`<div class="list">${p.results.filter((r) => !known.has(r.id)).map((r) => html`<div class="list-row">
-        <span class="grow">${r.name || 'Unnamed member'}</span>
-        <button class="btn small primary" data-add-person=${r.id} @click=${() => { p.query = ''; p.results = []; run(app.addPerson({ userId: r.id, label: r.name || 'Unnamed member' })); }}>Add</button>
-      </div>`)}</div>` : nothing}
+        <span class="grow"><strong>${x.label}</strong><br><span class="status-note">${app.openWorkFor(x.id)} open items</span></span>
+        <button class="btn small" data-remove-person aria-label="Remove ${x.label}" @click=${() => startRemove(x)}>Remove</button>
+      </div>
+      ${p.removing === x.id ? html`<div class="confirm" data-remove-confirm>${x.label} has ${app.openWorkFor(x.id)} open items. Move them to
+        <select data-reassign .value=${p.reassignTo} @change=${(e) => { p.reassignTo = e.target.value; }}>
+          <option value="">Open (unassigned)</option>${active.filter((y) => y.id !== x.id).map((y) => html`<option value=${y.id}>${y.label}</option>`)}
+        </select>
+        <button class="btn small danger" data-confirm-remove @click=${() => { const to = p.reassignTo || null; p.removing = null; run(app.removePerson(x.id, { reassignTo: to })); }}>Remove ${x.label}</button>
+        <button class="btn small" @click=${() => { p.removing = null; draw(); }}>Cancel</button></div>` : nothing}`)}</div>
+      <div class="controls"><label class="field grow">Add a person<input name="personName" placeholder="Name" .value=${p.name} @input=${(e) => { p.name = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addPerson(); }}></label>
+        <button class="btn small primary" data-add-person @click=${addPerson}>Add</button></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Reasons</h2><span class="status-note">The Reason list when adding a task. "Other" always stays last, with a free-text box.</span></div>
+      <div class="panel-head"><h2>Reasons</h2><span class="status-note">The Reason list when adding a machine task. "Other" always stays last, with a free-text box.</span></div>
       <div class="list">${reasons.map((r, i) => html`<div class="list-row" data-reason=${r}>
         <span class="grow">${r}</span>
         <button class="icon-btn" data-reason-up aria-label="Move ${r} up" ?disabled=${i === 0} @click=${() => { const a = [...reasons]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setReasons(a); }}>${upIcon}</button>

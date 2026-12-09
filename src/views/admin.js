@@ -3,8 +3,11 @@ import { connectionBanner } from './banner.js';
 import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
 import { plusIcon } from './icons.js';
+import { nameOf } from './shared.js';
+import { addItemDialog, newItemForm } from './taskList.js';
+import { cardDetail } from './cardDetail.js';
 
-export const ADMIN_TABS = [['board', 'Board'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
+export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
 
 /** Admin page: header, tabs, the chosen tab and the Add task dialog. */
 export function adminView(ctx) {
@@ -19,15 +22,22 @@ export function adminView(ctx) {
             ${ADMIN_TABS.map(([k, label]) => html`<button data-tab=${k} aria-pressed=${ui.tab === k ? 'true' : 'false'} @click=${() => { ui.tab = k; draw(); }}>${label}</button>`)}
           </nav></div>
         <div class="top-right">
-          <span class="status-note ${ctx.backup && ctx.backup.bad ? 'bad' : ''}" data-backup>${ctx.backup ? ctx.backup.text : 'Backups run from the desktop app on the admin PC'}</span>
-          <button class="btn primary" data-add @click=${() => { ui.add = newAddForm(state); draw(); }}>${plusIcon} Add task</button>
+          <span class="status-note ${ctx.backup && ctx.backup.bad ? 'bad' : ''}" data-backup>${ctx.backup ? ctx.backup.text : ''}</span>
+          <button class="btn small" data-who-switch title="Change who is recorded on your changes" @click=${ctx.whoSwitch}>${nameOf(state, state.me.userId)}</button>
+          <span class="status-note">Preview:</span>
+          <button class="btn small" data-preview="tv" @click=${() => { location.hash = 'tv'; }}>TV</button>
+          <button class="btn small" data-preview="team" @click=${() => { location.hash = 'team'; }}>Team</button>
+          <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button>
+          <button class="btn small" data-lock @click=${ctx.lock}>Lock</button>
+          <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = newItemForm(state); } else { ui.add = newAddForm(state); } draw(); }}>${plusIcon} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
         </div>
       </header>
-      ${ui.quota ? html`<div class="toast" role="alert" data-quota>The board's database is full, so changes can't be saved. Archive the oldest history weeks to the server folder to make room.
-        <button class="btn small" data-archive-now @click=${ctx.archiveNow}>Archive oldest weeks now</button></div>` : nothing}
+      ${ui.foldError ? html`<div class="toast" role="alert" data-fold-error>Couldn't move finished tasks into history (${ui.foldError}). They stay on the board, and this is tried again every 5 minutes.</div>` : nothing}
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${body}
     </div>
     ${ui.add ? addTaskDialog(ctx) : nothing}
+    ${ui.addItem ? addItemDialog(ctx) : nothing}
+    ${ui.card ? cardDetail(ctx) : nothing}
   </div>`;
 }

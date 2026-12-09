@@ -4,7 +4,8 @@ import { fmtClock, fmtMinutes } from '../core/format.js';
 import { orderQueue } from '../core/tasks.js';
 import { estimateFn } from '../app/app.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText, since } from './shared.js';
+import { liveTasks, nameOf, hours, titleOf, reasonText, since, todayIso } from './shared.js';
+import { dueState } from '../core/cards.js';
 
 const DATE_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
 
@@ -54,11 +55,13 @@ export function tvView(state, { now, timedOut }) {
       <div class="tv-more" data-more hidden></div>
     </section>`;
   });
+  const today = todayIso();
+  const overdue = live.filter((t) => dueState(t, today, state.completions) === 'overdue').length;
   return html`<div class="tv">
     ${connectionBanner(state, { timedOut })}
     <div class="tv-wrap">
       <header class="tv-head">
-        <div><h1>Metrology queue</h1><div class="sub">Total backlog ${hours(total)} · ${count} tasks across 3 machines</div></div>
+        <div><h1>Metrology queue</h1><div class="sub">Total backlog ${hours(total)} · ${count} tasks across 3 machines${overdue ? html` · <span class="tv-overdue" data-overdue>${overdue} overdue</span>` : ''}</div></div>
         <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${now.toLocaleDateString('en-GB', DATE_FMT)} · updates live</div></div>
       </header>
       <div class="tv-cols">${cols}</div>

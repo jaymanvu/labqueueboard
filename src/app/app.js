@@ -1,4 +1,8 @@
-import { DEFAULT_REASONS } from '../core/constants.js';
+import { DEFAULT_REASONS, TASK_LIST } from '../core/constants.js';
+import { canEditField, isTaskList } from '../core/cards.js';
+import { nextOccurrence } from '../core/repeat.js';
+import { hashPin, verifyPin, validPin } from '../core/pin.js';
+import { fmtIsoDate } from '../core/format.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
 import { estimateFor, historyStats } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, isDone, toHistoryRecord } from '../core/tasks.js';
@@ -30,6 +34,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     settings: {},
     history: [],
     historyWeeks: [],
+    comments: [],
+    seen: {},
     connection: { ok: true, lastUpdate: null, error: null, confirmed: false, offline: false },
   };
   const emit = () => { for (const l of listeners) l(state); };
@@ -73,6 +79,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchCol('completions', (docs) => ({ completions: Object.fromEntries(docs.map((d) => [d.id, cleanTasks(d.data.tasks)])) }));
   watchCol('people', (docs) => ({ people: docs.map((d) => ({ ...d.data, id: d.id })) }));
   watchCol('history', (docs) => ({ history: flattenHistory(docs), historyWeeks: docs.map((d) => d.id).sort() }));
+  watchCol('comments', (docs) => ({ comments: docs.map((d) => ({ ...d.data, id: d.id })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)) }));
+  watchCol('seen', (docs) => ({ seen: Object.fromEntries(docs.map((d) => [d.id, d.data.tasks || {}])) }));
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
 
@@ -83,6 +91,29 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     return t;
   };
   const logEntry = (status) => ({ status, at: iso(), by: me.userId });
+  const isAdmin = () => role === 'admin';
+  const requirePerson = () => { if (!me.userId) throw err('no-person'); };
+  const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
+  /** Ranks are per machine queue, or per person on the Task List. */
+  const queueTasks = (t) => (isTaskList(t) ? state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee) : state.tasks);
+  /** After an undo/reopen of a repeating item: delete its next item if nobody has used it yet. */
+  async function removeUntouchedNext(t) {
+    if (!t.repeat && !t.seriesId) return;
+    const nextId = `${t.seriesId || t.id}-r${(t.occurrence || 1) + 1}`;
+    const n = state.tasks.find((x) => x.id === nextId);
+    if (!n) return;
+    const used = n.status !== 'waiting' || isDone(n, state.completions).done || (n.dueLog || []).length
+      || state.comments.some((c) => c.taskId === nextId);
+    if (!used) await store.deleteDoc(`tasks/${nextId}`);
+  }
+  /** Fixed-schedule monthly repeats remember the series' first due date (so the 31st comes back after February). */
+  const withAnchor = (repeat, dueDate) => (repeat && repeat.from === 'due' && !repeat.anchor && dueDate ? { ...repeat, anchor: dueDate } : repeat);
+  async function upsert(path, patch) {
+    try { await store.updateDoc(path, patch); } catch (e) {
+      if (e && e.code && e.code !== 'invalid_argument') throw e;
+      await store.setDoc(path, patch);
+    }
+  }
 
   // Completion entries are merged one key at a time (null clears one), never rewritten whole,
   // so an admin's reopen and a team member's completion at the same moment both survive.
@@ -95,10 +126,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
 
   const app = {
     get state() { return state; },
+    /** "Who are you?": the person acting on this PC right now (null = nobody selected). */
+    setMe(userId) { me.userId = userId || null; state = { ...state, me: { ...me } }; emit(); },
+    get role() { return role; },
     ready: Promise.resolve().then(() => Promise.all(pending)),
     /** Resolves once every subscription has delivered a live (not cached) snapshot. */
     confirmed,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    /** Folder store status → connection banner: unreachable folder, recovery, newer-format read-only. */
+    setStoreStatus({ ok, error = null, readOnly = false, lastOk = null }) {
+      state = { ...state, connection: { ...state.connection, ok, error, readOnly, lastUpdate: lastOk || state.connection.lastUpdate } };
+      emit();
+    },
     setOffline(offline) {
       if (state.connection.offline === offline) return;
       state = { ...state, connection: { ...state.connection, offline } };
@@ -140,22 +179,50 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       return id;
     },
     async setStatus(id, status) {
+      adminOnly();
       const t = task(id);
+      if (status !== 'done') {
+        // Reopening from the Status menu: clear a team completion too, and an untouched next repeat.
+        const wasDone = isDone(t, state.completions).done;
+        await removeCompletion(t);
+        if (wasDone) await removeUntouchedNext(t);
+      }
       const patch = { status, statusLog: [...(t.statusLog || []), logEntry(status)] };
       if (status === 'done') Object.assign(patch, { doneAt: iso(), doneBy: me.userId });
       else Object.assign(patch, { doneAt: null, doneBy: null });
       await store.updateDoc(`tasks/${id}`, patch);
+      if (status === 'done' && t.repeat) await app.createNextRepeat(id);
     },
     async setAssignee(id, userId) {
-      task(id);
-      await store.updateDoc(`tasks/${id}`, { assignee: userId || null });
-    },
-    async setMachine(id, machine) {
+      adminOnly();
       const t = task(id);
+      // Clear the previous assignee's completion entry so it can't count again if the task comes back.
+      if (t.assignee && t.assignee !== (userId || null)) await removeCompletion(t);
+      const patch = { assignee: userId || null, assignedAt: iso(), assignedBy: me.userId };
+      if (isTaskList(t) && (userId || null) !== t.assignee) {
+        patch.rank = rankAtEnd(state.tasks.filter((x) => isTaskList(x) && x.assignee === (userId || null)), TASK_LIST, t.urgent);
+      }
+      await store.updateDoc(`tasks/${id}`, patch);
+    },
+    /** Change only the given job fields (nested objects merge; null clears a value). */
+    async updateJob(jobNumber, patch) {
+      await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, patch);
+    },
+    /** Move a task to another machine. If its job has no time there, `times` must supply it. */
+    async setMachine(id, machine, { times = null } = {}) {
+      adminOnly();
+      const t = task(id);
+      if (isTaskList(t) || machine === TASK_LIST) throw err('not-allowed');
       if (t.machine === machine) return;
+      const job = state.jobs.get(t.jobNumber);
+      if (job && jobNeeds(job, machine) !== 'ok') {
+        if (!times) throw err('time-missing');
+        await app.updateJob(t.jobNumber, { [groupFor(machine, job)]: times });
+      }
       await store.updateDoc(`tasks/${id}`, { machine, rank: rankAtEnd(state.tasks, machine, t.urgent) });
     },
     async toggleUrgent(id) {
+      adminOnly();
       const t = task(id);
       await store.updateDoc(`tasks/${id}`, { urgent: !t.urgent });
     },
@@ -164,27 +231,36 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`tasks/${id}`, { estimateOverrideMin: minutes ?? null });
     },
     async move(id, dir) {
+      adminOnly();
       const t = task(id);
-      const rank = rankForMove(state.tasks, t.machine, id, dir);
+      const rank = rankForMove(queueTasks(t), t.machine, id, dir);
       if (rank === null) return false;
       await store.updateDoc(`tasks/${id}`, { rank });
       return true;
     },
     async moveBefore(id, targetId) {
+      adminOnly();
       const t = task(id);
-      const rank = rankBefore(state.tasks, t.machine, id, targetId);
+      const target = task(targetId);
+      if (isTaskList(t) && target.assignee !== t.assignee) return false;
+      const rank = rankBefore(queueTasks(t), t.machine, id, targetId);
       if (rank === null) return false;
       await store.updateDoc(`tasks/${id}`, { rank });
       return true;
     },
     async reopen(id) {
+      adminOnly();
       const t = task(id);
+      const wasDone = isDone(t, state.completions).done;
       await removeCompletion(t);
       if (t.status === 'done') await app.setStatus(id, 'waiting');
+      else if (wasDone) await removeUntouchedNext(t);
     },
     async deleteTask(id) {
+      adminOnly();
       const t = task(id);
       await removeCompletion(t);
+      for (const c of state.comments.filter((x) => x.taskId === id)) await store.deleteDoc(`comments/${c.id}`);
       await store.deleteDoc(`tasks/${id}`);
     },
     async setEstimateFrom(jobNumber, group, mode) {
@@ -200,7 +276,16 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async addPerson({ userId, label }) {
       await store.setDoc(`people/${userId}`, { label, active: true });
     },
-    async removePerson(userId) {
+    /** Unfinished machine tasks and Task List items assigned to this person. */
+    openWorkFor(userId) {
+      return state.tasks.filter((t) => t.assignee === userId && !isDone(t, state.completions).done).length;
+    },
+    /** Remove a person; their unfinished work goes to Open (default) or to reassignTo. */
+    async removePerson(userId, { reassignTo = null } = {}) {
+      adminOnly();
+      for (const t of state.tasks.filter((x) => x.assignee === userId && !isDone(x, state.completions).done)) {
+        await app.setAssignee(t.id, reassignTo);
+      }
       await store.updateDoc(`people/${userId}`, { active: false });
     },
     async setReasons(list) {
@@ -228,17 +313,153 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       for (const { id, ...p } of snap.people) await store.setDoc(`people/${id}`, p);
       for (const [uid, tasks] of Object.entries(snap.completions)) await store.setDoc(`completions/${uid}`, { tasks });
       for (const [w, doc] of Object.entries(snap.history)) await store.setDoc(`history/${w}`, doc);
+      const keepComments = new Set((snap.comments || []).map((c) => c.id));
+      for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
-      await store.setDoc('settings/app', snap.settings || {});
+      // The admin PIN belongs to the lab, not to the backup's moment in time: keep the current one.
+      const currentPin = state.settings.adminPin;
+      await store.setDoc('settings/app', { ...(snap.settings || {}), ...(currentPin ? { adminPin: currentPin } : {}) });
       for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
       for (const t of s.tasks) if (!keepTasks.has(t.id)) await store.deleteDoc(`tasks/${t.id}`);
       for (const p of s.people) if (!keepPeople.has(p.id)) await store.deleteDoc(`people/${p.id}`);
       for (const uid of Object.keys(s.completions)) if (!keepComp.has(uid)) await store.deleteDoc(`completions/${uid}`);
       for (const w of s.historyWeeks) if (!keepWeeks.has(w)) await store.deleteDoc(`history/${w}`);
+      for (const c of s.comments || []) if (!keepComments.has(c.id)) await store.deleteDoc(`comments/${c.id}`);
+    },
+
+    // ---- PIN ----
+    hasAdminPin() { return Boolean(state.settings.adminPin && state.settings.adminPin.hash); },
+    async checkAdminPin(pin) { return verifyPin(pin, state.settings.adminPin); },
+    /** Set the first PIN (whoever first chooses Admin). */
+    async setAdminPin(pin) {
+      if (app.hasAdminPin()) throw err('pin-exists');
+      if (!validPin(pin)) throw err('bad-pin');
+      await app.saveSettings({ adminPin: await hashPin(pin) });
+    },
+    async changeAdminPin(oldPin, newPin) {
+      if (!(await app.checkAdminPin(oldPin))) throw err('wrong-pin');
+      if (!validPin(newPin)) throw err('bad-pin');
+      await app.saveSettings({ adminPin: await hashPin(newPin) });
+    },
+
+    // ---- Task List and cards ----
+    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false }) {
+      requirePerson();
+      if (!isAdmin() && assignee !== me.userId) throw err('not-yours');
+      if (!title || !String(title).trim()) throw err('bad-title');
+      const id = store.newId('tasks');
+      const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === (assignee || null));
+      await store.setDoc(`tasks/${id}`, {
+        machine: TASK_LIST, title: String(title).trim(), description: description || '', descriptionBy: me.userId,
+        dueDate: dueDate || null, dueLog: [], repeat: withAnchor(repeat, dueDate) || null, seriesId: repeat ? id : null, occurrence: 1,
+        assignee: assignee || null, urgent: Boolean(urgent), status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, urgent),
+        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, assignedAt: iso(), assignedBy: me.userId, doneAt: null, doneBy: null,
+        excludeFromHistory: true,
+      });
+      return id;
+    },
+    /**
+     * Change card fields (title, description, dueDate, repeat) as the role allows. A description save
+     * carries the version it started from (descBase), so a clash with someone else's edit is kept.
+     */
+    async updateCard(id, patch, { descBase } = {}) {
+      requirePerson();
+      const t = task(id);
+      const out = {};
+      for (const [k, v] of Object.entries(patch)) {
+        if (!['title', 'description', 'dueDate', 'repeat'].includes(k)) throw err('bad-field');
+        if (!canEditField(k, t, { role, me: me.userId })) throw err('not-allowed');
+        out[k] = v;
+      }
+      if ('dueDate' in out) {
+        out.dueDate = out.dueDate || null;
+        out.dueLog = [...(t.dueLog || []), { at: iso(), by: me.userId, from: t.dueDate || null, to: out.dueDate }];
+      }
+      if ('description' in out) {
+        out.descBase = descBase !== undefined ? descBase : (t.descriptionRev ?? null);
+        out.descriptionBy = me.userId;
+      }
+      if ('repeat' in out && out.repeat && !t.seriesId) out.seriesId = t.id;
+      if ('repeat' in out) out.repeat = withAnchor(out.repeat, out.dueDate ?? t.dueDate);
+      await store.updateDoc(`tasks/${id}`, out);
+    },
+    /** After a clash, save the text the person settled on and clear the kept versions. */
+    async resolveDescription(id, text) {
+      requirePerson();
+      const t = task(id);
+      if (!canEditField('description', t, { role, me: me.userId })) throw err('not-allowed');
+      await store.updateDoc(`tasks/${id}`, { description: text, descBase: t.descriptionRev ?? null, descriptionBy: me.userId, descriptionConflicts: [] });
+    },
+    async stopRepeat(id) { await app.updateCard(id, { repeat: null }); },
+    /**
+     * Create the next item of a repeating series once one is finished. Its id comes from the series
+     * and its number, so two PCs doing this at once write the same document — never a duplicate.
+     */
+    async createNextRepeat(id) {
+      const t = state.tasks.find((x) => x.id === id) || (await store.getDoc(`tasks/${id}`));
+      if (!t || !t.repeat) return null;
+      const seriesId = t.seriesId || id;
+      const occurrence = (t.occurrence || 1) + 1;
+      const nextId = `${seriesId}-r${occurrence}`;
+      if (await store.getDoc(`tasks/${nextId}`)) return nextId;
+      const info = isDone({ ...t, id }, state.completions);
+      const completed = fmtIsoDate(info.done && info.at ? new Date(info.at) : now());
+      const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee);
+      await store.setDoc(`tasks/${nextId}`, {
+        machine: TASK_LIST, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
+        dueDate: nextOccurrence(t, completed), dueLog: [], repeat: t.repeat, seriesId, occurrence,
+        assignee: t.assignee, urgent: false, status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, false),
+        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,
+        excludeFromHistory: true,
+      });
+      return nextId;
+    },
+
+    // ---- comments ----
+    async addComment(taskId, text) {
+      requirePerson();
+      if (!String(text || '').trim()) throw err('empty-comment');
+      const id = store.newId('comments');
+      await store.setDoc(`comments/${id}`, { taskId, by: me.userId, at: iso(), text: String(text).trim(), editedAt: null });
+      return id;
+    },
+    async editComment(id, text) {
+      requirePerson();
+      const c = state.comments.find((x) => x.id === id);
+      if (!c) throw err('comment-missing');
+      if (c.by !== me.userId) throw err('not-allowed');
+      await store.updateDoc(`comments/${id}`, { text: String(text).trim(), editedAt: iso() });
+    },
+    async deleteComment(id) {
+      requirePerson();
+      const c = state.comments.find((x) => x.id === id);
+      if (!c) return;
+      if (c.by !== me.userId && !isAdmin()) throw err('not-allowed');
+      await store.deleteDoc(`comments/${id}`);
+    },
+
+    // ---- "new" dots ----
+    async markSeen(taskId) {
+      if (!me.userId) return;
+      await upsert(`seen/${me.userId}`, { tasks: { [taskId]: iso() } });
+    },
+    /** True when the card is assigned to the current person and changed for them since they last opened it. */
+    isUnread(taskId) {
+      const t = state.tasks.find((x) => x.id === taskId);
+      if (!t || !me.userId || t.assignee !== me.userId) return false;
+      const seenAt = (state.seen[me.userId] || {})[taskId];
+      // Never opened: new only if someone else put it on their list (not an item they added themselves).
+      if (!seenAt) {
+        return (t.createdBy !== me.userId && (t.assignedBy ?? t.createdBy) !== me.userId)
+          || state.comments.some((c) => c.taskId === taskId && c.by !== me.userId);
+      }
+      if (t.assignedAt && t.assignedAt > seenAt && t.assignedBy !== me.userId) return true;
+      return state.comments.some((c) => c.taskId === taskId && c.by !== me.userId && c.at > seenAt);
     },
 
     // ---- team ----
     async completeOwn(id) {
+      requirePerson();
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
       const entry = { tasks: { [id]: iso() } };
@@ -248,14 +469,27 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (e && e.code && e.code !== 'invalid_argument') throw e;
         await store.setDoc(`completions/${me.userId}`, entry); // first completion: the document doesn't exist yet
       }
+      if (t.repeat) await app.createNextRepeat(id);
     },
     async undoOwn(id) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
       await removeCompletion(t);
+      await removeUntouchedNext(t);
     },
   };
   return app;
+}
+
+/**
+ * The estimate written into a task's history record. Uses only folded history (not today's live
+ * finished tasks) so History shows the same number before and after the overnight fold.
+ */
+export function recordEstimate(state, task) {
+  const job = state.jobs.get(task.jobNumber);
+  if (!job) return null;
+  const group = groupFor(task.machine, job);
+  return estimateFor(task, job, historyStats(state.history, task.jobNumber, group, job)).minutes;
 }
 
 /**
@@ -268,8 +502,9 @@ export function historyRecords(state) {
     const info = isDone(t, state.completions);
     if (!info.done) continue;
     const job = state.jobs.get(t.jobNumber);
-    if (!job) continue;
-    live.push({ ...toHistoryRecord(t, job, info, null), weekId: null });
+    if (!job && !isTaskList(t)) continue;
+    const comments = (state.comments || []).filter((c) => c.taskId === t.id);
+    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments), weekId: null });
   }
   return [...live, ...state.history];
 }

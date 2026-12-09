@@ -1,6 +1,6 @@
 /**
- * Storage interface. Every adapter (artifact database today, a folder or local server in a
- * later desktop app) provides exactly these methods; app code never touches a backend directly.
+ * Storage interface. Every adapter (the shared data folder in the desktop app, in-memory for tests) provides
+ * exactly these methods; app code never touches a backend directly.
  *
  *   watchCollection(path, onDocs(docs: {id, data}[], meta: {fromCache}), onError(e)) -> unsubscribe
  *   watchDoc(path, onDoc(data|null, meta), onError(e)) -> unsubscribe

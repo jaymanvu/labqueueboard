@@ -86,7 +86,8 @@ export function addTaskDialog(ctx) {
     if (d.errors.length) { draw(); return; }
     f.busy = true; draw();
     try {
-      if (d.needs !== 'ok') await app.saveJob(d.job);
+      if (d.needs === 'new') await app.saveJob(d.job);
+      else if (d.needs === 'missing-time') await app.updateJob(d.jobNumber, { [d.group]: d.job[d.group] });
       await app.addTask({
         machine: f.machine, jobNumber: d.jobNumber, parts: d.parts, reason: f.reason,
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,

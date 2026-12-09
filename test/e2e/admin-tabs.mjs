@@ -36,8 +36,8 @@ export const tests = {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="history"]');
     await page.click('[data-export]');
-    const saved = await page.evaluate(() => window.__fake.downloads.map((d) => ({ filename: d.filename, head: String(d.data).split('\r\n')[0] })));
-    assert.deepEqual(saved, [{ filename: 'queue-history-2026-12-02.csv', head: 'Finished,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted' }]);
+    const saved = await page.evaluate(() => window.__fake.downloads.map((d) => ({ filename: d.defaultName, head: String(d.data).split('\r\n')[0] })));
+    assert.deepEqual(saved, [{ filename: 'queue-history-2026-12-02.csv', head: 'Finished,Title,Assigned,Due,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted' }]);
   },
   'edit a job: own Atos C time and parts per shot': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
@@ -62,15 +62,19 @@ export const tests = {
     await page.click('[data-unit="shots"]');
     assert.equal((await page.textContent('[data-parts-line]')).trim(), '= 6 parts');
   },
-  'people: add from the organization and remove': async ({ open, shot, assert }) => {
+  'people: add by name, and removing someone with open work asks where it goes': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="people"]');
-    await page.fill('input[name="personSearch"]', 'ki');
-    await page.click('[data-add-person="kim"]');
-    assert.equal(await page.locator('[data-person="kim"]').count(), 1);
+    await page.fill('input[name="personName"]', 'Kim');
+    await page.click('[data-add-person]');
+    await page.waitForSelector('[data-person] >> text=Kim');
     await page.click('[data-person="sam"] [data-remove-person]');
-    assert.equal(await page.locator('[data-person="sam"]').count(), 0);
+    await page.waitForSelector('[data-remove-confirm]');
+    await page.selectOption('[data-remove-confirm] select[data-reassign]', 'jordan');
+    await page.click('[data-confirm-remove]');
+    await page.waitForFunction(() => !document.querySelector('[data-person="sam"]'));
     await shot(page, 'admin-people');
+    assert.equal((await page.evaluate(() => window.__fake.doc('tasks/m3'))).assignee, 'jordan');
     await page.click('[data-tab="board"]');
     const opts = await page.$$eval('[data-task="q4"] select[data-assign] option', (o) => o.map((x) => x.textContent.trim()));
     assert.ok(opts.includes('Kim'));
@@ -87,7 +91,7 @@ export const tests = {
     await page.click('[data-reason="Gauge R&R"] [data-reason-remove]');
     assert.equal(await page.locator('[data-reason="Gauge R&R"]').count(), 0);
     assert.equal(await page.locator('[data-reason-other] [data-reason-remove]').count(), 0);
-    const list = await page.evaluate(() => window.__fake.mem.getDoc('settings/reasons'));
+    const list = await page.evaluate(() => window.__fake.doc('settings/reasons'));
     assert.deepEqual(list.list, ['First article', 'Tool change', 'Process change', 'Customer return', 'Re-check']);
   },
 };

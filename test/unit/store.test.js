@@ -1,14 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMemoryAdapter } from '../../src/store/memory.js';
-import { createArtifactDbAdapter } from '../../src/store/artifactDb.js';
-import { fakeClaudeDb } from '../fakes/fakeClaudeDb.js';
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 const adapters = {
   memory: () => createMemoryAdapter(),
-  artifactDb: () => createArtifactDbAdapter(fakeClaudeDb(createMemoryAdapter())),
 };
 
 for (const [name, make] of Object.entries(adapters)) {
@@ -65,14 +62,3 @@ for (const [name, make] of Object.entries(adapters)) {
     assert.match(a, /^[A-Za-z0-9_-]+$/);
   });
 }
-
-test('fake db: deny hook refuses writes and fail() ends subscriptions with an error', async () => {
-  const mem = createMemoryAdapter();
-  const db = fakeClaudeDb(mem, { deny: (op, path) => (op === 'write' && path.startsWith('tasks/') ? 'permission_denied' : null) });
-  const s = createArtifactDbAdapter(db);
-  await assert.rejects(() => s.setDoc('tasks/a', { n: 1 }), (e) => e.code === 'permission_denied');
-  let err = null;
-  s.watchCollection('tasks', () => {}, (e) => { err = e; });
-  db.fail('unavailable');
-  assert.equal(err.code, 'unavailable');
-});

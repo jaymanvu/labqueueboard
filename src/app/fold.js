@@ -1,7 +1,7 @@
 import { LIVE_MONTHS } from '../core/constants.js';
 import { isDone, toHistoryRecord } from '../core/tasks.js';
 import { isoWeekId } from '../core/time.js';
-import { estimateFn } from './app.js';
+import { recordEstimate } from './app.js';
 
 const LEASE_MS = 60000;
 
@@ -11,32 +11,56 @@ const LEASE_MS = 60000;
  * records are keyed by taskId, so a repeat is harmless. Returns how many tasks were folded.
  * finishedBefore: only fold tasks finished before this time (the board keeps "Done today").
  */
-export async function foldFinished(app, store, holder, { finishedBefore } = {}) {
+export async function foldFinished(app, store, holder, { finishedBefore, now = new Date() } = {}) {
   const state = app.state;
   if (state.connection && state.connection.confirmed === false) return 0; // never fold from a cached copy
-  if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) return 0;
-  const estimate = estimateFn(state);
   let folded = 0;
+  let fresh = false;
   for (const seen of state.tasks) {
-    if (!isDone(seen, state.completions).done) continue;
+    if (!isDone(seen, state.completions, now).done) continue;
+    // Take (or renew) the lease before each task; if another window holds it now, stop here.
+    if (!(await store.acquireLease('locks/fold', holder, LEASE_MS))) break;
+    // Read the folder once more under the lease, so a reopen made on another PC seconds ago counts.
+    if (!fresh && store.refresh) { await store.refresh(); fresh = true; }
     // Re-read the task and its completion entry: the copy in memory may be out of date.
     const doc = await store.getDoc(`tasks/${seen.id}`);
     if (!doc) continue;
     const task = { ...doc, id: seen.id };
     const comp = task.assignee ? await store.getDoc(`completions/${task.assignee}`) : null;
-    const info = isDone(task, task.assignee ? { [task.assignee]: (comp && comp.tasks) || {} } : {});
+    const info = isDone(task, task.assignee ? { [task.assignee]: (comp && comp.tasks) || {} } : {}, now);
     if (!info.done) continue;
     if (finishedBefore && new Date(info.at) >= finishedBefore) continue;
     const job = state.jobs.get(task.jobNumber);
-    const record = toHistoryRecord(task, job, info, estimate(task));
+    const comments = (state.comments || []).filter((c) => c.taskId === task.id);
+    const record = toHistoryRecord(task, job, info, recordEstimate(state, task), comments);
     const path = `history/${isoWeekId(new Date(info.at))}`;
     if (await store.getDoc(path)) await store.updateDoc(path, { records: { [task.id]: record } });
     else await store.setDoc(path, { records: { [task.id]: record } });
+    // The record (with its comments) is written and read back before anything is removed.
+    const back = await store.getDoc(path);
+    if (!back || !back.records || !back.records[task.id]) throw new Error(`History write check failed for ${task.id}`);
+    for (const c of comments) await store.deleteDoc(`comments/${c.id}`);
     if (comp && comp.tasks && comp.tasks[task.id]) await store.updateDoc(`completions/${task.assignee}`, { tasks: { [task.id]: null } });
     await store.deleteDoc(`tasks/${task.id}`);
     folded += 1;
   }
+  await sweepLateComments(app, store);
   return folded;
+}
+
+/** Comments added on another PC just as their card was folded: attach them to the history record. */
+async function sweepLateComments(app, store) {
+  const state = app.state;
+  const live = new Set(state.tasks.map((t) => t.id));
+  for (const c of state.comments || []) {
+    if (live.has(c.taskId)) continue;
+    const rec = state.history.find((r) => r.taskId === c.taskId);
+    if (!rec) continue;
+    const comments = [...(rec.comments || []).filter((x) => x.id !== c.id), { id: c.id, by: c.by, at: c.at, text: c.text, editedAt: c.editedAt ?? null }]
+      .sort((a, b) => (a.at < b.at ? -1 : 1));
+    await store.updateDoc(`history/${rec.weekId}`, { records: { [c.taskId]: { comments } } });
+    await store.deleteDoc(`comments/${c.id}`);
+  }
 }
 
 /** Monday 00:00 UTC of an ISO week id like "2026-W49". */

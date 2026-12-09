@@ -1,5 +1,5 @@
 const waitingIds = (page, machine) => page.$$eval(`[data-col="${machine}"] article[data-task][data-status="waiting"]`, (els) => els.map((e) => e.dataset.task));
-const taskCount = (page) => page.evaluate(async () => (await new Promise((r) => { const stop = window.__fake.mem.watchCollection('tasks', (d) => r(d.length), () => {}); setTimeout(stop); })));
+const taskCount = (page) => page.evaluate(() => window.__fake.count('tasks'));
 async function openAdd(page) {
   await page.click('[data-add]');
   await page.waitForSelector('[data-dialog="add"]');
@@ -34,7 +34,7 @@ export const tests = {
     await shot(page, 'admin-add-missing');
     await page.click('[data-submit]');
     await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
-    const job = await page.evaluate(() => window.__fake.mem.getDoc('jobs/4410'));
+    const job = await page.evaluate(() => window.__fake.doc('jobs/4410'));
     assert.deepEqual(job.cmm, { minPerPart: 6 });
   },
   'a new job needs part name and cavities; blank setup is saved as none': async ({ open, shot, assert }) => {
@@ -52,7 +52,7 @@ export const tests = {
     await shot(page, 'admin-add-new');
     await page.click('[data-submit]');
     await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
-    const job = await page.evaluate(() => window.__fake.mem.getDoc('jobs/2240'));
+    const job = await page.evaluate(() => window.__fake.doc('jobs/2240'));
     assert.equal(job.partName, 'Cover');
     assert.equal(job.partsPerShot, 2);
     assert.deepEqual(job.cmm, { minPerPart: 10 });
@@ -83,7 +83,7 @@ export const tests = {
     await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
     const last = page.locator('[data-col="Atos Q"] article[data-task][data-status="waiting"]').last();
     assert.equal((await last.locator('[data-est]').textContent()).trim(), '1 h 30 min');
-    const job = await page.evaluate(() => window.__fake.mem.getDoc('jobs/2238'));
+    const job = await page.evaluate(() => window.__fake.doc('jobs/2238'));
     assert.deepEqual(job.atos, { minPerPart: 3 });
   },
   'urgent, move buttons and drag reorder the queue': async ({ open, assert }) => {
@@ -110,7 +110,7 @@ export const tests = {
   'assign and delete with an in-page confirmation': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await page.selectOption('[data-task="q4"] select[data-assign]', 'sam');
-    assert.equal((await page.evaluate(() => window.__fake.mem.getDoc('tasks/q4'))).assignee, 'sam');
+    assert.equal((await page.evaluate(() => window.__fake.doc('tasks/q4'))).assignee, 'sam');
     await page.click('[data-task="q4"] [data-delete]');
     assert.equal(await page.locator('[data-task="q4"]').count(), 1);
     await page.click('[data-task="q4"] [data-confirm-delete]');

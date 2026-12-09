@@ -1,19 +1,65 @@
 {
   "name": "lab-queue-board",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Live task board for the metrology lab: Atos Q, Atos C and CMM queues",
+  "description": "Lab Queue Board: task queues for Atos Q, Atos C, CMM and a Task List, shared through a data folder",
   "scripts": {
     "test:unit": "node --test \"test/unit/*.test.js\"",
     "test": "npm run test:unit && npm run build && npm run e2e",
     "build": "node scripts/build.mjs",
-    "e2e": "node test/e2e/run.mjs"
-  },
-  "dependencies": {
-    "lit-html": "3.3.3"
+    "e2e": "node test/e2e/run.mjs",
+    "test:electron": "xvfb-run -a node test/electron/smoke.mjs",
+    "start": "npm run build && electron .",
+    "dist:win": "npm run build && electron-builder --win --x64 --publish never"
   },
   "devDependencies": {
-    "esbuild": "0.28.2"
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/space-grotesk": "^5.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "0.28.2",
+    "lit-html": "3.3.3",
+    "playwright": "1.63.0"
+  },
+  "main": "electron/main.mjs",
+  "build": {
+    "appId": "com.labqueueboard.app",
+    "productName": "Lab Queue Board",
+    "copyright": "Lab Queue Board",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "package.json",
+      "electron/**",
+      "src/node/**",
+      "dist/**"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "LabQueueBoard-${version}-${os}-${arch}.${ext}",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "LabQueueBoard-Setup-${version}.${ext}"
+    }
   }
 }

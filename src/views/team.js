@@ -1,65 +1,89 @@
 import { html, nothing } from 'lit-html';
-import { MACHINES, STATUS_LABEL } from '../core/constants.js';
+import { MACHINES, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
 import { fmtClock, fmtMinutes } from '../core/format.js';
 import { orderQueue, isDone } from '../core/tasks.js';
+import { dueState } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText } from './shared.js';
-import { checkIcon } from './icons.js';
+import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags, todayIso, cardTitle } from './shared.js';
+import { checkIcon, plusIcon } from './icons.js';
+import { addItemDialog, newItemForm } from './taskList.js';
+import { cardDetail } from './cardDetail.js';
 
 const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
+const DUE_RANK = { overdue: 0, today: 1 };
 
-/** Team member page: my tasks with Mark complete, then the whole board read-only. */
-export function teamView(ctx) {
-  const { app, ui, run } = ctx;
+/** Team member page: who's using this PC, my tasks (machine + Task List), then the whole board. */
+export function teamView(ctx, { previewAs = null } = {}) {
+  const { app, ui, run, draw } = ctx;
   const state = app.state;
-  const me = state.me.userId;
+  const preview = previewAs !== null;
+  const me = preview ? previewAs : state.me.userId;
   const est = estimateFn(state);
   const live = liveTasks(state);
+  const today = todayIso();
   const mine = [];
-  for (const m of MACHINES) {
-    const q = orderQueue(state.tasks.filter((t) => t.status !== 'done'), m);
-    const waitingLive = orderQueue(live, m).filter((t) => t.status === 'waiting');
+  for (const m of [...MACHINES, TASK_LIST]) {
+    const q = orderQueue(state.tasks.filter((t) => t.status !== 'done' && (m !== TASK_LIST || t.assignee === me)), m);
+    const waitingLive = orderQueue(live.filter((t) => m !== TASK_LIST || t.assignee === me), m).filter((t) => t.status === 'waiting');
     for (const t of q) {
-      if (t.assignee !== me) continue;
+      if (!me || t.assignee !== me) continue;
       const done = isDone(t, state.completions);
       const pos = waitingLive.findIndex((x) => x.id === t.id);
       const where = done.done ? `${m} · finished` : t.status === 'in_progress' ? `${m} · running now` : t.status === 'paused' ? `${m} · paused` : pos >= 0 ? `${m} · ${ordinal(pos + 1)} in line` : m;
       mine.push({ t, done, where });
     }
   }
+  // Overdue and due-today first; otherwise the queue order above.
+  mine.sort((a, b) => (DUE_RANK[dueState(a.t, today, state.completions)] ?? 2) - (DUE_RANK[dueState(b.t, today, state.completions)] ?? 2));
   const me_ = state.people.find((p) => p.id === me);
+  const open = (t) => { ui.card = { id: t.id }; draw(); };
   return html`<div class="page">${connectionBanner(state, ui)}
     <div class="page-in">
       <header class="top"><h1>Metrology queue</h1>
-        <span class="status-note">Signed in as <strong>${me_ ? me_.label : 'a team member'}</strong></span></header>
+        ${preview
+          ? html`<span class="controls"><label class="field">Previewing the team view as
+              <select data-preview-person .value=${me || ''} @change=${(e) => { ui.previewPerson = e.target.value; draw(); }}>
+                <option value="" ?selected=${!me}>Choose a person</option>
+                ${state.people.filter((p) => p.active !== false).map((p) => html`<option value=${p.id} ?selected=${p.id === me}>${p.label}</option>`)}
+              </select></label>
+              <button class="btn small" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></span>`
+          : html`<span class="controls">
+              <button class="btn who-bar ${me ? '' : 'primary'}" data-who-switch @click=${ctx.whoSwitch}>${me_ ? html`Using this PC: <strong>${me_.label}</strong> · Switch` : 'Who are you?'}</button>
+              <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
       ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       <section class="panel">
-        <div class="panel-head"><h2>My tasks</h2><span class="status-note">Ask the admin to add, move or reassign tasks</span></div>
-        ${mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
+        <div class="panel-head"><h2>My tasks</h2>
+          ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = newItemForm(state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
+        ${!me ? html`<p class="empty">Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
         <div class="my-list">${mine.map(({ t, done, where }) => html`<article class="my-card" data-my=${t.id}>
           <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
             <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : STATUS_LABEL[t.status]}</span></div>
-          <div class="card-top"><span class="my-title">${titleOf(state, t)}</span><span class="card-est">${fmtMinutes(est(t))}</span></div>
-          <div class="card-sub">${t.parts} parts · ${reasonText(t)}</div>
+          <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
+            ${t.machine === TASK_LIST ? nothing : html`<span class="card-est">${fmtMinutes(est(t))}</span>`}</div>
+          <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
+          <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
           ${done.done
             ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
-                ${done.by === me ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
-            : html`<button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>`}
+                ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => run(app.undoOwn(t.id))}>Undo</button>` : nothing}</div>`
+            : preview ? nothing : html`<button class="btn complete" data-complete @click=${() => run(app.completeOwn(t.id))}>${checkIcon} Mark complete</button>`}
         </article>`)}</div>
       </section>
       <section class="panel" data-board>
         <div class="panel-head"><h2>Whole board</h2></div>
-        <div class="board">${MACHINES.map((m) => {
-          const q = orderQueue(live, m);
+        <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
+          const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
           return html`<div class="col mini" data-col=${m}>
-            <div class="col-head"><h3>${m}</h3><span class="col-meta">${hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</span></div>
-            ${q.map((t, i) => html`<div class="mini-row ${t.assignee === me ? 'mine' : ''}" data-row=${t.id} ?data-mine=${t.assignee === me}>
-              <span><strong>${titleOf(state, t)}</strong> <span class="status-note">· ${t.status === 'waiting' ? `Waiting #${q.filter((x) => x.status === 'waiting').indexOf(t) + 1}${t.urgent ? ' · urgent' : ''}` : STATUS_LABEL[t.status]}</span></span>
+            <div class="col-head"><h3>${m}</h3><span class="col-meta">${m === TASK_LIST ? `${q.length} open` : hours(q.reduce((s, t) => s + (est(t) || 0), 0))}</span></div>
+            ${q.map((t) => html`<div class="mini-row ${t.assignee === me ? 'mine' : ''}" data-row=${t.id} ?data-mine=${t.assignee === me}>
+              <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${m === TASK_LIST ? (dueState(t, today, state.completions) === 'overdue' ? 'overdue' : STATUS_LABEL[t.status]) : t.status === 'waiting' ? `Waiting #${q.filter((x) => x.status === 'waiting').indexOf(t) + 1}${t.urgent ? ' · urgent' : ''}` : STATUS_LABEL[t.status]}</span></span>
               <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`)}
             ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
           </div>`;
         })}</div>
       </section>
-    </div></div>`;
+    </div>
+    ${ui.addItem ? addItemDialog(ctx) : nothing}
+    ${ui.card ? cardDetail(ctx) : nothing}
+  </div>`;
 }
