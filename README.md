@@ -20,6 +20,31 @@ data lives only in the data folder and its backups — never in git.
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
+## Calendar View and lab hours
+
+**Calendar View** (a tab for the admin, a button in the team view's header; not on the TV) forecasts how
+far out the queued work reaches. Each machine's live queue is laid end to end from now, in queue order
+(In progress, Paused, then Waiting with urgent first), using the same estimates as the board; an In
+progress task only needs what is left (estimate minus time already worked, at least 5 min). Work is
+counted only in the lab's working hours, split across days, for the next 4 months; anything later is
+shown as "past the next 4 months". A task with no estimate gets a "?" mark and takes no time.
+
+- **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
+  and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
+  a red line shows now. Each machine shows **Booked until …** and its hours of work. Task List items sit
+  on their due date (red when overdue); items without a due date are counted. Click a block or an item to
+  open its card.
+- **One machine:** a taller lane plus a table of each task's expected start and finish.
+
+**Lab hours** (under the calendar; only the admin can change them, everyone else sees them):
+- **Normal weekly hours** — start and end per weekday, or off. Default Mon–Fri 08:00–16:30.
+- **Schedule changes** — for planned longer shifts, closed days or a working Saturday: a date or date
+  range, which machines (all, or any of Atos Q / Atos C / CMM), hours or Closed, and a note. If two
+  changes cover the same day and machine, the one added last counts.
+
+They are stored in `settings/hours` in the data folder and included in backups (restoring a backup made
+before the Calendar View keeps the current hours).
+
 ## Installing (each PC)
 
 1. Download the latest release (`LabQueueBoard-Setup-x.y.z.exe` or `LabQueueBoard-x.y.z-win-x64.zip`) from
@@ -68,7 +93,7 @@ npm start               # run the app
 npm run dist:win        # Windows installer + zip into release/
 ```
 
-- `src/core/` — pure logic (estimates, queues, cards, repeats, PIN hashing, backups)
+- `src/core/` — pure logic (estimates, queues, cards, repeats, PIN hashing, backups, lab hours and the calendar forecast)
 - `src/store/` — storage interface; `folder/` is the shared-folder engine (change files, snapshot, leases)
 - `src/app/` — live app state and actions, roles and permissions, folding, daily backup, "Who are you?"
 - `src/views/` — lit-html screens; `src/main.js` — start-up, first-run, PIN lock

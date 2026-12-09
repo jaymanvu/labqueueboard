@@ -1,0 +1,269 @@
+// Calendar View: lab working hours and the forecast of how far out each machine's queue reaches.
+// Pure functions, local time throughout; dates are 'YYYY-MM-DD' and times 'HH:MM'.
+import { MACHINES } from './constants.js';
+import { fmtIsoDate } from './format.js';
+import { orderQueue, isDone } from './tasks.js';
+import { actualMinutes } from './time.js';
+
+/** How far ahead the forecast looks (about 4 months). */
+export const HORIZON_DAYS = 122;
+/** An in-progress task always needs at least this much more time. */
+export const MIN_REMAINING_MIN = 5;
+
+const NORMAL_DAY = { start: '08:00', end: '16:30' };
+/** Normal weekly hours, by JavaScript weekday (0 = Sunday): Mon-Fri 08:00-16:30, weekends off. */
+export const DEFAULT_WEEK = { 0: null, 1: NORMAL_DAY, 2: NORMAL_DAY, 3: NORMAL_DAY, 4: NORMAL_DAY, 5: NORMAL_DAY, 6: null };
+/** Weekdays in the order the lab reads them (Monday first). */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
+export const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
+const TIME_RE = /^([01]\d|2[0-3]):([0-5]\d)$/;
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** 'HH:MM' -> minutes after midnight, or null. */
+export function toMin(hhmm) {
+  const m = TIME_RE.exec(hhmm || '');
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+export const validTime = (s) => TIME_RE.test(s || '');
+export function validDate(s) {
+  if (!DATE_RE.test(s || '')) return false;
+  const d = parseDate(s);
+  return fmtIsoDate(d) === s;
+}
+
+/** A day's hours if they make sense ({start, end}, end after start), else null (= off). */
+function cleanDay(v) {
+  if (!v || typeof v !== 'object') return null;
+  const s = toMin(v.start);
+  const e = toMin(v.end);
+  return s !== null && e !== null && e > s ? { start: v.start, end: v.end } : null;
+}
+
+/**
+ * The settings/hours document as the app uses it. A missing document gives the normal hours
+ * (Mon-Fri 08:00-16:30); in a saved week a missing or empty day is a day off.
+ * @returns {{week: Object<number, {start:string,end:string}|null>, changes: Array}}
+ */
+export function normalizeHours(doc) {
+  const week = {};
+  const saved = doc && doc.week && typeof doc.week === 'object' ? doc.week : null;
+  for (let d = 0; d < 7; d++) week[d] = saved ? cleanDay(saved[d]) : DEFAULT_WEEK[d];
+  const changes = (doc && Array.isArray(doc.changes) ? doc.changes : []).filter((c) => c && validDate(c.from)).map((c) => ({
+    id: c.id,
+    from: c.from,
+    to: validDate(c.to) && c.to >= c.from ? c.to : c.from,
+    machines: Array.isArray(c.machines) ? c.machines.filter((m) => MACHINES.includes(m)) : [],
+    start: c.closed ? null : c.start ?? null,
+    end: c.closed ? null : c.end ?? null,
+    closed: Boolean(c.closed) || !cleanDay(c),
+    note: c.note || '',
+  }));
+  return { week, changes };
+}
+
+/** True when a schedule change covers every machine (an empty list means all). */
+export const allMachines = (machines) => !machines || !machines.length || MACHINES.every((m) => machines.includes(m));
+
+/**
+ * Check a schedule change before it is saved. Returns a plain-words problem, or null when it is fine.
+ * @param {{from, to, machines, start, end, closed}} c
+ */
+export function changeProblem(c) {
+  if (!validDate(c.from)) return 'Pick the first date.';
+  if (c.to && !validDate(c.to)) return 'The last date is not a real date.';
+  if (c.to && c.to < c.from) return 'The last date is before the first date.';
+  if (!Array.isArray(c.machines) || c.machines.some((m) => !MACHINES.includes(m))) return 'Pick which machines this is for.';
+  if (!c.closed) {
+    if (!validTime(c.start) || !validTime(c.end)) return 'Enter a start and an end time, or choose Closed.';
+    if (toMin(c.end) <= toMin(c.start)) return 'The end time must be after the start time.';
+  }
+  return null;
+}
+
+/** Problem with a weekly-hours table ({0..6: {start,end}|null}), or null. */
+export function weekProblem(week) {
+  for (let d = 0; d < 7; d++) {
+    const v = week[d];
+    if (v === null || v === undefined) continue;
+    if (!validTime(v.start) || !validTime(v.end)) return `Enter a start and an end time for ${DAY_NAMES[d]}, or mark it off.`;
+    if (toMin(v.end) <= toMin(v.start)) return `On ${DAY_NAMES[d]} the end time must be after the start time.`;
+  }
+  return null;
+}
+
+/** Local midnight of 'YYYY-MM-DD'. */
+export function parseDate(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+/** 'YYYY-MM-DD' n days after the given one (local calendar days). */
+export function addDays(iso, n) {
+  const d = parseDate(iso);
+  return fmtIsoDate(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n));
+}
+
+/** Local time on a date at a number of minutes after midnight. */
+const at = (iso, min) => {
+  const d = parseDate(iso);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, min);
+};
+
+const changeCovers = (c, date, machine) => c.from <= date && date <= (c.to || c.from) && (allMachines(c.machines) || c.machines.includes(machine));
+
+/**
+ * Working hours of one machine on one date: the weekly hours, unless a schedule change covers it
+ * (the latest matching change wins).
+ * @returns {{open: {start:number, end:number}|null, change: object|null}} minutes after midnight
+ */
+export function hoursOn(hours, date, machine) {
+  let day = hours.week[parseDate(date).getDay()];
+  let change = null;
+  for (const c of hours.changes) {
+    if (!changeCovers(c, date, machine)) continue;
+    change = c;
+    day = c.closed ? null : { start: c.start, end: c.end };
+  }
+  return { open: day ? { start: toMin(day.start), end: toMin(day.end) } : null, change };
+}
+
+/** Schedule changes that touch a date (for any machine), in the order they were added. */
+export const changesOn = (hours, date) => hours.changes.filter((c) => c.from <= date && date <= (c.to || c.from));
+
+/**
+ * The calendar days from `start` for `count` days: each machine's hours, the span the day column
+ * shows (earliest start to latest end over all machines, null when every machine is closed) and the
+ * schedule changes on it.
+ */
+export function calendarDays(hours, start, count = HORIZON_DAYS) {
+  const out = [];
+  for (let i = 0; i < count; i++) {
+    const date = addDays(start, i);
+    const open = {};
+    let span = null;
+    for (const m of MACHINES) {
+      open[m] = hoursOn(hours, date, m).open;
+      if (open[m]) span = span ? { start: Math.min(span.start, open[m].start), end: Math.max(span.end, open[m].end) } : { ...open[m] };
+    }
+    out.push({ date, dow: parseDate(date).getDay(), open, span, changes: changesOn(hours, date) });
+  }
+  return out;
+}
+
+/**
+ * Lay `minutes` of work into one machine's working time from `from` on, never past `limit`.
+ * @returns {{segments: Array<{date, start: Date, end: Date}>, end: Date, left: number}} left = minutes that didn't fit
+ */
+function lay(hours, machine, from, minutes, limit) {
+  const segments = [];
+  let cursor = from;
+  let left = minutes;
+  let date = fmtIsoDate(cursor);
+  while (cursor < limit) {
+    const { open } = hoursOn(hours, date, machine);
+    if (open) {
+      const winStart = at(date, open.start);
+      const winEnd = at(date, open.end);
+      if (cursor < winStart) cursor = winStart;
+      if (cursor < winEnd) {
+        if (left <= 0) return { segments, end: cursor, left: 0 };
+        const take = Math.min(left, (winEnd - cursor) / 60000);
+        const end = new Date(cursor.getTime() + take * 60000);
+        segments.push({ date, start: cursor, end });
+        cursor = end;
+        left -= take;
+        if (left <= 1e-9) return { segments, end: cursor, left: 0 };
+      }
+    }
+    date = addDays(date, 1);
+    cursor = parseDate(date) > cursor ? parseDate(date) : cursor;
+  }
+  return { segments, end: limit, left };
+}
+
+/**
+ * Minutes a task still needs: its estimate, or for an In progress task the estimate minus the time
+ * already worked (at least MIN_REMAINING_MIN). Null when the task has no estimate.
+ */
+export function remainingMinutes(task, estimate, now) {
+  if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return null;
+  if (task.status !== 'in_progress') return Math.max(0, estimate);
+  const worked = actualMinutes(task.statusLog, now.toISOString()) || 0;
+  return Math.max(MIN_REMAINING_MIN, estimate - worked);
+}
+
+/**
+ * Forecast of each machine's live queue laid end to end in working time from `now`.
+ * @param {{tasks, completions?, hours, now: Date, estimateOf: (task) => number|null, days?: number}} opts
+ * @returns {{start: string, end: Date, days: Array, machines: Object<string, {
+ *   blocks: Array<{task, id, estimate, minutes, start: Date, end: Date, segments, noEstimate, beyond}>,
+ *   totalMinutes: number, bookedUntil: Date|null, beyond: boolean}>}}
+ *   bookedUntil: when the last task should finish (null for an empty queue or when it is past the horizon).
+ */
+export function forecast({ tasks, completions = {}, hours: rawHours, now, estimateOf, days = HORIZON_DAYS }) {
+  const hours = rawHours && rawHours.week ? rawHours : normalizeHours(rawHours);
+  const start = fmtIsoDate(now);
+  const limit = parseDate(addDays(start, days));
+  const live = tasks.filter((t) => !isDone(t, completions).done);
+  const machines = {};
+  for (const m of MACHINES) {
+    const blocks = [];
+    let cursor = now;
+    let total = 0;
+    let beyond = false;
+    for (const task of orderQueue(live, m)) {
+      const estimate = estimateOf(task);
+      const minutes = remainingMinutes(task, estimate, now);
+      const noEstimate = minutes === null;
+      // Where the next working minute is: a block with no time sits there with no length.
+      const placed = lay(hours, m, cursor, noEstimate ? 0 : minutes, limit);
+      const startAt = placed.segments.length ? placed.segments[0].start : placed.end;
+      const late = beyond || placed.left > 1e-9 || startAt >= limit;
+      blocks.push({
+        task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes,
+        start: startAt, end: late ? null : placed.end, segments: placed.segments, noEstimate, beyond: late,
+      });
+      total += noEstimate ? 0 : minutes;
+      if (late) beyond = true;
+      cursor = placed.end;
+    }
+    const last = blocks.length ? blocks[blocks.length - 1] : null;
+    machines[m] = { blocks, totalMinutes: total, bookedUntil: last && !beyond ? last.end : null, beyond };
+  }
+  return { start, end: limit, days: calendarDays(hours, start, days), machines };
+}
+
+/** "Wed 2 Dec" for a Date or 'YYYY-MM-DD'. */
+export function fmtDay(v) {
+  const d = typeof v === 'string' ? parseDate(v) : v;
+  return `${DAY_SHORT[d.getDay()]} ${d.getDate()} ${MONTH_SHORT[d.getMonth()]}`;
+}
+
+/** "2:30 pm" (en-GB style, 12-hour clock). */
+export function fmtTime12(d) {
+  const h = d.getHours();
+  return `${h % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${h < 12 ? 'am' : 'pm'}`;
+}
+
+/** "Wed 2 Dec, 2:30 pm". */
+export const fmtWhen = (d) => `${fmtDay(d)}, ${fmtTime12(d)}`;
+
+/** "2 Dec" or "2–5 Dec" or "30 Dec – 2 Jan" for a schedule change's dates. */
+export function fmtRange(from, to) {
+  const a = parseDate(from);
+  if (!to || to === from) return `${DAY_SHORT[a.getDay()]} ${a.getDate()} ${MONTH_SHORT[a.getMonth()]} ${a.getFullYear()}`;
+  const b = parseDate(to);
+  if (a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth()) return `${a.getDate()}–${b.getDate()} ${MONTH_SHORT[a.getMonth()]} ${a.getFullYear()}`;
+  return `${a.getDate()} ${MONTH_SHORT[a.getMonth()]}${a.getFullYear() === b.getFullYear() ? '' : ` ${a.getFullYear()}`} – ${b.getDate()} ${MONTH_SHORT[b.getMonth()]} ${b.getFullYear()}`;
+}
+
+/** "All machines" or "Atos Q, CMM". */
+export const machinesLabel = (machines) => (allMachines(machines) ? 'All machines' : MACHINES.filter((m) => machines.includes(m)).join(', '));
+
+/** "08:00–16:30" or "Closed" for a schedule change. */
+export const changeHoursLabel = (c) => (c.closed ? 'Closed' : `${c.start}–${c.end}`);

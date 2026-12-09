@@ -20,6 +20,8 @@ export function buildSnapshot(state, now = new Date()) {
     settings: state.settings,
     history,
     comments: state.comments || [],
+    // Lab hours for the Calendar View (absent while the lab still uses the normal hours).
+    ...(state.hoursDoc ? { hours: state.hoursDoc } : {}),
   };
 }
 
@@ -57,6 +59,14 @@ export function parseSnapshot(text) {
   for (const c of snap.comments) {
     if (!isObj(c) || typeof c.id !== 'string' || !SAFE.test(c.id)) return { error: 'A comment in the backup has a missing or invalid id.' };
   }
+  // Older backups have no lab hours; that is fine (restoring one keeps the current hours).
+  if (snap.hours !== undefined && snap.hours !== null) {
+    const h = snap.hours;
+    if (!isObj(h) || (h.week !== undefined && !isObj(h.week)) || (h.changes !== undefined && !Array.isArray(h.changes))) return { error: 'The lab hours in the backup are invalid.' };
+    for (const c of h.changes || []) {
+      if (!isObj(c) || typeof c.id !== 'string' || !SAFE.test(c.id) || typeof c.from !== 'string') return { error: 'A schedule change in the backup is invalid.' };
+    }
+  } else delete snap.hours;
   return snap;
 }
 

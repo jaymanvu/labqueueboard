@@ -7,7 +7,7 @@ import { nameOf } from './shared.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
 
-export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
+export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar View'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
 
 /** Admin page: header, tabs, the chosen tab and the Add task dialog. */
 export function adminView(ctx) {
