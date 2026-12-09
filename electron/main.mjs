@@ -7,6 +7,7 @@ import { promises as fsp } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createNodeFs } from '../src/node/nodeFs.js';
 import { mirrorLatestBackup } from '../src/node/mirror.js';
+import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.LQB_USER_DATA) app.setPath('userData', process.env.LQB_USER_DATA); // tests: isolated PC settings
@@ -66,6 +67,25 @@ ipcMain.handle('file:save', async (_e, { defaultName, data }) => {
   if (r.canceled || !r.filePath) return { saved: false };
   await fsp.writeFile(r.filePath, data, 'utf8');
   return { saved: true, path: r.filePath };
+});
+// File links on cards: only an absolute local or network-share path string is accepted (no web addresses,
+// no relative paths), and nothing is read or written: the file is opened with its own program or shown in
+// Explorer. Programs and scripts are not opened.
+const linkOs = {
+  exists: async (p) => { try { await fsp.stat(p); return true; } catch { return false; } },
+  openPath: (p) => shell.openPath(p),
+  showItemInFolder: (p) => shell.showItemInFolder(p),
+};
+ipcMain.handle('link:open', (_e, p) => linkAction('open', p, linkOs));
+ipcMain.handle('link:show', (_e, p) => linkAction('show', p, linkOs));
+ipcMain.handle('link:pick', async (_e, kind) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: kind === 'folder' ? 'Choose the folder to link' : 'Choose the file to link',
+    properties: [kind === 'folder' ? 'openDirectory' : 'openFile'],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const p = r.filePaths[0];
+  return linkPathProblem(p) ? null : p;
 });
 ipcMain.handle('tv:set', (_e, on) => {
   if (!win) return;

@@ -9,6 +9,8 @@ import { repeatLabel, sameRepeat } from '../core/repeat.js';
 import { nameOf, cardTitle, shortDate, dateLabel, cardTags, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { closeIcon, checkIcon, editIcon } from './icons.js';
+import { canEditLinks } from '../core/links.js';
+import { filesSection } from './links.js';
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
 
@@ -217,6 +219,11 @@ export function cardDetail(ctx) {
         : html`<p class="desc" data-desc>${t.description || html`<span class="muted">No description.</span>`}</p>`}
       </section>
 
+      ${filesSection(ctx, {
+        holder: t, panel: c, canEdit: canEditLinks(t, who),
+        onAdd: (link) => app.addLink(t.id, link), onRemove: (linkId) => app.removeLink(t.id, linkId),
+      })}
+
       ${app.role === 'admin' && isItem ? html`<section class="detail-block"><div class="controls">
         <label class="field">Assigned to<select data-item-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
           <option value="" ?selected=${!t.assignee}>${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}</select></label>
@@ -276,6 +283,7 @@ export function historyDetail(ctx) {
         ${r.descriptionConflicts.map((v) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, v.by)}</strong><span class="status-note">${stamp(v.at)}</span></div><p>${v.text}</p></div>`)}</section>` : nothing}
       ${(r.dueLog || []).length ? html`<section class="detail-block" data-history-duelog><h3>Due date changes</h3>
         ${r.dueLog.map((d) => html`<p class="status-note">${stamp(d.at)} · ${nameOf(state, d.by)}: ${d.from ? dateLabel(d.from) : 'none'} → ${d.to ? dateLabel(d.to) : 'none'}</p>`)}</section>` : nothing}
+      ${(r.links || []).length ? filesSection(ctx, { holder: r, panel: (ui.histPanel && ui.histPanel.r === r ? ui.histPanel : (ui.histPanel = { r })) }) : nothing}
       <section class="detail-block"><h3>Comments</h3>${(r.comments || []).map((x) => html`<div class="comment"><div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}</span></div><p>${x.text}</p></div>`)}
         ${(r.comments || []).length ? nothing : html`<p class="empty">No comments.</p>`}</section>
     </div></div>`;

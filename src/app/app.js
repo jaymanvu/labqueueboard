@@ -8,6 +8,7 @@ import { estimateFor, historyStats } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
+import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -616,6 +617,28 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         excludeFromHistory: true,
       });
       return nextId;
+    },
+
+    // ---- file links (paths on the shared drive; the file itself is never stored) ----
+    /** Add a link to a file or folder. The admin on any card; a team member on cards assigned to them. Returns its id. */
+    async addLink(id, { path, label = '' }) {
+      requirePerson();
+      const t = task(id);
+      if (!canEditLinks(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
+      const p = cleanLinkPath(path);
+      if (linkPathProblem(p)) throw err('bad-path');
+      if (isRunnable(p)) throw err('runnable-link');
+      if (linkList(t).some((l) => samePath(l.path, p))) throw err('link-exists');
+      const linkId = store.newId('links');
+      await store.updateDoc(`tasks/${id}`, { links: { [linkId]: { path: p, label: String(label || '').trim().slice(0, 120), addedBy: me.userId, addedAt: iso() } } });
+      return linkId;
+    },
+    async removeLink(id, linkId) {
+      requirePerson();
+      const t = task(id);
+      if (!canEditLinks(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
+      if (!linkList(t).some((l) => l.id === linkId)) return;
+      await store.updateDoc(`tasks/${id}`, { links: { [linkId]: null } });
     },
 
     // ---- comments ----

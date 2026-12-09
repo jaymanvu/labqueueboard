@@ -57,6 +57,8 @@ import { html as _html, nothing as _nothing } from 'lit-html';
 import { dueState } from '../core/cards.js';
 import { fmtIsoDate, fmtMinutes as _fmtMinutes } from '../core/format.js';
 import { repeatLabel } from '../core/repeat.js';
+import { linkList as _linkList } from '../core/links.js';
+import { clipIcon as _clipIcon } from './icons.js';
 
 export const todayIso = () => fmtIsoDate(new Date());
 
@@ -96,6 +98,7 @@ export function cardTags(state, t, { unread: isNew = false } = {}) {
   let unread = isNew;
   const ds = dueState(t, todayIso(), state.completions);
   const n = (state.comments || []).filter((c) => c.taskId === t.id).length;
+  const nLinks = _linkList(t).length;
   // A finished card needs no attention, so it never says New.
   if (unread && (t.status === 'done' || isDone(t, state.completions).done)) unread = false;
   return _html`${ds === 'overdue' ? _html`<span class="chip overdue" data-due-tag="overdue">Overdue</span>` : ds === 'today' ? _html`<span class="chip duetoday" data-due-tag="today">Due today</span>` : _nothing}
@@ -103,6 +106,7 @@ export function cardTags(state, t, { unread: isNew = false } = {}) {
     ${t.neededBy ? _html`<span class="tag" data-needed-by>Needed by ${shortDate(t.neededBy)}</span>` : _nothing}
     ${t.requestedBy ? _html`<span class="tag" data-requested-by>For ${t.requestedBy}</span>` : _nothing}
     ${t.repeat ? _html`<span class="tag" data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : _nothing}
+    ${nLinks ? _html`<span class="tag clip" data-link-count title=${`${nLinks} file link${nLinks === 1 ? '' : 's'}`} aria-label=${`${nLinks} file link${nLinks === 1 ? '' : 's'}`}>${_clipIcon}${nLinks}</span>` : _nothing}
     ${n ? _html`<span class="tag" data-comment-count>${n} comment${n === 1 ? '' : 's'}</span>` : _nothing}
     ${unread ? _html`<span class="tag new" data-unread title="New comment or newly assigned to you since you last opened it">New</span>` : _nothing}`;
 }

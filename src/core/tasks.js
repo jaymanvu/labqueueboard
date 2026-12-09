@@ -1,4 +1,5 @@
 import { actualMinutes } from './time.js';
+import { linkList } from './links.js';
 
 /**
  * Done when the admin set it, or when the task's CURRENT assignee wrote a completion entry.
@@ -19,6 +20,7 @@ export function isDone(task, completions, now) {
 /** Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. */
 export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = []) {
   const actualMin = task.machine === 'Task List' ? null : actualMinutes(task.statusLog, doneInfo.at);
+  const links = linkList(task).map((l) => ({ id: l.id, path: l.path, label: l.label || '', addedBy: l.addedBy ?? null, addedAt: l.addedAt ?? null }));
   return {
     taskId: task.id,
     title: task.title ?? null,
@@ -29,6 +31,8 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [])
     repeat: task.repeat ?? null,
     dueLog: task.dueLog || [],
     descriptionConflicts: task.descriptionConflicts || [],
+    // File links go with the record (only when there are any, so older records keep their shape).
+    ...(links.length ? { links } : {}),
     comments: [...comments].sort((a, b) => (a.at < b.at ? -1 : 1)).map((c) => ({ id: c.id, by: c.by, at: c.at, text: c.text, editedAt: c.editedAt ?? null })),
     machine: task.machine,
     jobNumber: task.jobNumber ?? (task.machine === 'Task List' ? '0000' : undefined),

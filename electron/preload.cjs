@@ -1,5 +1,5 @@
 // The only bridge between the page and this PC: data-folder file operations (limited to the chosen
-// folder by the main process), this PC's settings, and a few window actions.
+// folder by the main process), this PC's settings, a few window actions, and opening linked files.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const OPS = ['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive'];
@@ -17,6 +17,12 @@ contextBridge.exposeInMainWorld('lab', {
   pickFolder: () => ipcRenderer.invoke('folder:pick'),
   keepFolder: (keep) => ipcRenderer.invoke('folder:keep', keep),
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
+  // File links on cards: the main process checks the path; results are {ok, code, message}.
+  links: {
+    pick: (kind) => ipcRenderer.invoke('link:pick', kind === 'folder' ? 'folder' : 'file'),
+    open: (path) => ipcRenderer.invoke('link:open', path),
+    show: (path) => ipcRenderer.invoke('link:show', path),
+  },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),
   version: () => ipcRenderer.invoke('app:version'),

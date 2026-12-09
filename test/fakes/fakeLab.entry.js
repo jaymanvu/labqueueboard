@@ -5,6 +5,7 @@ import { seedMockup } from './seed.js';
 import { createFolderStore } from '../../src/store/folder/folderStore.js';
 import { hashPin } from '../../src/core/pin.js';
 import { FORMAT_VERSION } from '../../src/store/folder/changes.js';
+import { linkAction } from '../../src/node/linkPath.js';
 
 const q = new URLSearchParams(location.search);
 // Kept in window.name: it survives reloads of this tab (storage for file:// pages doesn't, reliably).
@@ -14,6 +15,13 @@ const fs = createMemFs();
 let config;
 const tv = { on: false };
 const downloads = [];
+// File links: every call is recorded; paths in `missing` are reported as gone; Browse returns `pick`.
+const links = { calls: [], missing: new Set(), pick: { file: 'S:\\Jobs\\2238\\GOM report 2238.pdf', folder: '\\\\lab-server\\metrology\\2238\\CAD' } };
+const linkOs = {
+  exists: async (p) => !links.missing.has(p),
+  openPath: async () => '',
+  showItemInFolder: () => {},
+};
 let deny = { prefix: q.get('denyWrites') || null };
 
 async function seed() {
@@ -113,13 +121,19 @@ window.lab = {
   pickFolder: async () => 'S:/Queue',
   keepFolder: async (keep) => { if (keep) { config.folder = 'S:/Queue'; persist(); } return config.folder || null; },
   saveFile: async (opts) => { downloads.push(opts); return { saved: true }; },
+  links: {
+    pick: async (kind) => { links.calls.push(['pick', kind]); return links.pick[kind] ?? null; },
+    open: async (p) => { links.calls.push(['open', p]); return linkAction('open', p, linkOs); },
+    show: async (p) => { links.calls.push(['show', p]); return linkAction('show', p, linkOs); },
+  },
   setTvMode: async (on) => { tv.on = on; },
   mirrorBackup: async () => ({ copied: null }),
   version: async () => '1.0.0-test',
   reload: async () => { location.reload(); },
 };
 window.__fake = {
-  fs, downloads, tv, ready,
+  fs, downloads, tv, ready, links,
+  setMissing: (p) => { links.missing.add(p); },
   denyWrites: (prefix) => { deny = { prefix }; },
   setPresent: (v) => fs.setPresent(v),
   doc: async (p) => (await peek()).getDoc(p),

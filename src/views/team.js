@@ -9,7 +9,8 @@ import { connectionBanner } from './banner.js';
 import { liveTasks, nameOf, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
-import { cardDetail } from './cardDetail.js';
+import { cardDetail, historyDetail } from './cardDetail.js';
+import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
 
 /** Where a card of mine stands: running, paused, its place in the machine's line, or a Task List item's due date. */
@@ -87,6 +88,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
               ${calButton}
               <button class="btn small" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></span>`
           : html`<span class="controls">
+              ${searchBox(ctx)}
               <button class="btn who-bar ${me ? '' : 'primary'}" data-who-switch @click=${ctx.whoSwitch}>${me_ ? html`Using this PC: <strong>${me_.label}</strong> · Switch` : 'Who are you?'}</button>
               ${calButton}
               <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
@@ -123,5 +125,6 @@ export function teamView(ctx, { previewAs = null } = {}) {
     </div>
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
+    ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
   </div>`;
 }

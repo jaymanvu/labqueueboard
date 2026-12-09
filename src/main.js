@@ -9,6 +9,7 @@ import { foldFinished } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { restorableBackups } from './core/backup.js';
 import { activePeople } from './views/shared.js';
+import { closeSearch } from './views/search.js';
 import { tvView, fitTv } from './views/tv.js';
 import { adminView } from './views/admin.js';
 import { jobsView } from './views/jobs.js';
@@ -134,6 +135,8 @@ async function startBoard(probe) {
     tabs: { tasklist: taskListView, calendar: calendarView, jobs: jobsView, history: historyView, people: peopleView, settings: settingsView },
     backup: null,
     saveFile: (opts) => lab.saveFile(opts),
+    // File links on cards: Browse, Open and Show in folder (electron/main.mjs checks every path).
+    links: lab.links || null,
     listBackups: async () => restorableBackups((await lab.fs.list('backups')).map((f) => f.name)),
     saveBeforeRestore: () => saveBeforeRestore({ app, fs: lab.fs }),
     readBackup: (name) => lab.fs.readText(`backups/${name}`),
@@ -246,11 +249,12 @@ async function startBoard(probe) {
       return close(() => { ui.who = false; });
     }
     if (ui.pcMenu) return close(() => { ui.pcMenu = false; });
+    if (ui.search && ui.search.open) return close(() => closeSearch(ui));
     if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
     if (ui.add) return close(() => { ui.add = null; });
     if (ui.addItem) return close(() => { ui.addItem = null; });
     if (c) {
-      const inner = ['confirmDelete', 'repeatEdit', 'jobEdit', 'renaming', 'editComment', 'editing'].find((k) => c[k]);
+      const inner = ['confirmDelete', 'confirmRemoveLink', 'linkAdd', 'repeatEdit', 'jobEdit', 'renaming', 'editComment', 'editing'].find((k) => c[k]);
       if (inner) {
         e.preventDefault();
         c[inner] = inner === 'confirmDelete' || inner === 'renaming' || inner === 'editing' ? false : null;
@@ -264,6 +268,22 @@ async function startBoard(probe) {
     return undefined;
   }
   window.addEventListener('keydown', onEscape, { capture: true });
+  // Quick search: Ctrl+K anywhere, or "/" when not typing in a box, puts the cursor in the header's search
+  // box. Not while a dialog or panel is open (the box is behind it).
+  const typing = (el) => el && (el.isContentEditable || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT'
+    || (el.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(el.type)));
+  function onSearchKey(e) {
+    if (stopped || role === 'tv' || (dnd && dnd.active)) return;
+    const ctrlK = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K');
+    const slash = e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing(document.activeElement);
+    if (!ctrlK && !slash) return;
+    const box = root.querySelector('input[name="quickSearch"]');
+    if (!box || root.querySelector('.overlay')) return;
+    e.preventDefault();
+    box.focus(); box.select();
+    if (ui.search && !ui.search.open) { ui.search.open = true; draw(); }
+  }
+  window.addEventListener('keydown', onSearchKey);
   window.addEventListener('hashchange', () => draw());
   if (role === 'tv') lab.setTvMode(true);
 
@@ -394,7 +414,7 @@ async function startBoard(probe) {
   }
 
   const unsubscribe = app.subscribe(() => { if (!stopped) draw(); });
-  stopBoard = () => { stopped = true; clearTimeout(tvExitTimer); unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); window.removeEventListener('keydown', onEscape, { capture: true }); };
+  stopBoard = () => { stopped = true; clearTimeout(tvExitTimer); unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); window.removeEventListener('keydown', onEscape, { capture: true }); window.removeEventListener('keydown', onSearchKey); };
   setTimeout(() => { if (!stopped) { ui.timedOut = true; draw(); } }, LOADING_LIMIT_MS);
   timers.push(setInterval(() => {
     if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) ui.locked = true;

@@ -1,0 +1,136 @@
+// Quick search in the admin and team headers: live machine tasks, Task List items and History, with
+// arrow keys + Enter. Ctrl+K (or "/" when not typing) puts the cursor in it (src/main.js); Esc closes it.
+import { html, nothing } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
+import { MACHINES, STATUS_LABEL, TASK_LIST, GENERAL_JOB } from '../core/constants.js';
+import { orderQueue } from '../core/tasks.js';
+import { itemJob } from '../core/cards.js';
+import { quickSearch } from '../core/search.js';
+import { historyRecords } from '../app/app.js';
+import { liveTasks, nameOf, reasonText, titleOf, ordinal, shortDate, dateLabel, statusLabel, doneByText } from './shared.js';
+import { searchIcon } from './icons.js';
+
+/** Results shown per group; the rest are counted ("and 4 more"). */
+const PER_GROUP = 8;
+
+const partName = (state, jn) => {
+  const job = state.jobs.get(jn);
+  return job ? job.partName : jn === GENERAL_JOB ? 'General / odd jobs' : '';
+};
+
+/**
+ * Search results for the query, grouped: On the board, Task List, History.
+ * @returns {{key: string, title: string, items: object[], more: number}[]}
+ */
+export function searchGroups(state, query) {
+  const liveNow = liveTasks(state);
+  const board = liveNow.filter((t) => MACHINES.includes(t.machine));
+  const items = liveNow.filter((t) => t.machine === TASK_LIST);
+  // Newest first, so the latest work on a job comes before older records of the same rank.
+  const history = [...historyRecords(state)].sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : a.finishedAt > b.finishedAt ? -1 : 0));
+  const whereOnBoard = (t) => {
+    if (t.status === 'in_progress') return `${t.machine} · running now`;
+    if (t.status === 'paused') return `${t.machine} · paused`;
+    const pos = orderQueue(liveNow, t.machine).filter((x) => x.status === 'waiting').findIndex((x) => x.id === t.id);
+    return pos >= 0 ? `${t.machine} · ${ordinal(pos + 1)} in line` : t.machine;
+  };
+  const groups = [
+    {
+      key: 'board', title: 'On the board',
+      found: quickSearch(query, board, (t) => ({
+        job: t.jobNumber, texts: [partName(state, t.jobNumber), reasonText(t), t.requestedBy, t.assignee ? nameOf(state, t.assignee) : null],
+      })),
+      item: (t) => ({
+        kind: 'task', id: t.id, task: t, title: titleOf(state, t), status: STATUS_LABEL[t.status], statusKey: t.status,
+        where: `${whereOnBoard(t)} · ${t.assignee ? nameOf(state, t.assignee) : 'Unassigned'}`,
+      }),
+    },
+    {
+      key: 'tasklist', title: 'Task List',
+      found: quickSearch(query, items, (t) => ({ job: itemJob(t), texts: [t.title, t.description] })),
+      item: (t) => ({
+        kind: 'task', id: t.id, task: t, title: t.title, status: statusLabel(t), statusKey: t.status,
+        where: `Task List · ${nameOf(state, t.assignee)} · ${itemJob(t)} ${partName(state, itemJob(t))}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}`,
+      }),
+    },
+    {
+      key: 'history', title: 'History',
+      found: quickSearch(query, history, (r) => ({ job: r.jobNumber, texts: [partName(state, r.jobNumber), r.title] })),
+      item: (r) => ({
+        kind: 'history', id: r.taskId, record: r, title: r.title || `${r.jobNumber} · ${partName(state, r.jobNumber)}`, status: 'Done', statusKey: 'done',
+        where: `Finished ${shortDate(r.finishedAt)} · ${r.machine} · ${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}`,
+      }),
+    },
+  ];
+  return groups.filter((g) => g.found.length).map((g) => ({
+    key: g.key, title: g.title, items: g.found.slice(0, PER_GROUP).map(({ entry }) => g.item(entry)), more: Math.max(0, g.found.length - PER_GROUP),
+  }));
+}
+
+/** Open a result: a live card opens the card panel, a History record its read-only panel. */
+export function openResult(ctx, item) {
+  const { ui, draw } = ctx;
+  closeSearch(ui);
+  const el = document.activeElement;
+  if (el && el.name === 'quickSearch') el.blur();
+  if (item.kind === 'history') { ui.card = null; ui.histCard = item.record; } else { ui.histCard = null; ui.card = { id: item.id }; }
+  draw();
+}
+
+export function closeSearch(ui) {
+  if (!ui.search) return;
+  ui.search.open = false; ui.search.q = ''; ui.search.sel = 0;
+}
+
+/** The search box and, while something is typed, its results under it. */
+export function searchBox(ctx) {
+  const { app, ui, draw } = ctx;
+  const s = (ui.search ||= { q: '', open: false, sel: 0 });
+  const groups = s.open && s.q.trim() ? searchGroups(app.state, s.q) : null;
+  const flat = groups ? groups.flatMap((g) => g.items) : [];
+  if (s.sel >= flat.length) s.sel = Math.max(0, flat.length - 1);
+  const onKey = (e) => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!flat.length) return;
+      s.open = true;
+      s.sel = (s.sel + (e.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length;
+      draw();
+      const sel = document.querySelector('[data-result][aria-selected="true"]');
+      if (sel && sel.scrollIntoView) sel.scrollIntoView({ block: 'nearest' });
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      if (flat[s.sel]) openResult(ctx, flat[s.sel]);
+    }
+  };
+  let n = -1;
+  return html`<div class="qs" data-quick-search @focusout=${(e) => {
+    if (e.currentTarget.contains(e.relatedTarget)) return;
+    if (s.open) { s.open = false; draw(); }
+  }}>
+    <span class="qs-icon">${searchIcon}</span>
+    <input type="search" name="quickSearch" autocomplete="off" spellcheck="false" aria-label="Search the board, Task List and History"
+      placeholder="Search job, part, person…" role="combobox" aria-autocomplete="list" aria-expanded=${groups ? 'true' : 'false'} aria-controls="qs-results"
+      .value=${live(s.q)}
+      @input=${(e) => { s.q = e.target.value; s.open = true; s.sel = 0; draw(); }}
+      @focus=${() => { if (!s.open) { s.open = true; draw(); } }}
+      @keydown=${onKey}>
+    <kbd class="qs-key" title="Press Ctrl+K or / to search">Ctrl K</kbd>
+    ${groups ? html`<div class="qs-results" id="qs-results" role="listbox" aria-label="Search results" data-search-results>
+      ${groups.length ? groups.map((g) => html`<div class="qs-group" data-result-group=${g.key}>
+        <div class="label">${g.title}</div>
+        ${g.items.map((it) => {
+          n += 1;
+          const i = n;
+          return html`<button type="button" class="qs-row" role="option" tabindex="-1" aria-selected=${i === s.sel ? 'true' : 'false'}
+            data-result=${it.id} data-result-kind=${it.kind}
+            @mousedown=${(e) => e.preventDefault()} @mousemove=${() => { if (s.sel !== i) { s.sel = i; draw(); } }}
+            @click=${() => openResult(ctx, it)}>
+            <span class="qs-title"><strong>${it.title}</strong><span class="chip ${it.statusKey}">${it.status}</span></span>
+            <span class="qs-where">${it.where}</span></button>`;
+        })}
+        ${g.more ? html`<div class="qs-more">and ${g.more} more — type more of the name or number to narrow it down</div>` : nothing}
+      </div>`) : html`<p class="empty" data-search-empty>Nothing found for “${s.q.trim()}”.</p>`}
+    </div>` : nothing}
+  </div>`;
+}

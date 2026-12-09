@@ -77,6 +77,25 @@ await step('the page has no Node access', async () => {
   assert.equal(leaked, 'undefined,undefined');
 });
 
+await step('file links: the main process refuses web addresses and relative paths, and says when a file is gone', async () => {
+  const r = await a.win.evaluate(async (dir) => ({
+    web: await window.lab.links.open('https://example.com/report.pdf'),
+    fileUrl: await window.lab.links.show('file:///etc/hosts'),
+    relative: await window.lab.links.open('report.pdf'),
+    notText: await window.lab.links.open({ path: '/etc/hosts' }),
+    program: await window.lab.links.open('/usr/bin/setup.exe'),
+    gone: await window.lab.links.open(`${dir}/no-such-report.pdf`),
+    goneShow: await window.lab.links.show(`${dir}/no-such-folder`),
+  }), shared);
+  assert.equal(r.web.code, 'bad-path');
+  assert.equal(r.fileUrl.code, 'bad-path');
+  assert.equal(r.relative.code, 'bad-path');
+  assert.equal(r.notText.code, 'bad-path');
+  assert.equal(r.program.code, 'runnable');
+  assert.equal(r.gone.code, 'not-found');
+  assert.equal(r.goneShow.code, 'not-found');
+});
+
 await a.app.close();
 await b.app.close();
 console.log(failed ? `# fail ${failed}` : '# all electron checks passed');

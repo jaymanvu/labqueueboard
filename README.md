@@ -97,6 +97,47 @@ minus the time worked; with none recorded (or 0) it falls back to the time worke
 run past its estimate but still has parts to do reads "over by 20 min · 10 min left". Progress is kept
 while a job is paused.
 
+## Quick search
+
+A search box sits in the admin header and the team header. **Ctrl+K** (or **/** when you aren't typing in a
+box) puts the cursor in it. It finds:
+
+- **On the board** — live machine tasks, by job number, part name, reason, Requested by or the assignee's name;
+- **Task List** — open items, by title, job number or description;
+- **History** — finished work (newest first), by job number, part name or title.
+
+Results are grouped under those three headings, each with its status and where it is ("CMM · 2nd in line ·
+Sam", "Task List · Alex · due 12 Dec", "Finished 1 Dec · CMM · Priya"); up to 8 per group, with "and N more".
+The arrow keys move through them and **Enter** opens the selected one (or click it): a live card opens its card
+panel, a History record its read-only panel. **Esc** closes the results. An exact job number comes first, then
+job numbers that start with what was typed, then names or words that start with it, then anything that
+contains it; case doesn't matter, and leading zeros don't either ("02238" finds 2238). Several words must all
+be found ("gear alex"). The matching is in `src/core/search.js`. Ctrl+K does nothing while a dialog or the card
+panel is open. Not on the TV.
+
+## Files on tasks
+
+The card panel has a **Files** section with links to files or folders on the lab's shared drive (GOM report,
+CAD, inspection sheet). Only the path is stored on the task; the file stays where it is.
+
+- **Add a link**: paste the path (`S:\Jobs\2238\GOM report.pdf`, `\\server\share\…`; the quotes Windows adds
+  with "Copy as path" are taken off) or use **Browse for a file…** / **Browse for a folder…**, with an optional
+  name to show. Web addresses, relative paths, ".." and links to programs or scripts (.exe, .bat, .lnk, …) are
+  refused, and the same file twice on one card too.
+- **Open** opens it with its own program (a folder opens in Explorer); **Show in folder** opens Explorer with it
+  selected. If it has been moved, renamed or deleted, or the drive isn't connected on that PC, the panel says
+  **File not found**.
+- **Who can add or remove**: the admin on any card; a team member on cards assigned to them. Everyone can open
+  them. Remove asks first and never touches the file.
+- Cards with links show a small paperclip and the count (board cards, Task List cards, My tasks).
+- When finished work moves into History, its links go with the record and can still be opened from there.
+
+Links are stored as `links: {id: {path, label, addedBy, addedAt}}` on the task, so two people adding one at the
+same moment both keep theirs. Opening goes through the main process (`link:open`, `link:show`, `link:pick` in
+`electron/main.mjs`), which checks again that the argument is an absolute local or network-share path string
+(`src/node/linkPath.js`), refuses anything else, never opens programs or scripts, and only opens or shows the
+item: the app does not read or copy it. Older versions of the app ignore the links.
+
 ## Job numbers and the Job library
 
 - **0000 · General / odd jobs** is built in, for Task List items only: it can be renamed but never put on

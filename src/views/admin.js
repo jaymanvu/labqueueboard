@@ -5,7 +5,8 @@ import { addTaskDialog, newAddForm } from './addTask.js';
 import { plusIcon } from './icons.js';
 import { nameOf } from './shared.js';
 import { addItemDialog, newItemForm } from './taskList.js';
-import { cardDetail } from './cardDetail.js';
+import { cardDetail, historyDetail } from './cardDetail.js';
+import { searchBox } from './search.js';
 import { leaveCalendar } from './calendar.js';
 
 export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar View'], ['jobs', 'Job library'], ['history', 'History'], ['people', 'People & reasons'], ['settings', 'Settings']];
@@ -26,6 +27,7 @@ export function adminView(ctx) {
             ${ADMIN_TABS.map(([k, label]) => html`<button data-tab=${k} aria-pressed=${ui.tab === k ? 'true' : 'false'} @click=${() => { if (k !== ui.tab) leaveCalendar(ui); ui.tab = k; draw(); }}>${label}</button>`)}
           </nav></div>
         <div class="top-right">
+          ${searchBox(ctx)}
           <span class="status-note ${ctx.backup && ctx.backup.bad ? 'bad' : ''}" data-backup>${ctx.backup ? ctx.backup.text : ''}</span>
           ${state.me.userId
             ? html`<button class="btn small" data-who-switch title="Your name is recorded on the changes you make. Click to change it." @click=${ctx.whoSwitch}>You: <strong>${nameOf(state, state.me.userId)}</strong></button>`
@@ -45,5 +47,6 @@ export function adminView(ctx) {
     ${ui.add ? addTaskDialog(ctx) : nothing}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
+    ${ui.histCard && ui.tab !== 'history' ? historyDetail(ctx) : nothing}
   </div>`;
 }
