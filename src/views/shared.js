@@ -57,6 +57,13 @@ export function cardTags(state, t, { unread = false } = {}) {
 }
 
 /** Task List item or machine task title. */
+/** "0000 · General / odd jobs" for a Task List item (or any task). */
+export function jobLine(state, t) {
+  const jn = t.jobNumber || '0000';
+  const job = state.jobs.get(jn);
+  return `${jn} · ${job ? job.partName : jn === '0000' ? 'General / odd jobs' : 'Unknown job'}`;
+}
+
 export function cardTitle(state, t) {
   return t.machine === 'Task List' ? t.title : titleOf(state, t);
 }

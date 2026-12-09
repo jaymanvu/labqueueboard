@@ -3,11 +3,11 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import { TASK_LIST, STATUS_LABEL } from '../core/constants.js';
 import { orderQueue, isDone } from '../core/tasks.js';
 import { dueState } from '../core/cards.js';
-import { nameOf, cardTags, todayIso, shortDate } from './shared.js';
+import { nameOf, cardTags, todayIso, shortDate, jobLine } from './shared.js';
 import { upIcon, downIcon, closeIcon, checkIcon, openIcon, gripIcon } from './icons.js';
 
 export function newItemForm(state, assignee = '') {
-  return { title: '', description: '', dueDate: '', assignee, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
+  return { title: '', jobNumber: '0000', newJobPart: '', description: '', dueDate: '', assignee, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
 }
 
 /** Add a Task List item (admin: for anyone; team: for themselves). */
@@ -18,7 +18,13 @@ export function addItemDialog(ctx) {
   const admin = app.role === 'admin';
   const set = (k) => (e) => { f[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; draw(); };
   const everyOk = /^\d+$/.test(f.every) && Number(f.every) > 0;
-  const error = !f.title.trim() ? 'Give it a title.' : f.repeatOn && !everyOk ? 'Repeat every must be a whole number.' : null;
+  const jn = f.jobNumber.trim();
+  const known = jn ? state.jobs.get(jn) : null;
+  const newJob = jn && jn !== '0000' && !known;
+  const error = !f.title.trim() ? 'Give it a title.'
+    : !jn ? 'Enter a job number (0000 for odd jobs).'
+    : newJob && !f.newJobPart.trim() ? `Job ${jn} is new: enter its part name.`
+    : f.repeatOn && !everyOk ? 'Repeat every must be a whole number.' : null;
   const close = () => { ui.addItem = null; draw(); };
   const submit = () => {
     f.tried = true;
@@ -26,7 +32,7 @@ export function addItemDialog(ctx) {
     const assignee = admin ? (f.assignee || null) : state.me.userId;
     ui.addItem = null;
     run(app.addTaskListItem({
-      title: f.title, description: f.description, dueDate: f.dueDate || null, assignee,
+      title: f.title, jobNumber: jn, newJobPart: newJob ? f.newJobPart.trim() : null, description: f.description, dueDate: f.dueDate || null, assignee,
       repeat: f.repeatOn ? { every: Number(f.every), unit: f.unit, from: f.from } : null,
     }));
   };
@@ -35,6 +41,11 @@ export function addItemDialog(ctx) {
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="item-title" data-dialog="item">
       <div class="top"><h2 id="item-title">Add Task List item</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
       <label class="big-field">Title<input name="title" .value=${f.title} @input=${set('title')} placeholder="e.g. Calibrate height gauge"></label>
+      <div class="grid2">
+        <label class="big-field">Job number<input name="jobNumber" inputmode="numeric" .value=${f.jobNumber} @input=${set('jobNumber')}>
+          <span class="status-note" data-job-hint>${!jn ? '0000 = odd jobs' : known ? known.partName : jn === '0000' ? 'General / odd jobs' : 'New job — not in the Job library yet'}</span></label>
+        ${newJob ? html`<label class="big-field">Part name (new job)<input name="newJobPart" .value=${f.newJobPart} @input=${set('newJobPart')} placeholder="e.g. Cover"></label>` : html`<div></div>`}
+      </div>
       <label class="big-field">Description<textarea name="description" rows="4" .value=${f.description} @input=${set('description')}></textarea></label>
       <div class="grid2">
         <label class="big-field">Due date (optional)<input name="dueDate" type="date" .value=${f.dueDate} @input=${set('dueDate')}></label>
@@ -71,6 +82,7 @@ function itemCard(ctx, t, { canMove }) {
       <div class="card-top"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${t.title}</strong></button>
         <span class="chip ${done ? 'done' : t.status}">${done ? 'Done' : STATUS_LABEL[t.status]}</span>
         ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
+      <div class="card-job" data-item-job>${jobLine(state, t)}</div>
       ${t.description ? html`<div class="card-sub desc-preview">${t.description.split('\n')[0]}</div>` : nothing}
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}<span class="tag">Assigned ${shortDate(t.createdAt)}</span></div>
       <div class="controls card-actions">

@@ -101,4 +101,31 @@ export const tests = {
     await page.click('[data-close-card]');
     await page.waitForFunction(() => !document.querySelector('[data-my="l1"] [data-unread]'), null, { timeout: 10000 });
   },
+  'Task List items have a job number: 0000 by default, a new number asks for the part name': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="tasklist"]');
+    assert.match(await page.textContent('[data-item="l1"] [data-item-job]'), /0000 · General \/ odd jobs/);
+    await page.click('[data-add]');
+    await page.fill('[data-dialog="item"] input[name="title"]', 'Odd job');
+    assert.equal(await page.inputValue('[data-dialog="item"] input[name="jobNumber"]'), '0000');
+    await page.click('[data-submit-item]');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /Odd job/.test(e.textContent) && /0000/.test(e.textContent)));
+    await page.click('[data-add]');
+    await page.fill('[data-dialog="item"] input[name="title"]', 'FAI report');
+    await page.fill('[data-dialog="item"] input[name="jobNumber"]', '2238');
+    assert.match(await page.textContent('[data-job-hint]'), /Gear/);
+    await page.fill('[data-dialog="item"] input[name="jobNumber"]', '9911');
+    await page.click('[data-submit-item]');
+    assert.match(await page.textContent('[data-form-error]'), /part name/);
+    await page.fill('[data-dialog="item"] input[name="newJobPart"]', 'Cover');
+    await shot(page, 'item-new-job');
+    await page.click('[data-submit-item]');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /9911 · Cover/.test(e.textContent)));
+    // Change it from the panel.
+    await page.click('[data-item="l3"] [data-open-details]');
+    await page.click('[data-change-job]');
+    await page.fill('[data-job-edit] input[name="jobNumber"]', '3071');
+    await page.click('[data-save-job]');
+    await page.waitForFunction(() => /3071 · Housing/.test(document.querySelector('[data-job]')?.textContent || ''));
+  },
 };

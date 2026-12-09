@@ -1,4 +1,4 @@
-import { DEFAULT_REASONS, TASK_LIST, MACHINES } from '../core/constants.js';
+import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME } from '../core/constants.js';
 import { canEditField, isTaskList } from '../core/cards.js';
 import { nextOccurrence } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
@@ -108,6 +108,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   }
   /** Fixed-schedule monthly repeats remember the series' first due date (so the 31st comes back after February). */
   const withAnchor = (repeat, dueDate) => (repeat && repeat.from === 'due' && !repeat.anchor && dueDate ? { ...repeat, anchor: dueDate } : repeat);
+  /**
+   * Make sure a Task List item's job number is in the Job library. 0000 (odd jobs) is created on first
+   * use; any other new number needs a part name, and is saved with no machine times (it can get them later).
+   */
+  async function ensureJobForItems(jobNumber, partName = null) {
+    const jn = normalizeJobNumber(jobNumber) || GENERAL_JOB;
+    if (state.jobs.get(jn) || (await store.getDoc(`jobs/${jobDocId(jn)}`))) return jn;
+    const name = jn === GENERAL_JOB ? GENERAL_JOB_NAME : (partName || '').trim();
+    if (!name) throw err('job-missing');
+    await store.setDoc(`jobs/${jobDocId(jn)}`, { jobNumber: jn, partName: name, cavities: 1, partsPerShot: 1, estimateFrom: {} });
+    return jn;
+  }
   async function upsert(path, patch) {
     try { await store.updateDoc(path, patch); } catch (e) {
       if (e && e.code && e.code !== 'invalid_argument') throw e;
@@ -148,6 +160,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     // ---- admin ----
     async ensureDefaults() {
       if (!(await store.getDoc('settings/reasons'))) await store.setDoc('settings/reasons', { list: DEFAULT_REASONS });
+      await ensureJobForItems(GENERAL_JOB);
     },
     async saveJob(job) {
       const jobNumber = normalizeJobNumber(job.jobNumber);
@@ -379,14 +392,16 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
 
     // ---- Task List and cards ----
-    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false }) {
+    /** jobNumber defaults to 0000 (odd jobs); a new number needs newJobPart (the part name) to add it to the Job library. */
+    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false, jobNumber = GENERAL_JOB, newJobPart = null }) {
       requirePerson();
       if (!isAdmin() && assignee !== me.userId) throw err('not-yours');
       if (!title || !String(title).trim()) throw err('bad-title');
+      const jn = await ensureJobForItems(jobNumber, newJobPart);
       const id = store.newId('tasks');
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === (assignee || null));
       await store.setDoc(`tasks/${id}`, {
-        machine: TASK_LIST, title: String(title).trim(), description: description || '', descriptionBy: me.userId,
+        machine: TASK_LIST, jobNumber: jn, title: String(title).trim(), description: description || '', descriptionBy: me.userId,
         dueDate: dueDate || null, dueLog: [], repeat: withAnchor(repeat, dueDate) || null, seriesId: repeat ? id : null, occurrence: 1,
         assignee: assignee || null, urgent: Boolean(urgent), status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, urgent),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, assignedAt: iso(), assignedBy: me.userId, doneAt: null, doneBy: null,
@@ -398,15 +413,20 @@ export function createApp({ store, me, role, now = () => new Date() }) {
      * Change card fields (title, description, dueDate, repeat) as the role allows. A description save
      * carries the version it started from (descBase), so a clash with someone else's edit is kept.
      */
-    async updateCard(id, patch, { descBase } = {}) {
+    async updateCard(id, patch, { descBase, newJobPart = null } = {}) {
       requirePerson();
       const t = task(id);
       const out = {};
       for (const [k, v] of Object.entries(patch)) {
-        if (!['title', 'description', 'dueDate', 'repeat'].includes(k)) throw err('bad-field');
+        if (!['title', 'description', 'dueDate', 'repeat', 'jobNumber'].includes(k)) throw err('bad-field');
         if (!canEditField(k, t, { role, me: me.userId })) throw err('not-allowed');
         out[k] = v;
       }
+      if ('title' in out) {
+        out.title = String(out.title || '').trim();
+        if (!out.title) throw err('bad-title');
+      }
+      if ('jobNumber' in out) out.jobNumber = await ensureJobForItems(out.jobNumber, newJobPart);
       if ('dueDate' in out) {
         out.dueDate = out.dueDate || null;
         out.dueLog = [...(t.dueLog || []), { at: iso(), by: me.userId, from: t.dueDate || null, to: out.dueDate }];
@@ -442,7 +462,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const completed = fmtIsoDate(info.done && info.at ? new Date(info.at) : now());
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee);
       await store.setDoc(`tasks/${nextId}`, {
-        machine: TASK_LIST, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
+        machine: TASK_LIST, jobNumber: t.jobNumber || GENERAL_JOB, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
         dueDate: nextOccurrence(t, completed), dueLog: [], repeat: t.repeat, seriesId, occurrence,
         assignee: t.assignee, urgent: false, status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, false),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,

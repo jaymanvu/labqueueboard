@@ -347,3 +347,22 @@ test('title: the admin can rename a Task List item; the assignee only one they a
   assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), true);
   assert.equal(canEditField('title', { machine: 'CMM' }, { role: 'admin', me: 'lead' }), false);
 });
+
+test('Task List items carry a job number: 0000 for odd jobs, a new number adds the job', async () => {
+  const { admin, team } = await setup();
+  const a = await admin.addTaskListItem({ title: 'Sweep the lab', assignee: 'alex' });
+  assert.equal(admin.state.tasks.find((t) => t.id === a).jobNumber, '0000');
+  assert.equal(admin.state.jobs.get('0000').partName, 'General / odd jobs');
+  await assert.rejects(() => admin.addTaskListItem({ title: 'FAI report', jobNumber: '9911', assignee: 'alex' }), /job-missing/);
+  const b = await admin.addTaskListItem({ title: 'FAI report', jobNumber: '9911', newJobPart: 'Cover', assignee: 'alex' });
+  assert.equal(admin.state.tasks.find((t) => t.id === b).jobNumber, '9911');
+  assert.equal(admin.state.jobs.get('9911').partName, 'Cover');
+  // Changing it later: the admin on any item; a team member only on one they added.
+  await admin.updateCard(a, { jobNumber: '9911' });
+  assert.equal(admin.state.tasks.find((t) => t.id === a).jobNumber, '9911');
+  await assert.rejects(() => team.updateCard(b, { jobNumber: '0000' }), /not-allowed/);
+  const own = await team.addTaskListItem({ title: 'Mine', assignee: 'alex', jobNumber: '9911' });
+  await team.updateCard(own, { jobNumber: '0000' });
+  assert.equal(team.state.tasks.find((t) => t.id === own).jobNumber, '0000');
+  await assert.rejects(() => admin.updateCard(own, { title: '   ' }), /bad-title/);
+});

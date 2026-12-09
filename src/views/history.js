@@ -14,7 +14,7 @@ export function historyView(ctx) {
   const state = app.state;
   const f = (ui.hist ||= { job: '', machine: '', who: '' });
   const rows = historyRecords(state)
-    .filter((r) => (!f.job.trim() || (r.jobNumber || r.title || '').toLowerCase().startsWith(f.job.trim().toLowerCase()))
+    .filter((r) => (!f.job.trim() || [r.jobNumber, r.title].some((v) => (v || '').toLowerCase().startsWith(f.job.trim().toLowerCase())))
       && (!f.machine || r.machine === f.machine) && (!f.who || r.doneBy === f.who))
     .sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : -1));
   let est = 0;
@@ -47,7 +47,7 @@ export function historyView(ctx) {
       <tbody>${rows.map((r) => {
         const d = r.actualMin != null && r.estimatedMin != null ? r.actualMin - r.estimatedMin : null;
         return html`<tr data-hrow=${r.taskId} class=${r.excluded ? 'excluded' : ''}>
-          <td>${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button></td>
+          <td>${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
           <td>${r.machine}</td><td>${r.parts}</td><td>${r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
           <td>${nameOf(state, r.doneBy)}</td><td>${fmtMinutes(r.estimatedMin)}</td>
           <td>${fmtMinutes(r.actualMin)} ${d ? html`<span class=${d > 0 ? 'over' : 'under'}>${d > 0 ? '+' : '−'}${Math.abs(d)} min</span>` : nothing}</td>

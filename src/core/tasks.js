@@ -31,7 +31,7 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [])
     descriptionConflicts: task.descriptionConflicts || [],
     comments: [...comments].sort((a, b) => (a.at < b.at ? -1 : 1)).map((c) => ({ id: c.id, by: c.by, at: c.at, text: c.text, editedAt: c.editedAt ?? null })),
     machine: task.machine,
-    jobNumber: task.jobNumber,
+    jobNumber: task.jobNumber ?? (task.machine === 'Task List' ? '0000' : undefined),
     parts: task.parts,
     reason: task.reason,
     reasonOther: task.reasonOther ?? null,

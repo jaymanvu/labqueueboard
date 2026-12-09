@@ -5,7 +5,7 @@ import { orderQueue, isDone } from '../core/tasks.js';
 import { dueState } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags, todayIso, cardTitle } from './shared.js';
+import { liveTasks, nameOf, hours, titleOf, reasonText, cardTags, todayIso, cardTitle, jobLine } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, newItemForm } from './taskList.js';
 import { cardDetail } from './cardDetail.js';
@@ -61,6 +61,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
             <span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : STATUS_LABEL[t.status]}</span></div>
           <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
             ${t.machine === TASK_LIST ? nothing : html`<span class="card-est">${fmtMinutes(est(t))}</span>`}</div>
+          ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
           <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
           <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
           ${done.done

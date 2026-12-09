@@ -4,7 +4,7 @@ import { canEditField } from '../core/cards.js';
 import { isDone } from '../core/tasks.js';
 import { fmtClock } from '../core/format.js';
 import { repeatLabel } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, cardTags } from './shared.js';
+import { nameOf, cardTitle, shortDate, cardTags, jobLine } from './shared.js';
 import { closeIcon, checkIcon, editIcon } from './icons.js';
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
@@ -64,6 +64,13 @@ export function cardDetail(ctx) {
       ${completeAction()}
       <dl class="facts">
         <dt>Queue</dt><dd>${t.machine}${isItem ? '' : ` · ${t.parts} parts`}</dd>
+        ${isItem ? html`<dt>Job</dt><dd>${c.jobEdit
+          ? html`<div class="controls" data-job-edit><input name="jobNumber" aria-label="Job number" inputmode="numeric" style="width:110px" .value=${c.jobEdit.jn} @input=${(e) => { c.jobEdit.jn = e.target.value; draw(); }}>
+              ${(() => { const jn = c.jobEdit.jn.trim(); const known = jn && state.jobs.get(jn); const isNew = jn && jn !== '0000' && !known;
+                return html`${isNew ? html`<input name="newJobPart" aria-label="Part name (new job)" placeholder="Part name (new job)" .value=${c.jobEdit.part} @input=${(e) => { c.jobEdit.part = e.target.value; draw(); }}>` : html`<span class="status-note">${known ? known.partName : jn === '0000' ? 'General / odd jobs' : ''}</span>`}
+                <button class="btn small primary" data-save-job ?disabled=${!jn || (isNew && !c.jobEdit.part.trim())} @click=${() => { const p = isNew ? c.jobEdit.part.trim() : null; c.jobEdit = null; run(app.updateCard(t.id, { jobNumber: jn }, { newJobPart: p })); }}>Save</button>`; })()}
+              <button class="btn small" @click=${() => { c.jobEdit = null; draw(); }}>Cancel</button></div>`
+          : html`<span data-job>${jobLine(state, t)}</span>${can('jobNumber') ? html` <button class="link-btn" data-change-job @click=${() => { c.jobEdit = { jn: t.jobNumber || '0000', part: '' }; draw(); }}>Change</button>` : nothing}`}</dd>` : nothing}
         <dt>Status</dt><dd>${done.done ? 'Done' : STATUS_LABEL[t.status]}</dd>
         <dt>Assigned to</dt><dd>${nameOf(state, t.assignee)}</dd>
         <dt>Assigned</dt><dd data-assigned-date>${shortDate(t.createdAt)} by ${nameOf(state, t.createdBy)}</dd>
