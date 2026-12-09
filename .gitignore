@@ -6,3 +6,5 @@ release/
 
 # Temporary user-review scripts and screenshots helpers
 test/.review/
+# Separate working copies used by background agents
+.claude/worktrees/
