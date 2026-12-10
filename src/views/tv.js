@@ -30,7 +30,7 @@ function card(state, t, est, today, now, risk) {
   const at = since(t);
   const note = t.status === 'paused' && at ? ` · Paused since ${fmtClock(new Date(at))}` : '';
   // A running job shows what is left of it (or that it is over its estimate), not its whole estimate.
-  const left = timeLeft(t, est(t), now, state.downtime);
+  const left = timeLeft(t, est(t), now, state.downtime, state.hours);
   const words = leftText(left);
   // The running time ("Over by 1 h 48 min · 15 min left") gets its own line, so the job name never wraps around it.
   const time = words ? html`<div class="tv-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left>${left.stopped || !left.over ? (left.stopped ? words : `~${words}`) : words.replace(/^over/, 'Over')}</div>` : nothing;
@@ -105,7 +105,7 @@ export function tvView(state, { now, timedOut }) {
   const lateNeeded = []; // jobs Late for their Needed by date, named the same way
   const cols = MACHINES.map((m) => {
     const q = orderQueue(live, m);
-    const mins = queueMinutes(q, est, now, state.downtime);
+    const mins = queueMinutes(q, est, now, state.downtime, state.hours);
     count += q.length;
     const active = q.filter((t) => t.status !== 'waiting');
     const waiting = q.filter((t) => t.status === 'waiting');

@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit-html';
-import { parseSnapshot, buildSnapshot, snapshotCounts } from '../core/backup.js';
+import { parseSnapshot, buildSnapshot, snapshotCounts, restoreChanges } from '../core/backup.js';
 import { validPin } from '../core/pin.js';
 import { fmtClock } from '../core/format.js';
 import { plural } from './shared.js';
@@ -82,6 +82,7 @@ export function settingsView(ctx) {
       ${s.pending ? html`<div class="restore-confirm" data-restore-confirm>
         <p><strong>Replace the whole board with the backup from ${savedAt(s.pending.snap.savedAt)}?</strong></p>
         <p data-restore-counts>The backup holds ${counts(snapshotCounts(s.pending.snap))}.<br>The board now holds ${counts(snapshotCounts(buildSnapshot(state)))}.</p>
+        <ul class="restore-changes" data-restore-changes>${restoreChanges(s.pending.snap, state).map((line) => html`<li>${line}</li>`)}</ul>
         <p>Anything added, changed, commented on or completed since the backup is replaced. A copy of the board as it is now is saved first, so you can go back. The admin PIN stays as it is.</p>
         <div class="confirm"><button class="btn small danger" data-confirm-import @click=${confirmRestore}>Replace board</button>
           <button class="btn small" data-cancel-import @click=${() => { s.pending = null; draw(); }}>Cancel</button></div></div>` : nothing}

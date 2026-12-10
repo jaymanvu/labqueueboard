@@ -7,15 +7,20 @@ import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor } from '../c
 import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
+import { workingDayFor } from '../core/hours.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
+import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
-/** Flatten history/{week} docs ({records: {taskId: record}}) into records carrying their weekId. */
+/**
+ * Flatten history/{week} docs ({records: {taskId: record}}) into records carrying their weekId. A record more than
+ * 3× its estimate reads as "Check this one — not counted" until the admin counts it (older records too).
+ */
 function flattenHistory(docs) {
   const out = [];
-  for (const d of docs) for (const r of Object.values(d.data.records || {})) out.push({ ...r, weekId: d.id });
+  for (const d of docs) for (const r of Object.values(d.data.records || {})) out.push(withCheckFlag({ ...r, weekId: d.id }));
   return out;
 }
 
@@ -343,12 +348,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setEstimateFrom(jobNumber, group, mode) {
       await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, { estimateFrom: { [group]: mode } });
     },
+    /** Count a History record or leave it out. countFlagged keeps "Count it" on a record that needed checking (over 3× its estimate). */
     async setExcluded(weekId, taskId, excluded) {
-      await store.updateDoc(`history/${weekId}`, { records: { [taskId]: { excluded } } });
+      await store.updateDoc(`history/${weekId}`, { records: { [taskId]: { excluded, countFlagged: !excluded } } });
     },
     async setTaskExcluded(id, excluded) {
       task(id);
-      await store.updateDoc(`tasks/${id}`, { excludeFromHistory: excluded });
+      await store.updateDoc(`tasks/${id}`, { excludeFromHistory: excluded, countFlagged: !excluded });
     },
     /**
      * Add a person; returns their id. Adding the name of someone who was removed brings them back
@@ -367,11 +373,19 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     openWorkFor(userId) {
       return state.tasks.filter((t) => t.assignee === userId && !isDone(t, state.completions).done).length;
     },
-    /** Remove a person; their unfinished work goes to Open (default) or to reassignTo. */
-    async removePerson(userId, { reassignTo = null } = {}) {
+    /** The same, split: {jobs: machine tasks, items: Task List items}. */
+    openWorkSplit(userId) {
+      const open = state.tasks.filter((t) => t.assignee === userId && !isDone(t, state.completions).done);
+      return { jobs: open.filter((t) => !isTaskList(t)).length, items: open.filter((t) => isTaskList(t)).length };
+    },
+    /**
+     * Remove a person; their unfinished machine jobs go to Open (default) or to reassignTo, and their Task List items
+     * to itemsTo (when not given, the same as the machine jobs).
+     */
+    async removePerson(userId, { reassignTo = null, itemsTo } = {}) {
       adminOnly();
       for (const t of state.tasks.filter((x) => x.assignee === userId && !isDone(x, state.completions).done)) {
-        await app.setAssignee(t.id, reassignTo);
+        await app.setAssignee(t.id, isTaskList(t) && itemsTo !== undefined ? itemsTo : reassignTo);
       }
       await store.updateDoc(`people/${userId}`, { active: false });
     },
@@ -400,6 +414,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (doc) await store.updateDoc('settings/hours', { changes });
       else await store.setDoc('settings/hours', { week: { ...state.hours.week }, changes });
       return id;
+    },
+    /** "Runs unattended (count all hours)": time worked on this machine counts every hour, not only lab hours. */
+    async setUnattended(machine, on) {
+      adminOnly();
+      if (!MACHINES.includes(machine)) throw err('not-allowed');
+      if (await store.getDoc('settings/hours')) await store.updateDoc('settings/hours', { unattended: { [machine]: Boolean(on) } });
+      else await store.setDoc('settings/hours', { week: { ...state.hours.week }, changes: [], unattended: { [machine]: Boolean(on) } });
     },
     async removeHoursChange(id) {
       adminOnly();
@@ -612,9 +633,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const info = isDone({ ...t, id }, state.completions);
       const completed = fmtIsoDate(info.done && info.at ? new Date(info.at) : now());
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee);
+      // A due date on a day the lab is closed (Sunday, Christmas) moves to the working day before it (n3 L7). A fixed
+      // schedule carries on from the date it would have had (scheduledDue), so it doesn't drift.
+      const slot = nextOccurrence({ ...t, dueDate: t.scheduledDue || t.dueDate }, completed);
+      const due = workingDayFor(state.hours, slot, completed);
       await store.setDoc(`tasks/${nextId}`, {
         machine: TASK_LIST, jobNumber: t.jobNumber || GENERAL_JOB, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
-        dueDate: nextOccurrence(t, completed), dueLog: [], repeat: t.repeat, seriesId, occurrence,
+        dueDate: due, ...(due !== slot ? { scheduledDue: slot } : {}), dueLog: [], repeat: t.repeat, seriesId, occurrence,
         assignee: t.assignee, urgent: false, status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, false),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,
         excludeFromHistory: true,
@@ -757,7 +782,7 @@ export function historyRecords(state) {
     const job = state.jobs.get(t.jobNumber);
     if (!job && !isTaskList(t)) continue;
     const comments = (state.comments || []).filter((c) => c.taskId === t.id);
-    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments, state.downtime || []), weekId: null });
+    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments, state.downtime || [], state.hours), weekId: null });
   }
   return [...live, ...state.history];
 }
@@ -807,8 +832,8 @@ export function historySwitchEffect(state, jobNumber, group) {
       if (t.estimateOverrideMin != null || isDone(t, state.completions).done) continue;
       const entered = enteredMinutes(job, t.machine, t.parts);
       if (entered == null) continue;
-      const a = timeLeft(t, entered, now, state.downtime).minutes || 0;
-      const b = timeLeft(t, Math.round(entered * ratio), now, state.downtime).minutes || 0;
+      const a = timeLeft(t, entered, now, state.downtime, state.hours).minutes || 0;
+      const b = timeLeft(t, Math.round(entered * ratio), now, state.downtime, state.hours).minutes || 0;
       change[t.machine] = (change[t.machine] || 0) + (b - a);
     }
   }

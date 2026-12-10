@@ -3,7 +3,7 @@ import { connectionBanner } from './banner.js';
 import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
 import { plusIcon } from './icons.js';
-import { nameOf } from './shared.js';
+import { nameOf, panelOpen } from './shared.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
@@ -41,7 +41,7 @@ export function adminView(ctx) {
         </div>
       </header>
       ${ui.foldError ? html`<div class="toast" role="alert" data-fold-error>Couldn't move finished tasks into history (${ui.foldError}). They stay on the board, and this is tried again every 5 minutes.</div>` : nothing}
-      ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
+      ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${body}
     </div>
     ${ui.add ? addTaskDialog(ctx) : nothing}

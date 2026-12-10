@@ -1,4 +1,4 @@
-import { actualMinutes, firstStarted } from './time.js';
+import { actualMinutes, firstStarted, needsCheck } from './time.js';
 import { linkList } from './links.js';
 
 /**
@@ -17,10 +17,15 @@ export function isDone(task, completions, now) {
   return { done: true, at, by: task.assignee };
 }
 
-/** Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. downtime: the machine down time list. */
-export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [], downtime = null) {
-  // Time the machine was down while the job was In progress is not time worked on it.
-  const actualMin = task.machine === 'Task List' ? null : actualMinutes(task.statusLog, doneInfo.at, { downtime, machine: task.machine });
+/**
+ * Compact record kept in history/{week}. Never-started tasks have no actual time and are excluded. downtime: the
+ * machine down time list; hours: the lab hours (settings/hours) — time worked counts only lab working hours.
+ * A record more than 3× its estimate is flagged "Check this one — not counted" and left out until the admin counts it.
+ */
+export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [], downtime = null, hours = null) {
+  // Time the machine was down, or outside the lab's working hours, while the job was In progress is not time worked on it.
+  const actualMin = task.machine === 'Task List' ? null : actualMinutes(task.statusLog, doneInfo.at, { downtime, machine: task.machine, hours });
+  const flagged = needsCheck({ actualMin, estimatedMin: estimateMin });
   const links = linkList(task).map((l) => ({ id: l.id, path: l.path, label: l.label || '', addedBy: l.addedBy ?? null, addedAt: l.addedAt ?? null }));
   return {
     taskId: task.id,
@@ -40,6 +45,8 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [],
     parts: task.parts,
     reason: task.reason,
     reasonOther: task.reasonOther ?? null,
+    neededBy: task.neededBy ?? null,
+    requestedBy: task.requestedBy ?? '',
     assignee: task.assignee ?? null,
     // When it was first put In progress (Lab stats: wait from added to started); null if it never ran.
     startedAt: task.machine === 'Task List' ? null : firstStarted(task.statusLog),
@@ -47,7 +54,8 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [],
     doneBy: doneInfo.by ?? null,
     estimatedMin: estimateMin ?? null,
     actualMin,
-    excluded: Boolean(task.excludeFromHistory) || actualMin === null,
+    ...(flagged ? { flagged: true, countFlagged: Boolean(task.countFlagged) } : {}),
+    excluded: Boolean(task.excludeFromHistory) || actualMin === null || (flagged && !task.countFlagged),
   };
 }
 

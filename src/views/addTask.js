@@ -5,7 +5,7 @@ import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsP
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
 import { closeIcon } from './icons.js';
-import { activePeople, DUE_HINT, NEEDED_HINT } from './shared.js';
+import { activePeople, DUE_HINT, NEEDED_HINT, panelNotice, saveErrorWords } from './shared.js';
 import { historyRecords } from '../app/app.js';
 
 const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
@@ -128,18 +128,19 @@ export function addTaskDialog(ctx) {
       ui.add = null;
     } catch (e) {
       f.busy = false;
-      f.saveError = `Couldn't save — ${e.code || e.message}. Try again.`;
+      f.saveError = saveErrorWords(e);
     }
     draw();
   }
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add">
       <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label="Close" data-cancel @click=${close}>${closeIcon}</button></div>
+      ${panelNotice(ctx, { toast: false })}
       <div class="big-field">Machine
         <div class="seg" role="group" aria-label="Machine">
           ${MACHINES.map((m) => html`<button type="button" data-pick-machine=${m} aria-pressed=${f.machine === m ? 'true' : 'false'} @click=${() => { f.machine = m; draw(); }}>${m}</button>`)}
         </div></div>
-      <label class="big-field">Job number<input name="job" autocomplete="off" .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>
+      <label class="big-field">Job number<input name="job" autocomplete="off" data-autofocus .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>
 
       ${d.needs === 'ok' ? html`<div class="note known" data-job-summary>
         <strong>${d.jobNumber} · ${d.existing.partName} · ${cavitiesText(d.existing)}</strong>

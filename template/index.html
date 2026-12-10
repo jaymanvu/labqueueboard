@@ -469,6 +469,43 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
   .field select,.field input{min-height:48px}
   .qs input{min-height:48px}
 }
+
+/* n3 E7: long names and paths never widen a card or run off it */
+.card .field select,.card-actions select{max-width:190px;text-overflow:ellipsis}
+.card-main,.my-card{min-width:0}
+.card-sub,.card-job,.desc,.comment p,.link-path,.my-card .card-sub{overflow-wrap:anywhere}
+.tv-title{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.tv-row-name{overflow-wrap:anywhere}
+/* n3 E3: a History record more than 3x its estimate waits for the admin to check it */
+.check-flag{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--warn-bg);color:var(--warn);font-weight:700;margin-right:6px}
+/* n3 E5: the data folder can't be reached, said inside the open panel or form */
+.panel-offline{margin:0 0 8px}
+.dialog .toast{margin:0 0 8px}
+.restore-changes{margin:0 0 8px;padding-left:20px;font-size:14px}
+.reassign-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-weight:600}
+/* n3 E1 E2: where the keyboard is, always visible */
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
+/* n3 E8: Windows high contrast (forced colours): keep the now line, down time, status and risk apart, and the bars */
+@media (forced-colors: active){
+  .cal-now,.cal-now::before{forced-color-adjust:none;background:CanvasText}
+  .cal-down{forced-color-adjust:none;background:repeating-linear-gradient(135deg,Canvas 0 5px,GrayText 5px 7px);border-left:3px solid CanvasText;color:CanvasText}
+  .cal-date.off{forced-color-adjust:none;background:repeating-linear-gradient(90deg,Canvas 0 3px,GrayText 3px 4px);color:CanvasText}
+  .cal-block{border:1px solid CanvasText}
+  .cal-block.in_progress{border:3px solid CanvasText}
+  .cal-block.paused{border:2px dotted CanvasText}
+  .cal-block.urgent{border:2px dashed CanvasText}
+  .cal-block.risk{outline:3px dashed Highlight}
+  .cal-block.risk.late{outline:4px double Highlight}
+  .cal-block.mine::before{forced-color-adjust:none;background:Highlight}
+  .chip{border:1px solid CanvasText}
+  .chip.in_progress,.chip.late,.chip.overdue{border-width:2px;font-weight:800}
+  .chip.atrisk{border-style:dashed}
+  .progress-bar{forced-color-adjust:none;border:1px solid CanvasText;background:Canvas}
+  .progress-bar span{background:Highlight}
+  .run-left.overrun,.run-left.stopped,.down-word{text-decoration:underline}
+  :focus-visible{outline:3px solid Highlight}
+}
 </style>
 </head>
 <body>

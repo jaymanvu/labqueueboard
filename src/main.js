@@ -5,10 +5,10 @@ import { createFolderStore } from './store/folder/folderStore.js';
 import { probeFolder } from './store/folder/probe.js';
 import { createApp } from './app/app.js';
 import { createSession } from './app/session.js';
-import { foldFinished } from './app/fold.js';
+import { foldFinished, ensureNextRepeats } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { restorableBackups } from './core/backup.js';
-import { activePeople, forecastFor, flushPartsDrafts } from './views/shared.js';
+import { activePeople, forecastFor, flushPartsDrafts, saveErrorWords } from './views/shared.js';
 import { putItemAway } from './views/taskList.js';
 import { createNotifier, notifySnapshot, ownChangeScope, OWN_CHANGE_MS } from './core/notify.js';
 import { closeSearch, placeSearchResults } from './views/search.js';
@@ -23,6 +23,7 @@ import { taskListView } from './views/taskList.js';
 import { statsView } from './views/stats.js';
 import { calendarView, leaveCalendar } from './views/calendar.js';
 import { createFlip } from './views/flip.js';
+import { createFocusKeeper } from './views/focus.js';
 import { installDragDrop } from './views/dnd.js';
 import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel, tvExitScreen } from './views/setup.js';
 
@@ -215,11 +216,9 @@ async function startBoard(probe) {
     () => { if (ui.toast) { ui.toast = null; draw(); } },
     (e) => {
       const code = (e && (e.code || e.message)) || 'unknown error';
-      if (code === 'folder-unavailable') ui.toast = "Couldn't save — the data folder can't be reached. Try again when it's back.";
-      else if (code === 'read-only') ui.toast = 'This PC is read-only until the app is updated.';
-      else if (code === 'no-person') { ui.who = 'to-save'; ui.toast = null; }
-      else if (code === 'not-allowed' || code === 'not-yours') ui.toast = "That's not something this role can change.";
-      else ui.toast = `Couldn't save — try again. (${code})`;
+      if (code === 'no-person') { ui.who = 'to-save'; ui.toast = null; } else ui.toast = saveErrorWords(e);
+      // The redraw also puts any drop-down or number box that saves straight away back to the saved value, so an
+      // unsaved choice never looks saved; an open panel or form shows the message itself (above the overlay).
       draw();
     },
   );
@@ -434,6 +433,8 @@ async function startBoard(probe) {
 
   // Cards slide to their new place whenever the order changes (arrows, dragging, or another PC).
   const flip = createFlip(root);
+  // Keyboard focus survives redraws: into dialogs and back out, and on the same control of the same card (n3 E1 E2 E9).
+  const focusKeeper = role === 'tv' ? null : createFocusKeeper(root);
   // Admin: drag cards to reorder them, to another machine (Board) or to another person (Task List).
   const dnd = role === 'admin' ? installDragDrop(root, {
     onDrop: ({ id, kind, from, to, beforeId, rect }) => {
@@ -457,6 +458,7 @@ async function startBoard(probe) {
     ctx.config = config;
     ctx.backup = backupStatus(app.state, now);
     const body = (role === 'admin' && (ui.locked || !app.hasAdminPin())) || ui.tvExit ? nothing : boardView(now);
+    if (focusKeeper) focusKeeper.before();
     flip.before();
     screen(html`${body}${overlay()}`);
     flip.after();
@@ -464,6 +466,7 @@ async function startBoard(probe) {
     const picker = root.querySelector('[data-who-dialog]');
     if (picker && !whoOpen) { const first = picker.querySelector('[data-who], input'); if (first) first.focus(); }
     whoOpen = Boolean(picker);
+    if (focusKeeper) focusKeeper.after();
     placeSearchResults(root);
     if (role === 'tv' || location.hash === '#tv') fitTv(root);
   }
@@ -529,6 +532,7 @@ async function startBoard(probe) {
     const jobs = async () => {
       if (stopped || ctx.importing || !store.status.ok) return;
       try {
+        await ensureNextRepeats(app);
         await foldFinished(app, store, holder, { finishedBefore: startOfToday() });
         await store.compact();
         await runDailyBackup({ app, store, fs: lab.fs, holder, canDelete: probe.canDelete });

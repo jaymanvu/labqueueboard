@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE, panelOpen } from './shared.js';
 import { checkIcon, plusIcon, openIcon } from './icons.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
@@ -24,8 +24,8 @@ function whereLabel(t, m, done, pos) {
 }
 
 /** A machine card's estimate and, while it runs, the time left ("25 min left" or "over by 1 h 2 min"). */
-function estWithLeft(t, est, now, finished, downtime) {
-  const left = timeLeft(t, est(t), now, downtime);
+function estWithLeft(t, est, now, finished, downtime, hours) {
+  const left = timeLeft(t, est(t), now, downtime, hours);
   const words = finished ? null : leftText(left);
   return html`<span class="est-wrap"><span class="card-est">${fmtMinutes(est(t))}</span>
     ${words ? html`<span class="run-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left title=${LEFT_TITLE}>${words}</span>` : nothing}</span>`;
@@ -73,11 +73,11 @@ export function teamView(ctx, { previewAs = null } = {}) {
   const groups = splitDone(mine, { isDone: (x) => x.done.done, idOf: (x) => x.t.id, placed: preview ? {} : ui.placed });
   const place = (id, group) => { ui.placed = { ...(ui.placed || {}), [id]: group }; };
   const me_ = state.people.find((p) => p.id === me);
-  const myCard = ({ t, done, where }, group) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id}>
+  const myCard = ({ t, done, where }, group) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${cardTitle(state, t)}, ${where}`}>
           <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
             <span class="chips"><span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}</span></div>
           <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
-            ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done, state.downtime)}</div>
+            ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done, state.downtime, state.hours)}</div>
           ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
           <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
           ${t.machine !== TASK_LIST && !done.done && t.status === 'in_progress' ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
@@ -85,7 +85,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
           <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
           ${done.done
             ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
-                ${done.by === me && !preview ? html`<button class="link-btn" data-undo @click=${() => { place(t.id, group); run(app.undoOwn(t.id)); }}>Undo</button>` : nothing}</div>`
+                ${done.by === me && !preview ? html`<button class="link-btn" data-undo aria-label=${`Undo: ${cardTitle(state, t)} complete`} @click=${() => { place(t.id, group); run(app.undoOwn(t.id)); }}>Undo</button>` : nothing}</div>`
             : preview ? nothing : completeActions(t, where, group)}
         </article>`;
   const open = (t) => { ui.card = { id: t.id }; draw(); };
@@ -93,18 +93,19 @@ export function teamView(ctx, { previewAs = null } = {}) {
   // started, so its button is smaller and asks first, naming the job: near-identical cards are easy to mix up.
   const completeActions = (t, where, group) => {
     const complete = () => { ui.confirmComplete = null; place(t.id, group); run(app.completeOwn(t.id)); };
-    const details = html`<button class="btn" data-open-details @click=${() => open(t)}>${openIcon} Details</button>`;
+    const name = cardTitle(state, t);
+    const details = html`<button class="btn" data-open-details aria-label=${`Details of ${name}`} @click=${() => open(t)}>${openIcon} Details</button>`;
     if (t.machine === TASK_LIST || t.status !== 'waiting') {
-      return html`<div class="my-actions"><button class="btn complete" data-complete @click=${complete}>${checkIcon} Mark complete</button>${details}</div>`;
+      return html`<div class="my-actions"><button class="btn complete" data-complete aria-label=${`Mark ${name} complete`} @click=${complete}>${checkIcon} Mark complete</button>${details}</div>`;
     }
     if (ui.confirmComplete === t.id) {
-      return html`<div class="confirm complete-confirm" role="alert" data-complete-confirm>
+      return html`<div class="confirm complete-confirm" role="alertdialog" aria-label=${`Mark ${name} complete?`} data-confirm-id=${`complete-${t.id}`} data-return-to="data-complete-waiting" data-complete-confirm>
         <span>Mark <strong>${cardTitle(state, t)}</strong> (${where}) complete? It hasn't been started.</span>
         <span class="my-actions"><button class="btn small complete-sm" data-complete-yes @click=${complete}>${checkIcon} Yes, mark complete</button>
-          <button class="btn small" data-complete-no @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
+          <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
     }
     return html`<div class="my-actions waiting-actions">${details}
-      <button class="btn small" data-complete data-complete-waiting @click=${() => { ui.confirmComplete = t.id; draw(); }}>${checkIcon} Mark complete…</button></div>`;
+      <button class="btn small" data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${checkIcon} Mark complete…</button></div>`;
   };
   const calButton = html`<button class="btn small" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
     @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
@@ -124,7 +125,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
               <button class="btn who-bar ${me ? '' : 'primary'}" data-who-switch @click=${ctx.whoSwitch}>${me_ ? html`Using this PC: <strong>${me_.label}</strong> · Switch` : 'Who are you?'}</button>
               ${calButton}
               <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
-      ${ui.toast ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
+      ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${ui.teamCal ? calendarView(ctx, { me }) : html`<section class="panel">
         <div class="panel-head"><h2>My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
           ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
@@ -140,8 +141,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
           const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
           return html`<div class="col mini" data-col=${m}>
             <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
-              : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now, state.downtime))} of work`
-              : hoursLeft(queueMinutes(q, est, now, state.downtime))}</span></div>
+              : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now, state.downtime, state.hours))} of work`
+              : hoursLeft(queueMinutes(q, est, now, state.downtime, state.hours))}</span></div>
             ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
             ${m === TASK_LIST ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
             ${q.map((t) => {

@@ -74,9 +74,9 @@ export function filesSection(ctx, { holder, panel: c, canEdit = false, onAdd = n
           <button class="btn small" data-link-open @click=${() => act(l, 'open')}>Open</button>
           <button class="btn small" data-link-show @click=${() => act(l, 'show')}>Show in folder</button>
           ${canEdit ? (c.confirmRemoveLink === l.id
-            ? html`<span class="confirm" data-link-remove-confirm>Remove this link? The file itself is not touched.
+            ? html`<span class="confirm" role="alertdialog" aria-label="Remove this link?" data-confirm-id=${`remove-link-${l.id}`} data-return-to="data-link-remove" data-link-remove-confirm>Remove this link? The file itself is not touched.
                 <button class="btn small danger" data-link-remove-yes @click=${() => { c.confirmRemoveLink = null; ctx.run(onRemove(l.id)); }}>Remove link</button>
-                <button class="btn small" data-link-remove-no @click=${() => { c.confirmRemoveLink = null; draw(); }}>Cancel</button></span>`
+                <button class="btn small" data-link-remove-no data-confirm-cancel @click=${() => { c.confirmRemoveLink = null; draw(); }}>Cancel</button></span>`
             : html`<button class="link-btn" data-link-remove @click=${() => { c.confirmRemoveLink = l.id; draw(); }}>Remove</button>`) : nothing}
         </div>
         ${c.linkMsg && c.linkMsg.id === l.id ? html`<p class="form-error link-msg" role="alert" data-link-error>${c.linkMsg.text}</p>` : nothing}

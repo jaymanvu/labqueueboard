@@ -11,6 +11,8 @@ import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskLi
 import { closeIcon, checkIcon, editIcon } from './icons.js';
 import { canEditLinks } from '../core/links.js';
 import { filesSection } from './links.js';
+import { savedSelect } from './select.js';
+import { panelNotice } from './shared.js';
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
 
@@ -177,13 +179,14 @@ export function cardDetail(ctx) {
     <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="card-title" data-dialog="card">
       ${teamWho ? html`<div class="panel-who" data-panel-who>Using this PC: <strong>${nameOf(state, state.me.userId)}</strong> ·
         <button class="link-btn" data-panel-switch @click=${switchWho}>Not you? Switch</button></div>` : nothing}
+      ${panelNotice(ctx)}
       ${c.keepOpenNote && isUnsaved() ? html`<p class="form-error" role="alert" data-keep-open>You have typed something that isn't saved yet, so the panel stayed open. Save it, or use Close (a comment is kept for you as a draft).</p>` : nothing}
       <div class="top">${c.renaming
         ? html`<div class="rename"><input name="title" aria-label="Title" .value=${live(c.titleDraft)} @input=${(e) => { c.titleDraft = e.target.value; }}
               @keydown=${(e) => { if (e.key === 'Enter') saveTitle(); }}>
             <button class="btn small primary" data-save-title @click=${saveTitle}>Save</button>
             <button class="btn small" @click=${() => { c.renaming = false; draw(); }}>Cancel</button></div>`
-        : html`<h2 id="card-title">${cardTitle(state, t)}</h2>
+        : html`<h2 id="card-title" tabindex="-1" data-autofocus>${cardTitle(state, t)}</h2>
           ${can('title') ? html`<button class="btn small" data-rename @click=${() => { c.renaming = true; c.titleDraft = t.title || ''; draw(); }}>${editIcon} Rename</button>` : nothing}`}
         <button class="icon-btn" aria-label="Close" data-close-card @click=${close}>${closeIcon}</button></div>
       <div class="tags">${cardTags(state, t)}</div>
@@ -205,8 +208,9 @@ export function cardDetail(ctx) {
               @pointerdown=${openPickerOnTouch}
               @blur=${(e) => saveDue(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveDue(e.target); }}>
             ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>Couldn't read that date, so the due date was not changed. Pick it from the calendar.</span>` : nothing}
-            ${isItem ? nothing : html`<span class="field-hint" data-due-hint>${DUE_HINT}</span>`}`
-          : html`<span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
+            ${isItem ? nothing : html`<span class="field-hint" data-due-hint>${DUE_HINT}</span>`}
+            ${t.scheduledDue && t.scheduledDue !== t.dueDate ? html`<span class="field-hint" data-due-moved>Moved from ${dateLabel(t.scheduledDue)}: the lab is closed that day.</span>` : nothing}`
+          : html`<span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${t.scheduledDue && t.scheduledDue !== t.dueDate ? html` <span class="status-note" data-due-moved>(moved from ${dateLabel(t.scheduledDue)}: the lab is closed that day)</span>` : nothing}${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}`}</dd>
         ${isItem ? nothing : html`<dt>Needed by</dt><dd>${can('neededBy')
           ? html`<input type="date" class="due-input" name="neededBy" min=${DUE_MIN} max=${DUE_MAX} .value=${t.neededBy || ''}
               @pointerdown=${openPickerOnTouch} @blur=${(e) => saveNeeded(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveNeeded(e.target); }}>
@@ -250,15 +254,15 @@ export function cardDetail(ctx) {
       })}
 
       ${app.role === 'admin' && isItem ? html`<section class="detail-block"><div class="controls">
-        <label class="field">Assigned to<select data-item-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
-          <option value="" ?selected=${!t.assignee}>${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}</select></label>
-        <label class="field">Status<select data-item-status .value=${done.done ? 'done' : t.status} @change=${(e) => run(app.setStatus(t.id, e.target.value))}>
-          ${['waiting', 'in_progress', 'paused', 'done'].map((s) => html`<option value=${s} ?selected=${s === (done.done ? 'done' : t.status)}>${statusLabel(t, s)}</option>`)}</select></label>
+        <label class="field">Assigned to${savedSelect({ key: `item-assign:${t.id}`, stored: t.assignee || '', attrs: 'data-item-assign', label: 'Assigned to',
+          onSave: (v) => run(app.setAssignee(t.id, v || null)), options: [['', OPEN_LABEL], ...people.map((p) => [p.id, p.label])] })}</label>
+        <label class="field">Status${savedSelect({ key: `item-status:${t.id}`, stored: done.done ? 'done' : t.status, attrs: 'data-item-status', label: 'Status',
+          onSave: (v) => run(app.setStatus(t.id, v)), options: ['waiting', 'in_progress', 'paused', 'done'].map((s) => [s, statusLabel(t, s)]) })}</label>
         <button class="btn small urgent-btn" aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
         ${c.confirmDelete
-          ? html`<span class="confirm push-right" data-delete-confirm>Delete this item${comments.length ? ` and its ${plural(comments.length, 'comment')}` : ''}?
+          ? html`<span class="confirm push-right" role="alertdialog" aria-label="Delete this item?" data-confirm-id=${`delete-item-${t.id}`} data-return-to="data-delete-item" data-delete-confirm>Delete this item${comments.length ? ` and its ${plural(comments.length, 'comment')}` : ''}?
               <button class="btn small danger" data-confirm-delete-item @click=${() => { ui.card = null; run(app.deleteTask(t.id)); }}>Delete item</button>
-              <button class="btn small" data-cancel-delete-item @click=${() => { c.confirmDelete = false; draw(); }}>Cancel</button></span>`
+              <button class="btn small" data-cancel-delete-item data-confirm-cancel @click=${() => { c.confirmDelete = false; draw(); }}>Cancel</button></span>`
           : html`<button class="btn small push-right" data-delete-item @click=${() => { c.confirmDelete = true; draw(); }}>Delete</button>`}
       </div></section>` : nothing}
 
@@ -272,9 +276,9 @@ export function cardDetail(ctx) {
             ${x.by === state.me.userId ? html`<button class="link-btn" data-edit-comment @click=${() => { c.editComment = { id: x.id, text: x.text }; draw(); }}>Edit</button>` : nothing}
             ${x.by === state.me.userId || app.role === 'admin'
               ? (c.confirmDeleteComment === x.id
-                ? html`<span class="confirm" data-delete-comment-confirm>Delete this comment?
+                ? html`<span class="confirm" role="alertdialog" aria-label="Delete this comment?" data-confirm-id=${`delete-comment-${x.id}`} data-return-to="data-delete-comment" data-delete-comment-confirm>Delete this comment?
                     <button class="btn small danger" data-confirm-delete-comment @click=${() => { c.confirmDeleteComment = null; run(app.deleteComment(x.id)); }}>Delete</button>
-                    <button class="btn small" data-cancel-delete-comment @click=${() => { c.confirmDeleteComment = null; draw(); }}>Cancel</button></span>`
+                    <button class="btn small" data-cancel-delete-comment data-confirm-cancel @click=${() => { c.confirmDeleteComment = null; draw(); }}>Cancel</button></span>`
                 : html`<button class="link-btn" data-delete-comment @click=${() => { c.confirmDeleteComment = x.id; draw(); }}>Delete</button>`)
               : nothing}</div>
           ${c.editComment && c.editComment.id === x.id

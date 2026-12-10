@@ -160,11 +160,11 @@ function deleteControl(ctx, job) {
   const { app, ui, draw, run } = ctx;
   if (!app.jobUnused(job.jobNumber)) return nothing;
   if (ui.confirmDeleteJob === job.jobNumber) {
-    return html`<span class="confirm" data-delete-job-confirm>Delete job ${job.jobNumber} from the Job library?
+    return html`<span class="confirm" role="alertdialog" aria-label=${`Delete job ${job.jobNumber}?`} data-confirm-id=${`delete-job-${job.jobNumber}`} data-return-to=${`[data-job="${job.jobNumber}"] [data-delete-job]`} data-delete-job-confirm>Delete job ${job.jobNumber} from the Job library?
       <button class="btn small danger" data-confirm-delete-job @click=${() => { ui.confirmDeleteJob = null; run(app.deleteJob(job.jobNumber)); }}>Delete job</button>
-      <button class="btn small" @click=${() => { ui.confirmDeleteJob = null; draw(); }}>Cancel</button></span>`;
+      <button class="btn small" data-confirm-cancel @click=${() => { ui.confirmDeleteJob = null; draw(); }}>Cancel</button></span>`;
   }
-  return html`<button class="btn small" data-delete-job title="No tasks or history use this job yet" @click=${() => { ui.confirmDeleteJob = job.jobNumber; draw(); }}>Delete</button>`;
+  return html`<button class="btn small" data-delete-job aria-label=${`Delete job ${job.jobNumber}`} title="No tasks or history use this job yet" @click=${() => { ui.confirmDeleteJob = job.jobNumber; draw(); }}>Delete</button>`;
 }
 
 /** Job library tab. */

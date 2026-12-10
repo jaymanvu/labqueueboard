@@ -38,7 +38,7 @@ export const tests = {
     await page.click('[data-tab="history"]');
     await page.click('[data-export]');
     const saved = await page.evaluate(() => window.__fake.downloads.map((d) => ({ filename: d.defaultName, head: String(d.data).split('\r\n')[0] })));
-    assert.deepEqual(saved, [{ filename: 'queue-history-2026-12-02.csv', head: 'Finished,Title,Assigned,Due,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted' }]);
+    assert.deepEqual(saved, [{ filename: 'queue-history-2026-12-02.csv', head: 'Finished date,Finished time,Title,Added on date,Added on time,Started date,Started time,Due,Needed by,Requested by,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted' }]); // n3 L2: local date and time columns
   },
   'edit a job: own Atos C time and parts per shot': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });

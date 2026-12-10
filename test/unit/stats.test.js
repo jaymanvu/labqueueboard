@@ -118,8 +118,9 @@ test('CSV: a row per machine per week, totals, the Task List and the footnote', 
   const lines = csv.trim().split('\r\n');
   assert.match(lines[0], /^Week starting,Week,Machine,Jobs completed,Parts measured,Measured hours/);
   assert.ok(lines.includes('2026-11-30,2026-W49,CMM,1,8,1.5,,,1,50,0,0,0'), csv);
-  assert.ok(lines.includes('Total,,CMM,1,8,1.5,,,1,50,0,0,0'));
-  assert.ok(lines.includes('Total,,All machines,1,8,1.5,,,1,50,0,0,0'));
+  // n3 L3: the Total rows leave "Week starting" blank (it holds dates only) and say Total in the Week column.
+  assert.ok(lines.includes(',Total,CMM,1,8,1.5,,,1,50,0,0,0'));
+  assert.ok(lines.includes(',Total,All machines,1,8,1.5,,,1,50,0,0,0'));
   assert.ok(lines.includes('2026-11-30,2026-W49,Task List,1,1,1,3'));
   assert.match(csv, /not counted/);
   assert.equal(lines.filter((l) => /,CMM,/.test(l)).length, 5);

@@ -3,7 +3,7 @@
 import { html, svg, nothing } from 'lit-html';
 import { MACHINES } from '../core/constants.js';
 import { fmtIsoDate } from '../core/format.js';
-import { labStats, csvForStats, STAT_RANGES, CLOSE_PCT, hoursNum, pctText, shareText, spanText, axisLabelIndexes } from '../core/stats.js';
+import { labStats, csvForStats, periodRange, STAT_RANGES, CLOSE_PCT, hoursNum, pctText, shareText, spanText, axisLabelIndexes } from '../core/stats.js';
 import { historyRecords } from '../app/app.js';
 
 const W = 640;
@@ -63,23 +63,34 @@ const listOf = (labels, values, fmt) => labels.map((l, i) => `${l}: ${fmt(values
 export function statsView(ctx) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
-  const f = (ui.stats ||= { weeks: 12, machine: '' });
+  const f = (ui.stats ||= { weeks: 12, machine: '', period: '', from: '', to: '' });
   const now = new Date();
-  const s = labStats({ records: historyRecords(state), downtime: state.downtime || [], hours: state.hours, now, weeks: f.weeks });
+  // A calendar month or chosen dates (n3 L3) instead of the last N weeks; custom dates not filled in yet fall back to the weeks.
+  const range = f.period ? periodRange(f.period, now, f.from, f.to) : null;
+  const s = labStats({ records: historyRecords(state), downtime: state.downtime || [], hours: state.hours, now, weeks: f.weeks, range });
+  const periodValue = f.period || String(f.weeks);
+  const setPeriod = (v) => { if (/^\d+$/.test(v)) { f.weeks = Number(v); f.period = ''; } else f.period = v; draw(); };
+  const fileTag = range ? (f.period === 'custom' ? `${f.from}-to-${f.to}` : fmtIsoDate(range.from).slice(0, 7)) : `${f.weeks}-weeks`;
   const pick = f.machine ? s.machines[f.machine] : s.all;
   const name = f.machine || 'All machines';
   const t = pick.total;
   const labels = s.weeks.map((w) => w.label);
   const rows = pick.byWeek;
-  const exportCsv = () => run(ctx.saveFile({ defaultName: `lab-stats-${f.weeks}-weeks-${fmtIsoDate(now)}.csv`, data: csvForStats(s) }));
+  const exportCsv = () => run(ctx.saveFile({ defaultName: `lab-stats-${fileTag}-${fmtIsoDate(now)}.csv`, data: csvForStats(s) }));
   const hoursFmt = (v) => `${hoursNum(v)} h`;
   const within = rows.map((r) => (r.withinShare === null ? null : Math.round(r.withinShare * 100)));
   const tl = s.taskList;
   return html`<section class="panel stats-page" data-stats>
-    <div class="panel-head"><h2>Lab stats</h2><span class="status-note">Finished work by the week it was finished (weeks start on Monday). This week so far is included.</span></div>
+    <div class="panel-head"><h2>Lab stats</h2><span class="status-note" data-stats-period>${range ? `${range.label}: finished work by the week it was finished (weeks start on Monday; the first and last week are cut to the period).` : 'Finished work by the week it was finished (weeks start on Monday). This week so far is included.'}</span></div>
     <div class="controls">
-      <label class="field">Period<select name="statsWeeks" @change=${(e) => { f.weeks = Number(e.target.value); draw(); }}>
-        ${STAT_RANGES.map((n) => html`<option value=${n} ?selected=${n === f.weeks}>Last ${n} weeks</option>`)}</select></label>
+      <label class="field">Period<select name="statsWeeks" @change=${(e) => setPeriod(e.target.value)}>
+        ${STAT_RANGES.map((n) => html`<option value=${n} ?selected=${String(n) === periodValue}>Last ${n} weeks</option>`)}
+        <option value="this-month" ?selected=${periodValue === 'this-month'}>This month</option>
+        <option value="last-month" ?selected=${periodValue === 'last-month'}>Last month</option>
+        <option value="custom" ?selected=${periodValue === 'custom'}>Choose dates…</option></select></label>
+      ${f.period === 'custom' ? html`<label class="field">From<input type="date" name="statsFrom" .value=${f.from} @change=${(e) => { f.from = e.target.value; draw(); }}></label>
+        <label class="field">To<input type="date" name="statsTo" .value=${f.to} @change=${(e) => { f.to = e.target.value; draw(); }}></label>
+        ${range ? nothing : html`<span class="status-note" data-stats-range-note>Pick the first and last day; until then the last ${f.weeks} weeks are shown.</span>`}` : nothing}
       <label class="field">Machine<select name="statsMachine" @change=${(e) => { f.machine = e.target.value; draw(); }}>
         <option value="" ?selected=${!f.machine}>All machines</option>${MACHINES.map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
       <span style="flex:1"></span>
@@ -146,6 +157,8 @@ export function statsView(ctx) {
     <p class="status-note stats-foot" data-stats-footnote>* Estimate accuracy compares the estimate with the time actually spent In progress.
       In the median difference + means the job took longer than estimated (+10% = 10% longer) and − means it was quicker.
       Jobs marked "Not counted" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
+      Jobs flagged "Check this one — not counted" in History (time worked more than 3× the estimate, often a job left In progress) are also left out of measured hours until the admin counts them.
+      Time worked counts only each machine's lab working hours (Lab hours under the Calendar View), unless the machine is set to run unattended.
       Waits and times from added to finished are clock time (nights and weekends included); jobs finished before this version of the app have no start time and are left out of the wait.
       Down time comes from the machine down time list, up to now: the chart and "lab hours" count only the lab's working hours (Lab hours under the Calendar View),
       "clock hours" count the whole time (a breakdown over a night counts the night too).</p>

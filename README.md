@@ -51,8 +51,15 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
   changes cover the same day and machine, the one added last counts. A change that is already over is
   refused (it could not change anything), and Remove asks first.
 
-They are stored in `settings/hours` in the data folder and included in backups (restoring a backup made
-before the Calendar View keeps the current hours).
+- **Time worked** — a job In progress counts only its machine's working hours from the two lists above (the same
+  rules as the forecast), never nights, weekends or closed days, and never down time: a job started Friday at 4:15 pm
+  has worked 15 minutes, not 63 hours, by Monday 8:00 am. For a machine that really runs on its own outside those
+  hours the admin ticks **Runs unattended (count all hours)** (per machine, under Normal weekly hours); its time
+  worked then counts every hour except down time.
+
+They are stored in `settings/hours` in the data folder (`unattended: {"CMM": true}` for that setting) and included in
+backups (restoring a backup made before the Calendar View keeps the current hours). Month names above the timeline
+are shortened ("Dec") or left out when a month shows only its last day or two, so they never run into each other.
 
 Times read on the lab's 12-hour clock everywhere in the app ("10:42 am"); time boxes use the PC's own time input.
 
@@ -76,9 +83,11 @@ board column's header, next to its hours, opens it for that machine.
 - Each machine lists its **past down time** (when, how long, reason, note) in the panel.
 - **Time worked leaves down time out.** A job In progress on a machine that is down is not being worked on: its
   card says **"Stopped — machine down"** (with what is left of it, or how far over it is) on the board, My tasks,
-  the TV and the calendar, and it doesn't run further over while down. The same rule (`actualMinutes` in
-  `src/core/time.js` with the down time list) gives time left, "over by", and the actual time written into History
-  (and so Stats and the History estimate) when work is finished. Records folded before 1.2 keep their clock time.
+  the TV and the calendar, and it doesn't run further over while down. One rule (`actualMinutes` in
+  `src/core/time.js`, with the down time list and the lab hours) gives time left, "over by", and the actual time
+  written into History (and so Stats and the History estimate) when work is finished: only the machine's lab working
+  hours count (see Lab hours, and **Runs unattended**), never down time. Records folded earlier keep the time they were
+  written with; any record more than 3× its estimate is flagged in History (see below).
 - The admin board column of a machine down with no back time reads **"Finish unknown · 140.2 h of work"**.
 - Only the admin can add, end or remove down time. It is stored in `settings/downtime` in the data folder
   and included in backups (restoring a backup made before 1.2 keeps the current down time).
@@ -191,12 +200,31 @@ a repeating Task List series is not "newly assigned". To tell who moved a task o
 `movedAt/movedBy` and `urgentAt/urgentBy`. The pop-up itself is shown by the main process (`notify:show` in
 `electron/main.mjs`, which also checks that the PC has them on and only takes short plain text).
 
+## History
+
+**History** (an admin tab) lists finished work, newest first, with filters for job, machine, person and **Finished**
+(Last 12 months, This month, Last month or chosen dates).
+
+- **Check this one — not counted**: a record whose time worked is more than 3× its estimate (usually a job left In
+  progress) is left out of the History estimate, Stats' measured hours and estimate accuracy until the admin checks it
+  and presses **Count it** (it then reads "Counted (checked)"). Records written earlier are flagged the same way
+  when they are read (`withCheckFlag` in `src/core/time.js`; the record keeps `flagged` and `countFlagged`).
+- Task List rows say when they were due and done ("Due 18 Dec · done 21 Dec (3 days late)") instead of parts and
+  estimates, and have no Count it button; the Estimated / Actual totals show only when machine work is listed.
+- The Person filter lists everyone by name, people who have been removed as "Sam (left)".
+- **Export CSV** saves the rows shown (so one month when a month is picked). Times are the PC's local date and time
+  in separate columns ("2026-12-02", "16:05") so Excel reads them as dates and evening work stays on its day:
+  Finished, Added on and Started (date and time each), Due, Needed by, Requested by, then job, part, machine, parts,
+  reason, done by, estimated and actual minutes and Counted ("no (check: over 3× estimate)" for a flagged record).
+
 ## Lab stats
 
-**Stats** (an admin tab) shows, for the last **4, 12 or 26 weeks** and for all machines or one, by the week the
-work was finished (weeks start on Monday; this week so far is included):
+**Stats** (an admin tab) shows, for the last **4, 12 or 26 weeks**, **This month**, **Last month** or chosen dates, and
+for all machines or one, by the week the work was finished (weeks start on Monday; this week so far is included; with a
+month or dates the first and last week are cut to the period):
 
-- **jobs completed** and **parts measured**, and **measured hours** (time In progress);
+- **jobs completed** and **parts measured**, and **measured hours** (time worked: In progress in lab working hours;
+  records flagged "Check this one — not counted" in History are left out until counted);
 - **average wait from added to started** and **average time from added to finished** (clock time, nights and
   weekends included);
 - **estimate accuracy**: the median difference between each job's own estimate (the one it had when it was done)
@@ -211,10 +239,43 @@ work was finished (weeks start on Monday; this week so far is included):
 In the median difference **+** means the job took longer than estimated (said on the page and in the CSV).
 Three small charts (jobs per week; measured hours with down time; share within ±20%) are drawn as inline SVG
 with a text description (week labels are thinned so they never run into each other), and every number is in the tables underneath. **Export CSV** saves all machines, every
-week and the totals. Jobs marked **Not counted** in History, and jobs that never ran, are left out of estimate
+week and the totals (Total rows leave "Week starting" blank and say Total in the Week column). Jobs marked **Not counted** in History, and jobs that never ran, are left out of estimate
 accuracy but still count for jobs, parts and hours (the page says so in a footnote). History records now keep
 `startedAt` (when the task was first put In progress); records finished before this version have none and are
 left out of the wait average. All figures come from `src/core/stats.js`.
+
+## Repeating items and removing people
+
+- A repeating Task List item whose next due date falls on a day the lab is closed (Lab hours: no machine open, e.g. a
+  Sunday or a closed Christmas) is due on the working day before (never before the day the last one was done); the
+  card panel says "Moved from Sun 6 Dec: the lab is closed that day". A fixed schedule carries on from the date it
+  would have had (`scheduledDue`), so it doesn't drift.
+- Removing a person (People & reasons) asks separately where their unfinished machine jobs and their open Task List
+  items go (Unassigned or someone else for each).
+
+## Saving while the data folder can't be reached
+
+A change that can't be saved is never shown as saved: drop-downs and the parts-done box go back to the saved value,
+and the message says so in plain words ("Couldn't save — the data folder can't be reached. Nothing was changed; try
+again when it's back"). With the card panel, Add task or Add item open, the message and a line saying the folder
+can't be reached show inside it, above the dimmed board. Nothing is queued to save later: try again once the red
+banner has gone. A repeating Task List item whose next item didn't get saved when it was completed gets it from the
+housekeeping every PC runs (and before it is moved into History), so a series never ends by accident.
+
+## Keyboard and screen readers
+
+- Dialogs (card panel, Add task, Add item, …) put the focus in themselves when they open (Add task on the job
+  number, the card panel on its title), keep Tab inside, and give the focus back to the button that opened them.
+- After Move up / Move down, a status change, Delete or Cancel the focus stays on the same control of the same card
+  (or the nearest one: Move up when Move down is now off, the card now in a deleted card's place).
+- Buttons and drop-downs say which job they are for ("Move 3071 · Housing down", "3071 · Housing: status"); cards and
+  board columns are named. Inline confirms (Delete, Remove, Mark complete…) are alert dialogs: the focus goes to their
+  first button and Esc cancels.
+- On a closed drop-down that saves straight away (Assigned, Status, Machine), the arrow keys only move the choice;
+  it is saved on Enter or on leaving the box (Esc puts it back).
+- In Windows high contrast the calendar's now line, down time, closed days, status and At risk / Late outlines and the
+  parts-done bar keep distinct patterns. Long names and paths wrap or are cut with "…" instead of widening cards; TV
+  titles use at most two lines.
 
 ## Job numbers and the Job library
 
@@ -268,7 +329,9 @@ same time both survive; if two people edit the same description at once, both ve
 asks which to keep. Admin PCs also keep the last 14 daily backups on their own disk
 (`%AppData%\Lab Queue Board\backups`).
 
-**Restore:** Admin → Settings → Restore from a backup (keeps the current admin PIN and backup status). Backups are
+**Restore:** Admin → Settings → Restore from a backup (keeps the current admin PIN and backup status). The confirm
+also says what happens to lab hours and machine down time (replaced by the backup's, or kept when the backup has
+none) and names the people who are not in the backup. Backups are
 listed by date and time ("Tue 1 Dec 2026, 7:02 am · daily copy"); **This PC's copies** lists the admin PC's own
 14 copies (and the folder they are in), which can be restored the same way. It first saves
 the board as it was in `backups/before-restore-YYYY-MM-DD-HHMMSS.json` (never cleaned up automatically), which is
@@ -289,7 +352,7 @@ npm start               # run the app
 npm run dist:win        # Windows installer + zip into release/
 ```
 
-- `src/core/` — pure logic (estimates, queues, cards, repeats, PIN hashing, backups, lab hours and the calendar forecast,
+- `src/core/` — pure logic (estimates, queues, cards, repeats, PIN hashing, backups, lab hours `hours.js` and the calendar forecast,
   pop-up notification events `notify.js`, lab stats `stats.js`)
 - `src/store/` — storage interface; `folder/` is the shared-folder engine (change files, snapshot, leases)
 - `src/app/` — live app state and actions, roles and permissions, folding, daily backup, "Who are you?"

@@ -6,6 +6,7 @@ import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes } from '../core/estimate.js';
 import { estimateFn, statsFor } from '../app/app.js';
+import { savedSelect } from './select.js';
 import { liveTasks, hours, hoursLeft, titleOf, reasonText, cardTags, shortDate, activePeople, queueCounts, doneByText, leftText, forecastFor, riskChip, progressControls, downLine, LEFT_TITLE } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar } from './calendar.js';
@@ -92,18 +93,20 @@ function revealMoveTime(m) {
 function card(ctx, t, est, q, now, risk = null) {
   const { app, ui, run, draw } = ctx;
   const state = app.state;
-  const left = timeLeft(t, est(t), now, state.downtime);
+  const left = timeLeft(t, est(t), now, state.downtime, state.hours);
   const leftWords = leftText(left);
   const people = activePeople(state, t.assignee);
   const waiting = t.status === 'waiting';
   const src = sourceOf(state, t);
+  // Screen readers hear which job each button is for ("Move 3071 · Housing down"), not ten "Move down"s.
+  const name = titleOf(state, t);
   // Every live card can be dragged to another machine; only waiting ones change place within a queue,
   // and only among the waiting cards of the same urgency (the arrows at either end of that group are off).
-  return html`<article class="card draggable" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id}>
+  return html`<article class="card draggable" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`}>
     <div class="mover">
       <span class="grip" title="Drag to move" aria-hidden="true">${gripIcon}</span>
-      <button class="icon-btn" data-up aria-label="Move up" ?disabled=${!waiting || !canMove(q, t.machine, t.id, -1)} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
-      <button class="icon-btn" data-down aria-label="Move down" ?disabled=${!waiting || !canMove(q, t.machine, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>
+      <button class="icon-btn" data-up aria-label=${`Move ${name} up`} ?disabled=${!waiting || !canMove(q, t.machine, t.id, -1)} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
+      <button class="icon-btn" data-down aria-label=${`Move ${name} down`} ?disabled=${!waiting || !canMove(q, t.machine, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>
     </div>
     <div class="card-main">
       <div class="card-top">
@@ -118,25 +121,21 @@ function card(ctx, t, est, q, now, risk = null) {
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}${t.createdAt ? html`<span class="tag" data-assigned-tag>Assigned ${shortDate(t.createdAt)}</span>` : nothing}</div>
       <div class="controls">
         <label class="field">Assigned
-          <select data-assign .value=${t.assignee || ''} @change=${(e) => run(app.setAssignee(t.id, e.target.value || null))}>
-            <option value="" ?selected=${!t.assignee}>${OPEN_LABEL}</option>
-            ${people.map((p) => html`<option value=${p.id} ?selected=${p.id === t.assignee}>${p.label}</option>`)}
-          </select></label>
+          ${savedSelect({ key: `assign:${t.id}`, stored: t.assignee || '', attrs: 'data-assign', label: `${name}: assigned to`, onSave: (v) => run(app.setAssignee(t.id, v || null)),
+            options: [['', OPEN_LABEL], ...people.map((p) => [p.id, p.label])] })}</label>
         <label class="field">Status
-          <select data-status .value=${t.status} @change=${(e) => run(app.setStatus(t.id, e.target.value))}>
-            ${STATUSES.map((s) => html`<option value=${s} ?selected=${s === t.status}>${STATUS_LABEL[s]}</option>`)}
-          </select></label>
+          ${savedSelect({ key: `status:${t.id}`, stored: t.status, attrs: 'data-status', label: `${name}: status`, onSave: (v) => run(app.setStatus(t.id, v)),
+            options: STATUSES.map((s) => [s, STATUS_LABEL[s]]) })}</label>
         <label class="field">Machine
-          <select data-machine .value=${t.machine} @change=${(e) => pickMachine(ctx, t, e)}>
-            ${MACHINES.map((m) => html`<option value=${m} ?selected=${m === t.machine}>${m}</option>`)}
-          </select></label>
-        <button class="btn small" data-open-details @click=${() => { ui.card = { id: t.id }; draw(); }}>${openIcon} Details</button>
-        <button class="btn small urgent-btn" data-urgent aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
+          ${savedSelect({ key: `machine:${t.id}`, stored: t.machine, attrs: 'data-machine', label: `${name}: machine`, onSave: (v, el) => pickMachine(ctx, t, { target: el }),
+            options: MACHINES.map((m) => [m, m]) })}</label>
+        <button class="btn small" data-open-details aria-label=${`Details of ${name}`} @click=${() => { ui.card = { id: t.id }; draw(); }}>${openIcon} Details</button>
+        <button class="btn small urgent-btn" data-urgent aria-label=${`Urgent: ${name}`} aria-pressed=${t.urgent ? 'true' : 'false'} @click=${() => run(app.toggleUrgent(t.id))}>Urgent</button>
         ${ui.confirmDelete === t.id
-          ? html`<span class="confirm">Delete this task?
+          ? html`<span class="confirm" role="alertdialog" aria-label=${`Delete ${name}?`} data-confirm-id=${`delete-${t.id}`} data-return-to="data-delete">Delete this task?
               <button class="btn small danger" data-confirm-delete @click=${() => { ui.confirmDelete = null; run(app.deleteTask(t.id)); }}>Delete task</button>
-              <button class="btn small" @click=${() => { ui.confirmDelete = null; draw(); }}>Cancel</button></span>`
-          : html`<button class="btn small" data-delete @click=${() => { ui.confirmDelete = t.id; draw(); }}>Delete</button>`}
+              <button class="btn small" data-confirm-cancel @click=${() => { ui.confirmDelete = null; draw(); }}>Cancel</button></span>`
+          : html`<button class="btn small" data-delete aria-label=${`Delete ${name}`} @click=${() => { ui.confirmDelete = t.id; draw(); }}>Delete</button>`}
       </div>
     </div>
   </article>`;
@@ -172,8 +171,8 @@ export function boardView(ctx) {
     const nRisk = flagged.length - nLate;
     const only = ctx.ui.riskOnly === m && flagged.length > 0;
     const shownHere = only ? shown.filter((x) => x.pending || risks.has(x.t.id)) : shown;
-    const mins = queueMinutes(q, est, now, state.downtime);
-    return html`<section class="col ${down ? 'is-down' : ''}" data-col=${m} data-drop=${m} data-drop-kind="machine" ?data-machine-down=${Boolean(down)}>
+    const mins = queueMinutes(q, est, now, state.downtime, state.hours);
+    return html`<section class="col ${down ? 'is-down' : ''}" data-col=${m} data-drop=${m} data-drop-kind="machine" ?data-machine-down=${Boolean(down)} aria-label=${`${m} queue`}>
       <div class="col-top">
         <div class="col-head"><h2>${m}</h2>
           <div class="col-meta">${down && f.machines[m].unknown

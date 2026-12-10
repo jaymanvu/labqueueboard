@@ -97,11 +97,12 @@ export function progressOf(task) {
  * share of parts still to do: estimate × (1 − partsDone / parts). Otherwise an In progress task needs its
  * estimate minus the time worked so far, never below 0. `over` says how far a running task has run past
  * its estimate (with progress it can be over and still have parts left). Any other task without progress
- * needs its whole estimate. Time worked leaves out the time the task's machine was down (downtime: the
- * settings/downtime list), and while the machine is down now the task is `stopped`.
+ * needs its whole estimate. Time worked (actualMinutes, the one rule) leaves out the time the task's machine was
+ * down (downtime: the settings/downtime list) and, with `hours` (settings/hours), the time outside the machine's
+ * lab working hours; while the machine is down now the task is `stopped`.
  * @returns {{minutes: number|null, worked: number, over: number, running: boolean, progress?: {done, of}}} minutes: null with no estimate
  */
-export function timeLeft(task, estimate, now, downtime = null) {
+export function timeLeft(task, estimate, now, downtime = null, hours = null) {
   const running = task.status === 'in_progress';
   // While the task's machine is down the job is stopped: it is not worked on, so it doesn't run over either.
   const stopped = running && Boolean(downtime) && (downtime || []).some((e) => e.machine === task.machine
@@ -109,7 +110,7 @@ export function timeLeft(task, estimate, now, downtime = null) {
   const extra = stopped ? { stopped: true } : {};
   if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running, ...extra };
   const progress = progressOf(task);
-  const worked = running ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine }) || 0 : 0;
+  const worked = running ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine, hours }) || 0 : 0;
   if (progress) {
     const minutes = Math.max(0, estimate * (1 - progress.done / progress.of));
     return { minutes, worked, over: running ? Math.max(0, worked - estimate) : 0, running, progress, ...extra };
@@ -118,7 +119,7 @@ export function timeLeft(task, estimate, now, downtime = null) {
   return { minutes: Math.max(0, estimate - worked), worked, over: Math.max(0, worked - estimate), running, ...extra };
 }
 
-/** Minutes of work left in a queue (tasks with no estimate count as 0); downtime: the machine down time list. */
-export function queueMinutes(tasks, estimateOf, now, downtime = null) {
-  return tasks.reduce((sum, t) => sum + (timeLeft(t, estimateOf(t), now, downtime).minutes || 0), 0);
+/** Minutes of work left in a queue (tasks with no estimate count as 0); downtime: the machine down time list; hours: lab hours. */
+export function queueMinutes(tasks, estimateOf, now, downtime = null, hours = null) {
+  return tasks.reduce((sum, t) => sum + (timeLeft(t, estimateOf(t), now, downtime, hours).minutes || 0), 0);
 }

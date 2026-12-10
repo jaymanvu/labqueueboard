@@ -12,6 +12,7 @@ export const STAT_RANGES = [4, 12, 26];
 
 const DAY_MS = 86400000;
 const HOUR_MS = 3600000;
+const MONTH_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const timeOf = (iso) => { const t = Date.parse(iso || ''); return Number.isFinite(t) ? t : null; };
 
@@ -36,6 +37,41 @@ export function statWeeks(now, count) {
     const start = new Date(first.getFullYear(), first.getMonth(), first.getDate() + 7 * i);
     const end = new Date(start.getFullYear(), start.getMonth(), start.getDate() + 7);
     out.push({ id: isoWeekId(start), start, end, label: `${start.getDate()} ${MONTH_SHORT[start.getMonth()]}` });
+  }
+  return out;
+}
+
+/**
+ * A calendar period for Stats and History: 'this-month', 'last-month', or 'custom' (from and to, 'YYYY-MM-DD', both
+ * days included). Returns {from: Date (local midnight), to: Date (the midnight after the last day), label}, or null
+ * when the custom dates are missing or the wrong way round.
+ */
+export function periodRange(kind, now, fromIso = '', toIso = '') {
+  const day = (iso) => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''); return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null; };
+  const monthName = (d) => `${MONTH_LONG[d.getMonth()]} ${d.getFullYear()}`;
+  if (kind === 'this-month' || kind === 'last-month') {
+    const back = kind === 'last-month' ? 1 : 0;
+    const from = new Date(now.getFullYear(), now.getMonth() - back, 1);
+    const to = new Date(from.getFullYear(), from.getMonth() + 1, 1);
+    return { from, to, label: monthName(from) };
+  }
+  if (kind === 'custom') {
+    const a = day(fromIso);
+    const b = day(toIso);
+    if (!a || !b || b < a) return null;
+    return { from: a, to: new Date(b.getFullYear(), b.getMonth(), b.getDate() + 1), label: `${fmtIsoDate(a)} to ${fmtIsoDate(b)}` };
+  }
+  return null;
+}
+
+/** The weeks of a period (see periodRange), each cut to the period: a month starting on a Thursday starts its first week there. */
+export function periodWeeks(range) {
+  const out = [];
+  for (let w = weekStart(range.from); w < range.to; w = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7)) {
+    const start = w < range.from ? new Date(range.from) : new Date(w);
+    const next = new Date(w.getFullYear(), w.getMonth(), w.getDate() + 7);
+    const end = next > range.to ? new Date(range.to) : next;
+    out.push({ id: isoWeekId(w), start, end, label: `${start.getDate()} ${MONTH_SHORT[start.getMonth()]}` });
   }
   return out;
 }
@@ -78,8 +114,9 @@ export function downLabHoursIn(downtime, hours, machine, from, to, now) {
 
 /**
  * Figures for one machine (or all machines) over a set of finished records.
- * Every record counts for throughput (jobs, parts, hours, times); records marked "not counted" in History
- * (excluded) are left out of estimate accuracy only.
+ * Every record counts for jobs, parts and times; records marked "not counted" in History (excluded) are left out
+ * of estimate accuracy, and records flagged "Check this one — not counted" (more than 3× their estimate, likely
+ * left running) are also left out of measured hours until the admin counts them.
  */
 export function machineRow(records, downHours = 0, downLabHours = null) {
   let parts = 0;
@@ -89,7 +126,7 @@ export function machineRow(records, downHours = 0, downLabHours = null) {
   let excluded = 0;
   for (const r of records) {
     parts += Number(r.parts) || 0;
-    if (r.actualMin != null) minutes += Number(r.actualMin) || 0;
+    if (r.actualMin != null && !(r.flagged && r.excluded)) minutes += Number(r.actualMin) || 0;
     const added = timeOf(r.createdAt);
     const started = timeOf(r.startedAt);
     const finished = timeOf(r.finishedAt);
@@ -130,14 +167,15 @@ export function taskListRow(records) {
 }
 
 /**
- * Lab stats for the last `weeks` weeks (this week included).
- * @param {{records: object[], downtime: object[], hours?: object, now: Date, weeks?: number}} opts
+ * Lab stats for the last `weeks` weeks (this week included), or for a period (`range`, see periodRange).
+ * @param {{records: object[], downtime: object[], hours?: object, now: Date, weeks?: number, range?: object}} opts
  *   records: finished work (historyRecords); downtime: the machine down time list (settings/downtime);
  *   hours: the lab hours (settings/hours, normal hours when missing) for down time in working hours.
  * @returns {{weeks, machines: {[m]: {byWeek: row[], total: row}}, all: {byWeek, total}, taskList: {byWeek, total}, excluded: number}}
  */
-export function labStats({ records, downtime = [], hours = null, now, weeks = 12 }) {
-  const ws = statWeeks(now, weeks);
+export function labStats({ records, downtime = [], hours = null, now, weeks = 12, range = null }) {
+  // range (from periodRange): a calendar month or chosen dates instead of the last N weeks.
+  const ws = range ? periodWeeks(range) : statWeeks(now, weeks);
   const from = ws[0].start.getTime();
   const to = ws[ws.length - 1].end.getTime();
   const inRange = (records || []).filter((r) => { const t = timeOf(r.finishedAt); return t !== null && t >= from && t < to; });
@@ -207,7 +245,7 @@ export function axisLabelIndexes(n, step, minGap = 72) {
   return out;
 }
 
-/** The stats as CSV: one row per machine (and All machines) per week plus a Total row, then the Task List. */
+/** The stats as CSV: one row per machine (and All machines) per week plus a Total row (no date: "Total" in the Week column), then the Task List. */
 export function csvForStats(stats) {
   const head = ['Week starting', 'Week', 'Machine', 'Jobs completed', 'Parts measured', 'Measured hours', 'Average wait from added to started (h)',
     'Average time from added to finished (h)', 'Estimates compared', 'Median difference from estimate (%; + = took longer than estimated)', 'Within ±20% of estimate (%)', 'Down time, clock hours (h)', 'Down time in lab working hours (h)'];
@@ -216,15 +254,16 @@ export function csvForStats(stats) {
   const rows = [head];
   for (const [m, s] of [...Object.entries(stats.machines), ['All machines', stats.all]]) {
     stats.weeks.forEach((w, i) => rows.push(line(fmtIsoDate(w.start), w.id, m, s.byWeek[i])));
-    rows.push(line('Total', '', m, s.total));
+    rows.push(line('', 'Total', m, s.total));
   }
   rows.push([]);
   rows.push(['Week starting', 'Week', 'Task List', 'Items completed', 'With a due date', 'Overdue at completion', 'Average days late']);
   const tl = (wk, id, r) => [wk, id, 'Task List', r.done, r.withDue, r.overdue, r.avgDaysLate === null ? '' : round1(r.avgDaysLate)];
   stats.weeks.forEach((w, i) => rows.push(tl(fmtIsoDate(w.start), w.id, stats.taskList.byWeek[i])));
-  rows.push(tl('Total', '', stats.taskList.total));
+  rows.push(tl('', 'Total', stats.taskList.total));
   rows.push([]);
   rows.push([`Records marked "not counted" in History (${stats.excluded} in this range) are left out of estimate accuracy but counted in jobs, parts and hours.`]);
+  rows.push(['Records flagged "Check this one — not counted" (more than 3× their estimate) are also left out of measured hours until counted in History.']);
   rows.push(['Median difference from estimate: + means the job took longer than estimated (+10% = 10% longer), − means it was quicker.']);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

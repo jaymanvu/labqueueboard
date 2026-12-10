@@ -116,23 +116,38 @@ export const csvCell = (v) => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** History as CSV (RFC 4180) for Excel. */
+/** An ISO time as the PC's local date and 24-hour time for a spreadsheet: ['2026-12-02', '16:05']; blank when missing. */
+export function localDateTime(iso) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return ['', ''];
+  const d = new Date(t);
+  return [fmtIsoDate(d), `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`];
+}
+
+/**
+ * History as CSV (RFC 4180) for Excel. Times are the PC's local date and time in separate columns (2026-12-02,
+ * 16:05) so Excel reads them as dates and evening work stays on its own day.
+ */
 export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
-  const head = ['Finished', 'Title', 'Assigned', 'Due', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
+  const head = ['Finished date', 'Finished time', 'Title', 'Added on date', 'Added on time', 'Started date', 'Started time', 'Due', 'Needed by',
+    'Requested by', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
   const rows = records.map((r) => [
-    r.finishedAt,
+    ...localDateTime(r.finishedAt),
     r.title ?? '',
-    r.createdAt ?? '',
+    ...localDateTime(r.createdAt),
+    ...localDateTime(r.startedAt),
     r.dueDate ?? '',
+    r.neededBy ?? '',
+    r.requestedBy ?? '',
     r.jobNumber,
     jobs.get(r.jobNumber)?.partName ?? '',
     r.machine,
-    r.parts,
-    r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
+    r.machine === TASK_LIST ? '' : r.parts,
+    r.machine === TASK_LIST ? '' : r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
     r.doneBy ? nameOf(r.doneBy) : '',
     r.estimatedMin,
     r.actualMin,
-    r.excluded ? 'no' : 'yes',
+    r.machine === TASK_LIST ? '' : r.flagged && r.excluded ? 'no (check: over 3× estimate)' : r.excluded ? 'no' : 'yes',
   ]);
   return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
@@ -185,4 +200,34 @@ export function snapshotCounts(snap) {
     people: (snap.people || []).filter((p) => p.active !== false).length,
     comments: (snap.comments || []).length,
   };
+}
+
+/**
+ * What a restore does besides tasks, items, people and comments, in plain words for the confirm (n3 L5): lab hours
+ * (schedule changes), machine down time and people who are not in the backup. A backup with no lab hours or no down
+ * time keeps the current ones; otherwise the backup's replace them.
+ * @param snap the backup  @param state the app state now  @param now Date
+ * @returns {string[]}
+ */
+export function restoreChanges(snap, state, now = new Date()) {
+  const out = [];
+  const today = fmtIsoDate(now);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const ahead = (doc) => ((doc && Array.isArray(doc.changes) ? doc.changes : []).filter((c) => c && (c.to || c.from) >= today)).length;
+  if (snap.hours) {
+    const a = ahead(state.hoursDoc);
+    const b = ahead(snap.hours);
+    out.push(`Lab hours: the backup's weekly hours and schedule changes replace the current ones (${plural(a, 'schedule change')} coming up now, ${b} in the backup).`);
+  } else out.push('Lab hours: kept as they are now (the backup has none).');
+  const downList = (doc) => (doc && Array.isArray(doc.list) ? doc.list : []);
+  const live = (doc) => downList(doc).filter((e) => e && (!e.to || Date.parse(e.to) > now.getTime())).length;
+  if (snap.downtime) {
+    const a = live(state.downtimeDoc);
+    const b = live(snap.downtime);
+    out.push(`Machine down time: the backup's list replaces the current one (${plural(a, 'current or planned down time')} now, ${b} in the backup${a > b ? ' — the rest is removed' : ''}).`);
+  } else out.push('Machine down time: kept as it is now (the backup has none).');
+  const inSnap = new Set((snap.people || []).map((p) => p.id));
+  const gone = (state.people || []).filter((p) => p.active !== false && !inSnap.has(p.id)).map((p) => p.label || p.id);
+  if (gone.length) out.push(`Not in the backup, so removed: ${gone.join(', ')}.`);
+  return out;
 }

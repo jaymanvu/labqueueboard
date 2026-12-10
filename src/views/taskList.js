@@ -5,7 +5,7 @@ import { itemJobInfo } from '../core/jobs.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { dueState, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { repeatProblem, REPEAT_PROBLEM } from '../core/repeat.js';
-import { nameOf, cardTags, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText } from './shared.js';
+import { nameOf, cardTags, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice } from './shared.js';
 import { upIcon, downIcon, closeIcon, checkIcon, openIcon, gripIcon } from './icons.js';
 
 export function newItemForm(state, assignee = '') {
@@ -132,9 +132,10 @@ export function addItemDialog(ctx) {
   return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="item-title" data-dialog="item">
       <div class="top"><h2 id="item-title">Add Task List item</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
+      ${panelNotice(ctx)}
       ${f.restored ? html`<p class="status-note" data-item-restored>What you typed before is back.</p>` : nothing}
       ${f.keepOpenNote && itemTyped(f) ? html`<p class="form-error" role="alert" data-keep-open>What you typed isn't saved yet, so the form stayed open. Use Add item, or Close to keep it for later, or Cancel to throw it away.</p>` : nothing}
-      <label class="big-field">Title<input name="title" .value=${f.title} @input=${set('title')} placeholder="e.g. Calibrate height gauge"></label>
+      <label class="big-field">Title<input name="title" data-autofocus .value=${f.title} @input=${set('title')} placeholder="e.g. Calibrate height gauge"></label>
       <div class="grid2">
         <div class="big-field"><label class="big-field">Job number<input name="jobNumber" inputmode="numeric" placeholder="${GENERAL_JOB} = odd jobs" .value=${f.jobNumber} @input=${set('jobNumber')}></label>
           ${jobHint(state, j, {
@@ -167,12 +168,12 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
   const done = isDone(t, state.completions).done;
   const open = () => { ui.card = { id: t.id }; draw(); };
   return html`<article class="card item draggable ${dueState(t, todayIso(), state.completions) || ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}
-      data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id}>
+      data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id} aria-label=${t.title}>
     <div class="mover">
       <span class="grip" title="Drag to move or reassign" aria-hidden="true">${gripIcon}</span>
       ${movable ? html`
-      <button class="icon-btn" data-up aria-label="Move up" ?disabled=${!canMove(list, TASK_LIST, t.id, -1)} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
-      <button class="icon-btn" data-down aria-label="Move down" ?disabled=${!canMove(list, TASK_LIST, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>` : nothing}</div>
+      <button class="icon-btn" data-up aria-label=${`Move ${t.title} up`} ?disabled=${!canMove(list, TASK_LIST, t.id, -1)} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
+      <button class="icon-btn" data-down aria-label=${`Move ${t.title} down`} ?disabled=${!canMove(list, TASK_LIST, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>` : nothing}</div>
     <div class="card-main">
       <div class="card-top"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${t.title}</strong></button>
         <span class="chip ${done ? 'done' : t.status}">${done ? 'Done' : statusLabel(t)}</span>
@@ -181,8 +182,8 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
       ${t.description ? html`<div class="card-sub desc-preview">${t.description.split('\n')[0]}</div>` : nothing}
       <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}<span class="tag">Assigned ${shortDate(t.createdAt)}</span></div>
       <div class="controls card-actions">
-        <button class="btn small complete-sm" data-item-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${checkIcon} Mark complete</button>
-        <button class="btn small" data-open-details @click=${open}>${openIcon} Details</button>
+        <button class="btn small complete-sm" data-item-complete aria-label=${`Mark ${t.title} complete`} @click=${() => run(app.setStatus(t.id, 'done'))}>${checkIcon} Mark complete</button>
+        <button class="btn small" data-open-details aria-label=${`Details of ${t.title}`} @click=${open}>${openIcon} Details</button>
       </div>
     </div></article>`;
 }

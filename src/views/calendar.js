@@ -1,4 +1,5 @@
 import { html, nothing } from 'lit-html';
+import { live } from 'lit-html/directives/live.js';
 import { MACHINES, TASK_LIST, STATUS_LABEL } from '../core/constants.js';
 import { fmtIsoDate, fmtMinutes, fmtHour, fmtClock as fmtTime } from '../core/format.js';
 import { isDone } from '../core/tasks.js';
@@ -267,7 +268,14 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     </div>
     <div class="cal-scroll" data-cal-scroll tabindex="0" aria-label="Timeline">
       <div class="cal-canvas" style="width:${width}px;height:${headH + totalH}px">
-        <div class="cal-months">${months.map(({ d, i }) => html`<span class="cal-month" style="left:${i * W}px">${MONTH_NAMES[Number(d.date.slice(5, 7)) - 1]} ${d.date.slice(0, 4)}</span>`)}</div>
+        <div class="cal-months">${months.map(({ d, i }, k) => {
+          // The room up to the next month's label: a month that only shows its last day or two gets a short label (or
+          // none), so labels never run into each other (n3 E11).
+          const room = ((k + 1 < months.length ? months[k + 1].i : f.days.length) - i) * W;
+          const name = MONTH_NAMES[Number(d.date.slice(5, 7)) - 1];
+          const label = room >= 120 ? `${name} ${d.date.slice(0, 4)}` : room >= 44 ? name.slice(0, 3) : '';
+          return html`<span class="cal-month" data-month=${d.date.slice(0, 7)} title=${`${name} ${d.date.slice(0, 4)}`} style="left:${i * W}px;max-width:${room}px">${label}</span>`;
+        })}</div>
         <div class="cal-dates">${f.days.map((d, i) => {
           const notes = d.changes.map((c) => `${machinesLabel(c.machines)}: ${changeHoursLabel(c)}${c.note ? ` — ${c.note}` : ''}`).join('\n');
           return html`<div class="cal-date ${d.span ? '' : 'off'} ${d.changes.length ? 'changed' : ''} ${d.date === f.start ? 'today' : ''}" data-day=${d.date}
@@ -369,9 +377,9 @@ function labHoursPanel(ctx) {
     run(app.addHoursChange(c));
   };
   const removeButton = (c) => (v.confirmRemove === c.id
-    ? html`<span class="confirm" data-confirm-remove-change>Remove this change?
+    ? html`<span class="confirm" role="alertdialog" aria-label="Remove this schedule change?" data-confirm-id=${`remove-change-${c.id}`} data-return-to=${`[data-remove-change="${c.id}"]`} data-confirm-remove-change>Remove this change?
         <button class="btn small danger" data-confirm-remove=${c.id} @click=${() => { v.confirmRemove = null; run(app.removeHoursChange(c.id)); }}>Remove</button>
-        <button class="btn small" data-cancel-remove @click=${() => { v.confirmRemove = null; draw(); }}>Cancel</button></span>`
+        <button class="btn small" data-cancel-remove data-confirm-cancel @click=${() => { v.confirmRemove = null; draw(); }}>Cancel</button></span>`
     : html`<button class="btn small" data-remove-change=${c.id} @click=${() => { v.confirmRemove = c.id; draw(); }}>Remove</button>`);
 
   return html`<section class="panel" data-lab-hours>
@@ -392,6 +400,15 @@ function labHoursPanel(ctx) {
             ${unsaved ? html`<button class="btn small" data-discard-week @click=${discardWeek}>Discard</button>` : nothing}
           </div>`
         : html`<dl class="facts">${WEEK_ORDER.map((d) => html`<dt>${DAY_NAMES[d]}</dt><dd data-week-day=${d}>${dayHoursLabel(week[d])}</dd>`)}</dl>`}
+        <h3>Time worked</h3>
+        <p class="status-note">Time worked on a job counts only the lab's working hours above (and never down time), so a job left
+          In progress overnight or over a weekend doesn't count those hours. A machine that runs on its own outside those hours can count every hour.</p>
+        <div class="controls" role="group" aria-label="Machines that run unattended" data-unattended>
+          ${MACHINES.map((m) => (admin
+            ? html`<label class="check"><input type="checkbox" data-unattended-machine=${m} .checked=${live(Boolean(state.hours.unattended && state.hours.unattended[m]))}
+                @change=${(e) => run(app.setUnattended(m, e.target.checked))}> ${m}: Runs unattended (count all hours)</label>`
+            : html`<span class="status-note" data-unattended-machine=${m}>${m}: ${state.hours.unattended && state.hours.unattended[m] ? 'runs unattended (all hours count)' : 'lab hours only'}</span>`))}
+        </div>
       </div>
       <div class="hours-changes">
         <h3>Schedule changes</h3>
@@ -452,9 +469,9 @@ function downtimePanel(ctx, now) {
     run(app.addDowntime(entry));
   };
   const confirmRemove = (e) => (v.confirmDown === e.id
-    ? html`<span class="confirm" data-confirm-remove-down>Remove this down time?
+    ? html`<span class="confirm" role="alertdialog" aria-label="Remove this down time?" data-confirm-id=${`remove-down-${e.id}`} data-return-to=${`[data-remove-down="${e.id}"]`} data-confirm-remove-down>Remove this down time?
         <button class="btn small danger" data-confirm-remove-down-btn=${e.id} @click=${() => { v.confirmDown = null; run(app.removeDowntime(e.id)); }}>Remove</button>
-        <button class="btn small" @click=${() => { v.confirmDown = null; draw(); }}>Cancel</button></span>`
+        <button class="btn small" data-confirm-cancel @click=${() => { v.confirmDown = null; draw(); }}>Cancel</button></span>`
     : html`<button class="btn small" data-remove-down=${e.id} @click=${() => { v.confirmDown = e.id; draw(); }}>Remove</button>`);
   const backEditor = (e) => {
     const b = v.backEdit;
