@@ -142,7 +142,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
           return html`<div class="col mini" data-col=${m}>
             <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
               : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now, state.downtime, state.hours))} of work`
-              : hoursLeft(queueMinutes(q, est, now, state.downtime, state.hours))}</span></div>
+              : q.length ? hoursLeft(queueMinutes(q, est, now, state.downtime, state.hours))
+              : html`<strong data-free>Free</strong>`}</span></div>
             ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
             ${m === TASK_LIST ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
             ${q.map((t) => {

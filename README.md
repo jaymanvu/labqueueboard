@@ -15,8 +15,8 @@ data lives only in the data folder and its backups — never in git.
 | Role | For | Notes |
 |---|---|---|
 | **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Calendar View, Job library, History, Stats, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
-| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards; on a machine job still waiting in line it is a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A card on a machine that is down says so in red ("CMM down — Breakdown, back time not known"), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. On shared PCs the header with "Using this PC: <name>" stays at the top while scrolling, My tasks says whose tasks they are, and the card panel says "Using this PC: Alex · Not you? Switch" (and "Commenting as Alex" by Add comment, "Recorded as Alex" by parts done); switching from the panel keeps that card open for the person who is really there. A half-written comment is kept per person and card, and the Add item form per person: closing (×, Esc) keeps it for them, Cancel throws it away, and a tap beside the panel or form does nothing while something is typed. A parts-done number typed without Enter is saved after a short pause (and before the name resets). |
-| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today and Late / At risk jobs ("+18 more · 29.3 h · 1 late"); the header names the overdue jobs and the jobs Late for their Needed by date (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). A machine down with no back time shows **Finish unknown** as its big figure and the hours of work waiting for it on the line below; planned down time in the next 5 days shows under the machine (also while it is down now). The time in "Booked until" never wraps away from its am / pm. The running card puts its time left on its own line, and Booked until, "+N more" and parts done ("3/8", with a thick bar) are large enough to read on a 1366 px TV. |
+| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards; on a machine job still waiting in line it is a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A card on a machine that is down says so in red ("CMM down — Breakdown, back time not known"), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. On shared PCs the header with "Using this PC: <name>" stays at the top while scrolling, My tasks says whose tasks they are, and the card panel says "Using this PC: Alex · Not you? Switch" (and "Commenting as Alex" by Add comment, "Recorded as Alex" by parts done); switching from the panel keeps that card open for the person who is really there. A half-written comment is kept per person and card, and the Add item form per person: closing (×, Esc) keeps it for them, Cancel throws it away, and a tap beside the panel or form does nothing while something is typed (a link being added in the panel's Files counts too). A parts-done number typed without Enter is saved after a short pause (and before the name resets); Enter saves it and keeps the cursor in the box. On the whole board a machine with nothing queued says **Free**. |
+| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. A paused card says since when ("Paused since 9:15 am", with the day when it was paused before today: "Paused since Mon 7 Dec, 9:15 am"). Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today and Late / At risk jobs ("+18 more · 29.3 h · 1 late"); the header names the overdue jobs and the jobs Late for their Needed by date (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). A machine down with no back time shows **Finish unknown** as its big figure and the hours of work waiting for it on the line below; planned down time in the next 5 days shows under the machine (also while it is down now). The time in "Booked until" never wraps away from its am / pm. The running card puts its time left on its own line, and Booked until, "+N more" and parts done ("3/8", with a thick bar) are large enough to read on a 1366 px TV. |
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
@@ -39,8 +39,9 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
   wide from the now line so it can be clicked. Task List items sit on their due date (red when overdue);
   items without a due date are counted. Click a block or an item to open its card. On a team PC the
   person's own jobs are outlined with a blue bar along the top and **Show only mine** hides the rest. A machine down
-  with no back time can't place its jobs, so its lane says how many are waiting and how many are At risk / Late
-  ("5 of yours waiting · 1 at risk") with **List them** (that machine's table).
+  with no back time can't place its jobs, so its lane counts them as the board and the TV do and says how many are At risk / Late
+  ("1 running · 25 waiting · 1 at risk"; with Show only mine, "Yours: 1 running · 1 waiting · 1 at risk") with **List them**
+  (that machine's table).
 - **One machine:** a taller lane plus a table of each task's expected start and finish.
 
 **Lab hours** (under the calendar; only the admin can change them, everyone else sees them):
@@ -62,6 +63,7 @@ backups (restoring a backup made before the Calendar View keeps the current hour
 are shortened ("Dec") or left out when a month shows only its last day or two, so they never run into each other.
 
 Times read on the lab's 12-hour clock everywhere in the app ("10:42 am"); time boxes use the PC's own time input.
+Dates use one short month name everywhere ("21 Sep", never "Sept"; `fmtDay` in `src/core/format.js`).
 
 ## Machine down time
 
@@ -134,7 +136,8 @@ box) puts the cursor in it. It finds:
 Results are grouped under those three headings, each with its status and where it is ("CMM · 2nd in line ·
 Sam", "Task List · Alex · due 12 Dec", "Finished 1 Dec · CMM · Priya"); up to 8 per group, with "and N more".
 The arrow keys move through them and **Enter** opens the selected one (or click it): a live card opens its card
-panel, a History record its read-only panel. **Esc** closes the results. An exact job number comes first, then
+panel, a History record its read-only panel. The box keeps the search: when the panel closes the cursor is back in it with
+the text selected (type to search again, or an arrow key to see the same results). **Esc** closes the results. An exact job number comes first, then
 job numbers that start with what was typed, then names or words that start with it, then anything that
 contains it; case doesn't matter, and leading zeros don't either ("02238" finds 2238). Equal matches on the board
 come in the order the work is done: In progress, Paused, urgent Waiting, Waiting, then by place in line, so the job
@@ -194,7 +197,9 @@ shows the board.
 How it decides (`src/core/notify.js`, pure and unit-tested): each new board state is compared with the last one.
 The first state after the app starts or reloads is only remembered, so nothing that happened before pops up;
 restoring a backup (which marks `restoredAt` in `settings/app`) starts over the same way. Nothing is shown for
-your own actions, for anything older than 10 minutes, or twice for the same event. At most one pop-up of each
+your own actions, for anything older than 10 minutes, or twice for the same event to the same person (on a shared PC the
+next person to pick their name is still told about a machine down or a comment the last person already saw). A job that
+turns At risk and Late before the pop-up is shown is told once, as Late. At most one pop-up of each
 kind every 30 seconds: more in between are joined into one, e.g. "3 new comments on your cards". The next item of
 a repeating Task List series is not "newly assigned". To tell who moved a task or made it urgent, tasks now keep
 `movedAt/movedBy` and `urgentAt/urgentBy`. The pop-up itself is shown by the main process (`notify:show` in
@@ -209,13 +214,17 @@ a repeating Task List series is not "newly assigned". To tell who moved a task o
   progress) is left out of the History estimate, Stats' measured hours and estimate accuracy until the admin checks it
   and presses **Count it** (it then reads "Counted (checked)"). Records written earlier are flagged the same way
   when they are read (`withCheckFlag` in `src/core/time.js`; the record keeps `flagged` and `countFlagged`).
+- **Don't count** leaves any other record out of the History estimate and estimate accuracy; it then reads **Left out
+  of estimates** (its time still counts in Stats' measured hours) until **Count it** puts it back.
+- The Actual column shows the difference from the estimate in h and min ("+1 h 52 min").
 - Task List rows say when they were due and done ("Due 18 Dec · done 21 Dec (3 days late)") instead of parts and
   estimates, and have no Count it button; the Estimated / Actual totals show only when machine work is listed.
 - The Person filter lists everyone by name, people who have been removed as "Sam (left)".
 - **Export CSV** saves the rows shown (so one month when a month is picked). Times are the PC's local date and time
   in separate columns ("2026-12-02", "16:05") so Excel reads them as dates and evening work stays on its day:
   Finished, Added on and Started (date and time each), Due, Needed by, Requested by, then job, part, machine, parts,
-  reason, done by, estimated and actual minutes and Counted ("no (check: over 3× estimate)" for a flagged record).
+  reason, done by (whose work it was; "Alex (marked done by Lead)" when someone else marked it done), estimated and
+  actual minutes and Counted ("no (check: over 3× estimate)" for a flagged record).
 
 ## Lab stats
 
@@ -239,7 +248,7 @@ month or dates the first and last week are cut to the period):
 In the median difference **+** means the job took longer than estimated (said on the page and in the CSV).
 Three small charts (jobs per week; measured hours with down time; share within ±20%) are drawn as inline SVG
 with a text description (week labels are thinned so they never run into each other), and every number is in the tables underneath. **Export CSV** saves all machines, every
-week and the totals (Total rows leave "Week starting" blank and say Total in the Week column). Jobs marked **Not counted** in History, and jobs that never ran, are left out of estimate
+week and the totals (Total rows leave "Week starting" blank and say Total in the Week column). Jobs marked **Left out of estimates** in History, and jobs that never ran, are left out of estimate
 accuracy but still count for jobs, parts and hours (the page says so in a footnote). History records now keep
 `startedAt` (when the task was first put In progress); records finished before this version have none and are
 left out of the wait average. All figures come from `src/core/stats.js`.
@@ -258,7 +267,8 @@ left out of the wait average. All figures come from `src/core/stats.js`.
 A change that can't be saved is never shown as saved: drop-downs and the parts-done box go back to the saved value,
 and the message says so in plain words ("Couldn't save — the data folder can't be reached. Nothing was changed; try
 again when it's back"). With the card panel, Add task or Add item open, the message and a line saying the folder
-can't be reached show inside it, above the dimmed board. Nothing is queued to save later: try again once the red
+can't be reached ("… changes here can't be saved until it's back") show inside it, above the dimmed board; the panel's
+Due, Needed by and Requested by boxes go back to the saved value too. Nothing is queued to save later: try again once the red
 banner has gone. A repeating Task List item whose next item didn't get saved when it was completed gets it from the
 housekeeping every PC runs (and before it is moved into History), so a series never ends by accident.
 
@@ -288,7 +298,8 @@ housekeeping every PC runs (and before it is moved into History), so a series ne
   for them. A job no task or history uses can be deleted from the Job library.
 - The **Job library** has **Add job** (the same form as Edit, plus the job number) and a **Find a job** box. Each
   machine group shows how close the last tasks were to their own estimates ("+18% vs their estimates · 4 tasks",
-  as on Stats). Once there is enough history, a line says what the Entered / History switch does before it is
+  as on Stats); when that disagrees a lot with what History would make of the entered time now (1.5× or more apart),
+  it adds "(your entered time has changed since)". Once there is enough history, a line says what the Entered / History switch does before it is
   used: "History would make estimates about 1.18× the entered time (median of the last 4 tasks) and change the
   queued work: CMM +12 min" (or, while History is on, what going back to Entered would change), with
   **Update entered time to N min/part** to put the history time in as the entered time (setup kept). The History

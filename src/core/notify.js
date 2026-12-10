@@ -161,7 +161,7 @@ export function detectEvents(prev, next, { me, role, now, ownChangeAt = null, ow
         const word = r.state === 'late' ? 'Late' : 'At risk';
         const label = taskLabel(next, t);
         out.push({
-          key: `risk:${id}:${r.state}`, kind: 'risk', taskId: id, at: now, forUser: admin ? null : me, label,
+          key: `risk:${id}:${r.state}`, kind: 'risk', state: r.state, taskId: id, at: now, forUser: admin ? null : me, label,
           title: `${word}: ${label}`, body: `${t.machine} · ${riskText(r)}`,
         });
       }
@@ -242,10 +242,16 @@ export function notifyStep(mem, events, { now, me }) {
   for (const [k, t] of Object.entries(seen)) if (now - t > 2 * 86400000) delete seen[k];
   let pending = mem.pending.filter((e) => e.forUser === null || e.forUser === me);
   for (const e of events) {
-    if (seen[e.key]) continue;
-    seen[e.key] = now;
+    // Shown once per person: on a shared PC the next person to pick their name still hears about a machine down or
+    // a comment that the last person was already told about.
+    const seenKey = e.forUser ? `${e.key}@${e.forUser}` : e.key;
+    if (seen[seenKey]) continue;
+    seen[seenKey] = now;
     pending.push(e);
   }
+  // A job that went Late in the same check as it went At risk is told once, as Late.
+  const lateNow = new Set(pending.filter((e) => e.kind === 'risk' && e.state === 'late').map((e) => `${e.taskId}@${e.forUser}`));
+  pending = pending.filter((e) => !(e.kind === 'risk' && e.state !== 'late' && lateNow.has(`${e.taskId}@${e.forUser}`)));
   // Too old by now (held back while the PC was busy): drop.
   pending = pending.filter((e) => e.kind === 'risk' || e.at === null || now - e.at <= MAX_AGE_MS);
   const lastShown = { ...mem.lastShown };

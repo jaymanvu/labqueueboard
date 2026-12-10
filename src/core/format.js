@@ -30,3 +30,13 @@ export const fmtHour = (h) => `${h % 12 || 12} ${h % 24 < 12 ? 'am' : 'pm'}`;
 export function fmtIsoDate(date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
+
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/**
+ * A local date with the same three-letter month everywhere ("21 Sep", never "21 Sept" as some browsers write it):
+ * fmtDay(d) -> "2 Dec", {weekday: true} -> "Wed 2 Dec", {year: true} -> "2 Dec 2026".
+ */
+export function fmtDay(date, { weekday = false, year = false } = {}) {
+  return `${weekday ? `${DAY_SHORT[date.getDay()]} ` : ''}${date.getDate()} ${MONTH_SHORT[date.getMonth()]}${year ? ` ${date.getFullYear()}` : ''}`;
+}

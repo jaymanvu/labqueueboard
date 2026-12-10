@@ -1,16 +1,16 @@
 import { html, nothing } from 'lit-html';
 import { MACHINES, TASK_LIST } from '../core/constants.js';
 import { historyDetail } from './cardDetail.js';
-import { fmtClock, fmtIsoDate, fmtMinutes } from '../core/format.js';
+import { fmtClock, fmtIsoDate, fmtMinutes, fmtDay } from '../core/format.js';
 import { csvForHistory } from '../core/backup.js';
 import { periodRange } from '../core/stats.js';
 import { historyRecords } from '../app/app.js';
 import { nameOf, doneByText } from './shared.js';
 
-const when = (iso) => { const d = new Date(iso); return `${d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })} ${fmtClock(d)}`; };
+const when = (iso) => { const d = new Date(iso); return `${fmtDay(d, { weekday: true })} ${fmtClock(d)}`; };
 
 const DAY_MS = 86400000;
-const shortDay = (isoDate) => { const [y, m, d] = isoDate.split('-').map(Number); return new Date(y, m - 1, d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }); };
+const shortDay = (isoDate) => { const [y, m, d] = isoDate.split('-').map(Number); return fmtDay(new Date(y, m - 1, d)); };
 
 /** A Task List record: "Due 18 Dec · done 21 Dec (3 days late)", "Due 18 Dec · done 17 Dec (in time)" or "Done 21 Dec". */
 export function itemDoneText(r) {
@@ -21,6 +21,9 @@ export function itemDoneText(r) {
   const late = Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / DAY_MS);
   return `Due ${shortDay(r.dueDate)} · done ${shortDay(doneDay)} (${late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : 'in time'})`;
 }
+
+/** Actual minus estimated, in h and min like the times beside it: "+1 h 52 min", "−12 min". */
+export const diffText = (d) => `${d > 0 ? '+' : '−'}${fmtMinutes(Math.abs(d))}`;
 
 /** Everyone for the Person filter, by name; people who have left say so ("Sam (left)"). */
 export function historyPeople(state) {
@@ -54,7 +57,7 @@ export function historyView(ctx) {
   const people = historyPeople(state);
   const countCell = (r) => {
     if (r.machine === TASK_LIST) return html`<span class="muted">Task List item</span>`;
-    const words = r.flagged && r.excluded ? 'Check this one — not counted' : r.excluded ? 'Not counted' : r.flagged ? 'Counted (checked)' : 'Counted';
+    const words = r.flagged && r.excluded ? 'Check this one — not counted' : r.excluded ? 'Left out of estimates' : r.flagged ? 'Counted (checked)' : 'Counted';
     return html`<span class=${r.flagged && r.excluded ? 'check-flag' : ''} ?data-check=${Boolean(r.flagged)}
         title=${r.flagged ? 'Time worked is more than 3 times the estimate: was it left In progress? Count it only if the time is right.' : ''}>${words}</span>
       <button class="btn small" data-count ?disabled=${r.actualMin == null} aria-label=${`${r.excluded ? 'Count' : 'Don’t count'} ${r.jobNumber}${r.title ? ` · ${r.title}` : ''} in job history`}
@@ -94,7 +97,7 @@ export function historyView(ctx) {
           ${r.machine === TASK_LIST
             ? html`<td colspan="2" data-item-done>${itemDoneText(r)}</td>`
             : html`<td>${fmtMinutes(r.estimatedMin)}</td>
-          <td>${fmtMinutes(r.actualMin)} ${d ? html`<span class=${d > 0 ? 'over' : 'under'}>${d > 0 ? '+' : '−'}${Math.abs(d)} min</span>` : nothing}</td>`}
+          <td>${fmtMinutes(r.actualMin)} ${d ? html`<span class=${d > 0 ? 'over' : 'under'}>${diffText(d)}</span>` : nothing}</td>`}
           <td>${countCell(r)}</td>
         </tr>`;
       })}</tbody></table>

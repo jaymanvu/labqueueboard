@@ -17,7 +17,7 @@ export const tests = {
     assert.match(await page.textContent('[data-stat="wait"] strong'), /^\d+(\.\d)? h$/);
     assert.match(await page.textContent('[data-stat="within"] strong'), /^\d+%$/);
     assert.match(await page.textContent('[data-stat="down"] strong'), /^6 h$/, 'only the CMM calibration is inside the last 12 weeks');
-    assert.match(await page.textContent('[data-stats-footnote]'), /"Not counted" in History \(\d+ in this period\).*left out of it, but they are still counted in jobs completed/s);
+    assert.match(await page.textContent('[data-stats-footnote]'), /"Left out of estimates" in History \(\d+ in this period\).*left out of it, but they are still counted in jobs completed/s);
     assert.match(await page.textContent('[data-stats-tasklist]'), /Items completed\s*\d+/);
     await shot(page, 'stats-12-weeks');
     // Last 26 weeks: more weeks and the Atos C breakdown (28 h) comes in.

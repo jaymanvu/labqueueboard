@@ -156,7 +156,7 @@ export function statsView(ctx) {
 
     <p class="status-note stats-foot" data-stats-footnote>* Estimate accuracy compares the estimate with the time actually spent In progress.
       In the median difference + means the job took longer than estimated (+10% = 10% longer) and − means it was quicker.
-      Jobs marked "Not counted" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
+      Jobs marked "Left out of estimates" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
       Jobs flagged "Check this one — not counted" in History (time worked more than 3× the estimate, often a job left In progress) are also left out of measured hours until the admin counts them.
       Time worked counts only each machine's lab working hours (Lab hours under the Calendar View), unless the machine is set to run unattended.
       Waits and times from added to finished are clock time (nights and weekends included); jobs finished before this version of the app have no start time and are left out of the wait.

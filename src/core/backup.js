@@ -125,6 +125,16 @@ export function localDateTime(iso) {
 }
 
 /**
+ * The Done by cell: the person whose work it was, as on the History screen. Work the admin marked done for someone
+ * reads "Alex (marked done by Lead)", so filtering the column for one person finds all of their work.
+ */
+function doneByCell(r, nameOf) {
+  if (r.assignee && r.doneBy && r.doneBy !== r.assignee) return `${nameOf(r.assignee)} (marked done by ${nameOf(r.doneBy)})`;
+  if (r.assignee) return nameOf(r.assignee);
+  return r.doneBy ? nameOf(r.doneBy) : '';
+}
+
+/**
  * History as CSV (RFC 4180) for Excel. Times are the PC's local date and time in separate columns (2026-12-02,
  * 16:05) so Excel reads them as dates and evening work stays on its own day.
  */
@@ -144,7 +154,7 @@ export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
     r.machine,
     r.machine === TASK_LIST ? '' : r.parts,
     r.machine === TASK_LIST ? '' : r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
-    r.doneBy ? nameOf(r.doneBy) : '',
+    doneByCell(r, nameOf),
     r.estimatedMin,
     r.actualMin,
     r.machine === TASK_LIST ? '' : r.flagged && r.excluded ? 'no (check: over 3× estimate)' : r.excluded ? 'no' : 'yes',

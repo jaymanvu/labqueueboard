@@ -8,7 +8,7 @@ import {
   fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
-import { nameOf, hours, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine } from './shared.js';
+import { nameOf, hours, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts } from './shared.js';
 import { progressOf } from '../core/estimate.js';
 import { riskText, riskLabel } from '../core/risk.js';
 import {
@@ -123,15 +123,20 @@ function bookedUntil(when) {
 
 /**
  * A machine down with no back time can't place its jobs on the timeline (the lane is shaded as down), so the
- * lane says how many are waiting and how many of those are At risk or Late ("5 of yours waiting · 1 at risk"),
- * and in All machines links to that machine's list.
+ * lane says how many jobs are on it, counted as the board and the TV count them, and how many of those are At risk
+ * or Late ("1 running · 25 waiting · 1 at risk", "Yours: 1 running · 1 waiting · 1 at risk"), and in All machines
+ * links to that machine's list.
  */
+export function downLaneWords(tasks, { onlyMine = false, risk = 0, late = 0 } = {}) {
+  return [`${onlyMine ? 'Yours: ' : ''}${queueCounts(tasks)}`, risk ? `${risk} at risk` : '', late ? `${late} late` : ''].filter(Boolean).join(' · ');
+}
+
 function waitingWhileDown(ctx, fm, m, { onlyMine, isMine, risks, big }) {
   const waiting = fm.blocks.filter((b) => b.unknown && (!onlyMine || isMine(b.task)));
   if (!waiting.length) return onlyMine ? html`<span class="status-note" data-down-waiting>none of yours waiting</span>` : nothing;
   const late = waiting.filter((b) => risks.get(b.id) && risks.get(b.id).state === 'late').length;
   const risk = waiting.filter((b) => risks.get(b.id) && risks.get(b.id).state === 'risk').length;
-  const words = [`${waiting.length} ${onlyMine ? 'of yours ' : ''}waiting`, risk ? `${risk} at risk` : '', late ? `${late} late` : ''].filter(Boolean).join(' · ');
+  const words = downLaneWords(waiting.map((b) => b.task), { onlyMine, risk, late });
   return html`<span class="status-note down-waiting ${risk || late ? 'bad' : ''}" data-down-waiting=${m}>${words}${big ? nothing : html` · <button class="link-btn" data-down-list=${m}
     @click=${() => { ctx.ui.cal.mode = m; ctx.draw(); }}>List them</button>`}</span>`;
 }

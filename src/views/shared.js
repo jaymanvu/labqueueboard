@@ -65,7 +65,7 @@ export function since(task) {
 import { html as _html, nothing as _nothing } from 'lit-html';
 import { live as _live } from 'lit-html/directives/live.js';
 import { dueState } from '../core/cards.js';
-import { fmtIsoDate, fmtMinutes as _fmtMinutes } from '../core/format.js';
+import { fmtIsoDate, fmtDay, fmtMinutes as _fmtMinutes } from '../core/format.js';
 import { repeatLabel } from '../core/repeat.js';
 import { linkList as _linkList } from '../core/links.js';
 import { clipIcon as _clipIcon } from './icons.js';
@@ -76,7 +76,7 @@ export const todayIso = () => fmtIsoDate(new Date());
 export function shortDate(v) {
   if (!v) return '—';
   const d = v.length === 10 ? new Date(`${v}T12:00:00`) : new Date(v);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+  return fmtDay(d);
 }
 
 /** "12 Dec", or "12 Dec 2027" when the year isn't this year (so a change of year is never hidden). */
@@ -84,7 +84,7 @@ export function dateLabel(v, now = new Date()) {
   if (!v) return '—';
   const d = v.length === 10 ? new Date(`${v}T12:00:00`) : new Date(v);
   if (d.getFullYear() === now.getFullYear()) return shortDate(v);
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return fmtDay(d, { year: true });
 }
 
 /** People on the list (not removed), by name, so every picker lists them in the same order. keep: also include this id. */
@@ -217,12 +217,18 @@ export function progressControls(ctx, t, { onComplete = null } = {}) {
     const save = () => { partsDrafts.delete(t.id); if (input.isConnected || input.value.trim() !== '') set({ target: input }); };
     partsDrafts.set(t.id, { timer: setTimeout(save, PARTS_SAVE_MS), save });
   };
+  // Enter saves (leaving the box fires its change) and keeps the cursor in the box with the number selected.
+  const partsEnter = (e) => {
+    if (e.key !== 'Enter') return;
+    const input = e.target;
+    input.blur(); input.focus(); input.select();
+  };
   return _html`<div class="progress edit" data-progress-edit=${t.id} data-progress=${`${done}/${of}`}>
     <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${of} aria-valuenow=${done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
     <span class="progress-set">
       <button class="btn small" data-parts-minus aria-label=${`One part fewer done on ${titleOf(state, t)}`} ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−1</button>
       <input name="partsDone" type="number" inputmode="numeric" min="0" max=${of} aria-label=${`Parts done on ${titleOf(state, t)}`} .value=${partsDrafts.has(t.id) ? String(done) : _live(String(done))}
-        @input=${typed} @change=${set} @keydown=${(e) => { if (e.key === 'Enter') e.target.blur(); }}>
+        @input=${typed} @change=${set} @keydown=${partsEnter}>
       <span class="progress-words">of ${of} parts done</span>
       <button class="btn small" data-parts-plus aria-label=${`One more part done on ${titleOf(state, t)}`} ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+1</button>
     </span>${of > 0 && done >= of ? allPartsDone(of, onComplete) : _nothing}</div>`;
@@ -272,7 +278,7 @@ export function saveErrorWords(e) {
 export function panelNotice(ctx, { toast = true } = {}) {
   const c = ctx.app.state.connection;
   const down = !c.readOnly && (!c.ok || c.offline);
-  return _html`${down ? _html`<p class="form-error panel-offline" role="status" data-panel-offline>The data folder can't be reached, so changes here can't be saved right now. They will save again once it is back.</p>` : _nothing}
+  return _html`${down ? _html`<p class="form-error panel-offline" role="status" data-panel-offline>The data folder can't be reached, so changes here can't be saved until it's back.</p>` : _nothing}
     ${toast && ctx.ui.toast ? _html`<div class="toast" role="alert" data-panel-toast>${ctx.ui.toast}</div>` : _nothing}`;
 }
 

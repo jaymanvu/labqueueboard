@@ -12,13 +12,19 @@ const GROUPS = [['atos', 'Atos (Q and C)'], ['atosC', 'Atos C (own time)'], ['cm
  * How close the last tasks were to their own estimates: the same measure as the Stats page (each task's actual
  * time against the estimate it had), so the two pages never disagree.
  */
-function histText(stats, effect) {
+export function histText(stats, effect) {
   if (stats.n < HISTORY_MIN) return `${stats.n} of ${HISTORY_MIN} tasks`;
   const a = effect && effect.accuracy;
   if (!a || !a.compared) return `no estimates to compare · ${stats.n} tasks`;
   const d = Math.round(a.medianPct);
-  return `${d >= 0 ? '+' : '−'}${Math.abs(d)}% vs their estimates · ${a.compared} task${a.compared === 1 ? '' : 's'}`;
+  // Those tasks had estimates from an older entered time when History (from the entered time now) says something
+  // very different, e.g. +5% here but "about 5.29× the entered time" below: say why the two disagree.
+  const r = effect.ratio;
+  const changed = r && (r / (1 + a.medianPct / 100) >= CHANGED_FACTOR || (1 + a.medianPct / 100) / r >= CHANGED_FACTOR);
+  return `${d >= 0 ? '+' : '−'}${Math.abs(d)}% vs their estimates · ${a.compared} task${a.compared === 1 ? '' : 's'}${changed ? ' (your entered time has changed since)' : ''}`;
 }
+/** History and the tasks' own estimates disagreeing by this factor or more means the entered time was changed. */
+const CHANGED_FACTOR = 1.5;
 const HIST_TITLE = 'Median difference between the time each of the last tasks took and the estimate it had (+ = took longer), the same measure as on the Stats page';
 
 /** "+9.8 h", "−12 min": a change in queued work. */

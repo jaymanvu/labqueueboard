@@ -83,12 +83,13 @@ export function searchGroups(state, query) {
   });
 }
 
-/** Open a result: a live card opens the card panel, a History record its read-only panel. */
+/**
+ * Open a result: a live card opens the card panel, a History record its read-only panel. The search box keeps what
+ * was typed, and when the panel closes the focus comes back to it with the text selected (to look up the next one).
+ */
 export function openResult(ctx, item) {
   const { ui, draw } = ctx;
-  closeSearch(ui);
-  const el = document.activeElement;
-  if (el && el.name === 'quickSearch') el.blur();
+  if (ui.search) { ui.search.open = false; ui.search.sel = 0; ui.search.reselect = true; }
   if (item.kind === 'history') { ui.card = null; ui.histCard = item.record; } else { ui.histCard = null; ui.card = { id: item.id }; }
   draw();
 }
@@ -126,6 +127,7 @@ export function searchBox(ctx) {
   const onKey = (e) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
+      if (!s.open && s.q.trim()) { s.open = true; draw(); return; } // the results of the last search again
       if (!flat.length) return;
       s.open = true;
       s.sel = (s.sel + (e.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length;
@@ -147,7 +149,11 @@ export function searchBox(ctx) {
       placeholder="Search job, part, person…" role="combobox" aria-autocomplete="list" aria-expanded=${groups ? 'true' : 'false'} aria-controls="qs-results"
       .value=${live(s.q)}
       @input=${(e) => { s.q = e.target.value; s.open = true; s.sel = 0; draw(); }}
-      @focus=${() => { if (!s.open) { s.open = true; draw(); } }}
+      @focus=${(e) => {
+        // Back from a result's panel: the last search is selected, and the results open again on typing or an arrow key.
+        if (s.reselect) { s.reselect = false; e.target.select(); return; }
+        if (!s.open) { s.open = true; draw(); }
+      }}
       @keydown=${onKey}>
     <kbd class="qs-key" title="Press Ctrl+K or / to search">Ctrl K</kbd>
     ${groups ? html`<div class="qs-results" id="qs-results" role="listbox" aria-label="Search results" data-search-results>

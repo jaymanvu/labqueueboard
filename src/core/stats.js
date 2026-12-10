@@ -262,7 +262,7 @@ export function csvForStats(stats) {
   stats.weeks.forEach((w, i) => rows.push(tl(fmtIsoDate(w.start), w.id, stats.taskList.byWeek[i])));
   rows.push(tl('', 'Total', stats.taskList.total));
   rows.push([]);
-  rows.push([`Records marked "not counted" in History (${stats.excluded} in this range) are left out of estimate accuracy but counted in jobs, parts and hours.`]);
+  rows.push([`Records marked "Left out of estimates" in History (${stats.excluded} in this range) are left out of estimate accuracy but counted in jobs, parts and hours.`]);
   rows.push(['Records flagged "Check this one — not counted" (more than 3× their estimate) are also left out of measured hours until counted in History.']);
   rows.push(['Median difference from estimate: + means the job took longer than estimated (+10% = 10% longer), − means it was quicker.']);
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';

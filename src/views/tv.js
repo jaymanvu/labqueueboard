@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit-html';
 import { MACHINES, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
-import { fmtClock, fmtMinutes } from '../core/format.js';
+import { fmtClock, fmtMinutes, fmtDay, fmtIsoDate } from '../core/format.js';
 import { orderQueue } from '../core/tasks.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
@@ -11,7 +11,6 @@ import { progressOf } from '../core/estimate.js';
 import { downSoon, plannedText } from '../core/downtime.js';
 import { dueState } from '../core/cards.js';
 
-const DATE_FMT = { weekday: 'short', day: 'numeric', month: 'short' };
 
 // The TV is laid out for 1920 x 1080 and scaled as a whole to the screen (fitTv), so a 1366 x 768 TV
 // shows the same rows as a 1080p one and a 4K TV shows everything twice as large.
@@ -26,9 +25,14 @@ function dueChip(state, t, today) {
   return nothing;
 }
 
+/** "9:15 am" today; "Mon 7 Dec, 9:15 am" when the job was paused on an earlier day. */
+export function pausedSince(at, now) {
+  return fmtIsoDate(at) === fmtIsoDate(now) ? fmtClock(at) : `${fmtDay(at, { weekday: true })}, ${fmtClock(at)}`;
+}
+
 function card(state, t, est, today, now, risk) {
   const at = since(t);
-  const note = t.status === 'paused' && at ? ` · Paused since ${fmtClock(new Date(at))}` : '';
+  const note = t.status === 'paused' && at ? ` · Paused since ${pausedSince(new Date(at), now)}` : '';
   // A running job shows what is left of it (or that it is over its estimate), not its whole estimate.
   const left = timeLeft(t, est(t), now, state.downtime, state.hours);
   const words = leftText(left);
@@ -146,7 +150,7 @@ export function tvView(state, { now, timedOut }) {
     <div class="tv-wrap">
       <header class="tv-head">
         <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateJobs ? html` · <span class="tv-overdue" data-overdue-jobs>${plural(lateJobs, 'overdue job')}</span><span class="tv-overdue" data-overdue-where>: ${lateJobsText(late)}</span>` : ''}${lateNeeded.length ? html` · <span class="tv-overdue" data-late-jobs>${lateNeeded.length === 1 ? '1 job' : `${lateNeeded.length} jobs`} Late for Needed by</span><span class="tv-overdue" data-late-where>: ${lateJobsText(lateNeeded)}</span>` : ''}${lateItems ? html` · <span class="tv-overdue" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div></div>
-        <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${now.toLocaleDateString('en-GB', DATE_FMT)} · ${stale
+        <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${fmtDay(now, { weekday: true })} · ${stale
           ? html`<span class="tv-stale" data-not-updating>${stale.at ? `Not updating since ${fmtClock(stale.at)}` : 'Not updating'}</span>`
           : 'updates live'}</div></div>
       </header>

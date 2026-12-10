@@ -221,7 +221,8 @@ export const tests = {
     await team.click('[data-calendar-view]');
     await team.click('[data-only-mine]');
     await team.waitForSelector('[data-down-waiting="Atos Q"]', { timeout: 10000 });
-    assert.equal(await text(team, '[data-down-waiting="Atos Q"]'), '2 of yours waiting · 1 at risk · List them');
+    // n4 L3: counted as the board counts them (was "2 of yours waiting · 1 at risk").
+    assert.equal(await text(team, '[data-down-waiting="Atos Q"]'), 'Yours: 1 running · 1 waiting · 1 at risk · List them');
     await shot(team, 'review-n2-cal-mine-down');
     await team.click('[data-down-list="Atos Q"]');
     await team.waitForSelector('[data-cal-table] [data-cal-row="q3"]');

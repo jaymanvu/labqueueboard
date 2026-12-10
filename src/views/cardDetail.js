@@ -53,6 +53,12 @@ export function cardDetail(ctx) {
     try { e.preventDefault(); e.target.focus(); e.target.showPicker(); } catch { /* not allowed here: typing still works */ }
   };
   const people = activePeople(state);
+  // A date or text box that saves on leaving it: if the save fails (the data folder is away), it goes back to what is
+  // saved, as the drop-downs do, so an unsaved value never looks saved. Not if the person has typed again since.
+  const saveBox = (input, sent, saved, change) => run(app.updateCard(t.id, change).catch((e) => {
+    if (input.value === sent) input.value = saved;
+    throw e;
+  }));
   const risk = isItem || done.done ? null : forecastFor(state).risks.get(t.id);
   // Needed by and Requested by (machine tasks, admin): saved on leaving the box or Enter, like the due date.
   const saveNeeded = (input) => {
@@ -64,12 +70,12 @@ export function cardDetail(ctx) {
     }
     if (c.neededError) { c.neededError = false; draw(); }
     if (v === (t.neededBy || null)) return;
-    run(app.updateCard(t.id, { neededBy: v }));
+    saveBox(input, input.value, t.neededBy || '', { neededBy: v });
   };
   const saveRequested = (input) => {
     const v = input.value.trim();
     if (v === (t.requestedBy || '')) return;
-    run(app.updateCard(t.id, { requestedBy: v }));
+    saveBox(input, input.value, t.requestedBy || '', { requestedBy: v });
   };
   // Due date: saved when the person leaves the field or presses Enter, not on every keystroke, so a
   // half-typed year (0002, 0020, 0202…) is never saved. Unchanged or impossible dates are not saved.
@@ -83,7 +89,10 @@ export function cardDetail(ctx) {
     if (c.dueError) { c.dueError = false; draw(); }
     if (v === (t.dueDate || null) || (c.dueSent !== undefined && v === c.dueSent)) return;
     c.dueSent = v;
-    run(app.updateCard(t.id, { dueDate: v }).finally(() => { c.dueSent = undefined; }));
+    const sent = input.value;
+    const saved = t.dueDate || '';
+    run(app.updateCard(t.id, { dueDate: v }).finally(() => { c.dueSent = undefined; })
+      .catch((e) => { if (input.value === sent) input.value = saved; throw e; }));
   };
   // Repeat: the admin (any item) or the person who added the item can change it here.
   const startRepeatEdit = () => {
@@ -143,10 +152,11 @@ export function cardDetail(ctx) {
     run(app.addComment(t.id, text).finally(() => { c.posting = false; })
       .then(() => { if ((drafts[dkey] || '').trim() === text) delete drafts[dkey]; draw(); }));
   };
-  // Typed but not saved: the comment box, a description or comment being edited, a new title. A tap beside the
+  // Typed but not saved: the comment box, a description or comment being edited, a new title, a link being added. A tap beside the
   // panel then doesn't close it (Close or Esc still do, and a comment is kept as a draft).
   const isUnsaved = () => Boolean((drafts[dkey] || '').trim()) || (c.editing && (c.draft || '') !== (t.description || ''))
-    || (c.editComment && c.editComment.text !== (comments.find((x) => x.id === c.editComment.id) || {}).text) || (c.renaming && (c.titleDraft || '') !== (t.title || ''));
+    || (c.editComment && c.editComment.text !== (comments.find((x) => x.id === c.editComment.id) || {}).text) || (c.renaming && (c.titleDraft || '') !== (t.title || ''))
+    || Boolean(c.linkAdd && ((c.linkAdd.path || '').trim() || (c.linkAdd.label || '').trim()));
   const backdrop = (e) => {
     if (e.target !== e.currentTarget) return;
     if (isUnsaved()) { c.keepOpenNote = true; draw(); return; }

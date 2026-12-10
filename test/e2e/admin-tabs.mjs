@@ -29,7 +29,7 @@ export const tests = {
     await shot(page, 'admin-history');
     await page.click('tr[data-hrow="h04"] [data-count]');
     await page.click('tr[data-hrow="h08"] [data-count]');
-    assert.match(await page.textContent('tr[data-hrow="h04"]'), /Not counted/);
+    assert.match(await page.textContent('tr[data-hrow="h04"]'), /Left out of estimates/); // n4 L4: was "Not counted"
     await page.click('[data-tab="board"]');
     assert.equal(await est(page, 'm2'), '1 h 8 min');
   },

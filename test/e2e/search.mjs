@@ -27,11 +27,12 @@ export const tests = {
     await page.keyboard.press('Enter');
     await page.waitForSelector('[data-dialog="card"]');
     assert.equal(await page.$('[data-search-results]'), null, 'the results close');
-    assert.equal(await page.inputValue('input[name="quickSearch"]'), '');
+    // n4 T4 (changed): the box used to be emptied here; it now keeps the search, and closing the card gives the
+    // focus back to it with the text selected, so typing replaces it ("/" would now type into the box).
+    assert.equal(await page.inputValue('input[name="quickSearch"]'), '2238');
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
     // Leading zeros are tolerated; Esc closes the results.
-    await page.keyboard.press('/');
     assert.equal(await focused(page), 'quickSearch');
     await page.keyboard.type('02238');
     await page.waitForSelector('[data-result="q1"]');
