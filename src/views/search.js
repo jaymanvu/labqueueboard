@@ -166,7 +166,7 @@ export function searchBox(ctx, { placeholder = 'Search job, part, person…' } =
             data-result=${it.id} data-result-kind=${it.kind}
             @mousedown=${(e) => e.preventDefault()} @mousemove=${() => { if (s.sel !== i) { s.sel = i; draw(); } }}
             @click=${() => openResult(ctx, it)}>
-            <span class="qs-title"><strong>${it.title}</strong><span class="chip ${it.statusKey}">${it.status}</span>${riskChip(it.risk)}</span>
+            <span class="qs-title"><strong>${it.title}</strong>${it.statusKey === 'waiting' ? html`<span class="sr-only">${it.status}</span>` : html`<span class="chip ${it.statusKey}">${it.status}</span>`}${riskChip(it.risk)}</span>
             <span class="qs-where">${it.where}</span></button>`;
         })}
         ${g.more ? html`<div class="qs-more" data-more-hint>${g.moreJob

@@ -40,7 +40,7 @@ const ratioWords = (r) => (Math.abs(r - 1) < 0.03 ? 'about the same as the enter
  */
 function switchEffect(ctx, job, key, mode, effect) {
   const { app, run } = ctx;
-  if (!effect || !effect.ratio) return nothing;
+  if (!effect || !effect.ratio) return null;
   const machines = MACHINES.filter((m) => effect.change[m] !== undefined && Math.round(effect.change[m]) !== 0);
   const changes = (sign) => machines.map((m) => `${m} ${signed(sign * effect.change[m])}`).join(', ');
   const queued = machines.length ? null : 'none of the queued tasks change';
@@ -49,9 +49,12 @@ function switchEffect(ctx, job, key, mode, effect) {
     : `History would make estimates ${ratioWords(effect.ratio)} (median of the last ${effect.n} tasks) and change the queued work: ${queued || changes(1)}.`;
   const t = effect.times;
   const offer = t && effect.suggestMinPerPart && Math.abs(effect.ratio - 1) >= 0.05 && effect.suggestMinPerPart !== Number(t.minPerPart);
-  return html`<div class="g-effect status-note" data-switch-effect>${text}
-    ${offer ? html`<button class="link-btn" data-adopt-history title=${`Changes the entered time from ${t.minPerPart} to ${effect.suggestMinPerPart} min per part (setup stays as it is)`}
-      @click=${() => run(app.updateJob(job.jobNumber, { [key]: { minPerPart: effect.suggestMinPerPart } }))}>Update entered time to ${effect.suggestMinPerPart} min/part</button>` : nothing}</div>`;
+  // The long explanation is behind a "?" beside the history figure (A5); the Update action stays in sight below.
+  return {
+    tip: html`<span class="g-effect-q" data-switch-effect><span class="q q-css" tabindex="0" role="note" aria-label=${text}><span class="tip" role="tooltip">${text}</span></span></span>`,
+    offer: offer ? html`<div class="g-effect status-note"><button class="link-btn" data-adopt-history title=${`Changes the entered time from ${t.minPerPart} to ${effect.suggestMinPerPart} min per part (setup stays as it is)`}
+      @click=${() => run(app.updateJob(job.jobNumber, { [key]: { minPerPart: effect.suggestMinPerPart } }))}>Update entered time to ${effect.suggestMinPerPart} min/part</button></div>` : nothing,
+  };
 }
 
 function groupRow(ctx, job, key, label) {
@@ -61,17 +64,18 @@ function groupRow(ctx, job, key, label) {
   const ok = Boolean(times) && stats.n >= HISTORY_MIN;
   const mode = ok && job.estimateFrom && job.estimateFrom[key] === 'history' ? 'history' : 'entered';
   const effect = ok ? historySwitchEffect(app.state, job.jobNumber, key) : null;
+  const fx = ok ? switchEffect(ctx, job, key, mode, effect) : null;
   return html`<div class="job-group" data-group=${key}>
     <span class="g-name">${label}</span>
-    <span class="g-times">${times ? `${times.minPerPart} min/part · setup ${times.setupMin ? `${times.setupMin} min` : 'blank (0)'}` : html`<span class="not-set">not set yet</span>`}</span>
-    <span class="g-hist ${ok ? '' : 'muted'}" data-hist title=${ok ? HIST_TITLE : ''}>${times ? histText(stats, effect) : '—'}</span>
+    <span class="g-times">${times ? `${times.minPerPart} min a part · ${times.setupMin ? `${times.setupMin} min setup` : 'no setup'}` : html`<span class="not-set">not set yet</span>`}</span>
+    <span class="g-hist-cell"><span class="g-hist ${ok ? '' : 'muted'}" data-hist title=${ok ? HIST_TITLE : ''}>${times ? histText(stats, effect) : '—'}</span>${fx ? fx.tip : nothing}</span>
     <span class="seg two small" role="group" aria-label="${label} estimate from">
       <button type="button" data-from="entered" aria-pressed=${mode === 'entered' ? 'true' : 'false'} ?disabled=${!times}
         @click=${() => run(app.setEstimateFrom(job.jobNumber, key, 'entered'))}>Entered</button>
       <button type="button" data-from="history" aria-pressed=${mode === 'history' ? 'true' : 'false'} ?disabled=${!ok}
         @click=${() => run(app.setEstimateFrom(job.jobNumber, key, 'history'))}>History</button>
     </span>
-    ${ok ? switchEffect(ctx, job, key, mode, effect) : nothing}
+    ${fx ? fx.offer : nothing}
   </div>`;
 }
 

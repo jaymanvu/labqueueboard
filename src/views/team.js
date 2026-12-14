@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE, panelOpen, avatar, clipCount } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE, panelOpen, avatar, clipCount, bigOver } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { repeatLabel } from '../core/repeat.js';
@@ -60,7 +60,7 @@ function myFlag(state, t, risk, today) {
 }
 
 /** "New" (a comment or newly assigned since you last opened it): a small dot, named for screen readers. */
-const newDot = (on) => (on ? html`<span class="newdot" data-unread title="New comment or newly assigned to you since you last opened it"><span class="sr-only">New</span></span>` : nothing);
+const newDot = (on) => (on ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing);
 
 /** Team member page: who's using this PC, My tasks (Running now, Needs attention, Up next, Done today) or the whole board. */
 export function teamView(ctx, { previewAs = null } = {}) {
@@ -115,7 +115,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
       <div class="t1"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${name}</button>
         ${words ? html`<span class="left run-left ${stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(stopped)} data-left title=${LEFT_TITLE}>${words}</span>`
           : !running && !done.done ? html`<span class="left muted-left">${fmtMinutes(est(t))}</span>` : nothing}</div>
-      <div class="sub card-sub">${subParts}${clipCount(t)}</div>
+      <div class="sub card-sub">${subParts}${clipCount(t, ctx)}</div>
       ${!done.done && running ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
       ${done.done ? nothing : machineDownNote(state, f, t, now)}
       ${done.done ? completed(t, done, sec, group)
@@ -135,7 +135,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     const oneTap = item || t.status !== 'waiting';
     return html`<article class="trow ${done.done ? 'finished' : ''}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
       <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${name}</button>${newDot(!preview && app.isUnread(t.id) && !done.done)}</div>
-        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t)}</div>
+        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t, ctx)}</div>
         <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span></div>
       <div class="rside">${done.done ? nothing : myFlag(state, t, risk, today)}
         ${!item && !done.done ? html`<span class="muted">${fmtMinutes(est(t))}</span>` : nothing}
@@ -204,6 +204,45 @@ export function teamView(ctx, { previewAs = null } = {}) {
     ${groups.done.length ? html`<section class="group done-group"><div class="gh"><h3 class="done-head" data-done-head>Done today (${groups.done.length})</h3></div>
       <div class="my-rows" data-done-group>${groups.done.map((x) => row(x, 'done', 'done'))}</div></section>` : nothing}`;
 
+  // ---- the whole board, read-only: the admin board's quiet rows (B2) ----
+  const isMineRow = (t) => Boolean(me) && t.assignee === me;
+  const whoMark = (t) => html`<span class="who-mark ${isMineRow(t) ? 'is-me' : ''}">${avatar(state, t.assignee)}${isMineRow(t) ? html`<span class="sr-only"> (you)</span>` : nothing}</span>`;
+  const boardFlag = (t, over = false) => {
+    const r = risks.get(t.id);
+    if (r) return riskChip(r);
+    if (t.urgent) return html`<span class="flag urgent">Urgent</span>`;
+    const ds = dueState(t, today, state.completions);
+    if (ds === 'overdue') return html`<span class="flag late overdue-text" data-row-overdue>Overdue</span>`;
+    if (ds === 'today') return html`<span class="flag due">Due today</span>`;
+    return over ? html`<span class="flag risk" data-big-over>Over</span>` : nothing;
+  };
+  const boardMachineRows = (q) => {
+    const active = q.filter((t) => t.status !== 'waiting');
+    const waiting = q.filter((t) => t.status === 'waiting');
+    const nowRow = (t) => {
+      const left = timeLeft(t, est(t), now, state.downtime, state.hours);
+      const running = t.status === 'in_progress';
+      const stopped = running && left.stopped;
+      const words = running ? (leftText(left) || 'Running') : `Paused${left.minutes === null ? '' : ` · ${fmtMinutes(left.minutes)} left`}`;
+      return html`<div class="mini-row nrow ${running ? (stopped ? 'stopped' : 'running') : 'paused'} ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
+        <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
+          <div class="meta"><span class="sr-only">${STATUS_LABEL[t.status]} · </span><span class=${stopped ? 't-late' : ''} data-left>${words}</span></div>
+          ${running ? progressBar(t, { words: false }) : nothing}</div>
+        <div class="rside">${boardFlag(t, bigOver(left, est(t)))}${whoMark(t)}</div></div>`;
+    };
+    const waitRow = (t, i) => html`<div class="mini-row wrow ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
+        <span class="pos" aria-hidden="true">${i + 1}</span>
+        <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
+          <div class="meta">${t.parts} parts · ${reasonText(t)}<span class="sr-only"> · Waiting · ${ordinal(i + 1)} in line</span></div></div>
+        <div class="rside">${boardFlag(t)}<span class="est">${fmtMinutes(est(t))}</span>${whoMark(t)}</div></div>`;
+    return html`${active.length ? html`<div class="sec">Now</div>${active.map(nowRow)}` : nothing}
+      ${waiting.length ? html`<div class="sec">Waiting</div>${waiting.map(waitRow)}` : nothing}`;
+  };
+  const boardItemRow = (t) => html`<div class="mini-row wrow item ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
+      <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
+        <div class="meta">${statusLabel(t)}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}</div></div>
+      <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
+
   const wholeBoard = html`<section class="panel whole" data-board>
     <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
       const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
@@ -214,15 +253,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
           : html`<strong data-free>Free</strong>`}</span></div>
         ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
         ${m === TASK_LIST ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
-        ${q.map((t) => {
-          const isMine = Boolean(me) && t.assignee === me;
-          const overdue = dueState(t, today, state.completions) === 'overdue';
-          const waitPos = q.filter((x) => x.status === 'waiting').indexOf(t) + 1;
-          const status = m === TASK_LIST ? statusLabel(t) : t.status === 'waiting' ? `Waiting · ${ordinal(waitPos)} in line` : STATUS_LABEL[t.status];
-          return html`<div class="mini-row ${isMine ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMine}>
-          <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${status}${t.urgent ? ' · urgent' : ''}${overdue ? html` · <span class="overdue-text" data-row-overdue>overdue</span>` : nothing}</span> ${riskChip(risks.get(t.id))}${t.status === 'in_progress' ? progressBar(t, { words: false }) : nothing}</span>
-          <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`;
-        })}
+        ${m === TASK_LIST ? q.map((t) => boardItemRow(t)) : boardMachineRows(q)}
         ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       </div>`;
     })}</div>

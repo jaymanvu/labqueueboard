@@ -8,7 +8,7 @@ import {
 } from '../../src/core/downtime.js';
 import { neededByRisk, risksIn, riskLabel, riskText } from '../../src/core/risk.js';
 import { canEditField, canSetProgress } from '../../src/core/cards.js';
-import { leftText } from '../../src/views/shared.js';
+import { leftText, bigOver } from '../../src/views/shared.js';
 import { createApp } from '../../src/app/app.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { buildSnapshot, parseSnapshot } from '../../src/core/backup.js';
@@ -150,34 +150,60 @@ test('needed-by risk from the forecast, including a machine that is down', () =>
 
 // ---- parts done ----
 
-test('time left uses parts done when recorded: estimate x (1 - done / parts)', () => {
+test('time left uses parts done when recorded: the real rate per part (time worked / parts done x parts to do)', () => {
   const running = task('r', 'CMM', 80, { status: 'in_progress', parts: 8, statusLog: [{ status: 'in_progress', at: local(2, 9, 0).toISOString() }] });
   // Without progress: estimate - worked (60 min worked).
   assert.deepEqual(timeLeft(running, 80, WED), { minutes: 20, worked: 60, over: 0, running: true });
-  // 2 of 8 done: 60 min left whatever the clock says.
-  assert.deepEqual(timeLeft({ ...running, partsDone: 2 }, 80, WED), { minutes: 60, worked: 60, over: 0, running: true, progress: { done: 2, of: 8 } });
-  // Over its estimate with parts still to do: over by, and still time left.
+  // 2 of 8 done in 60 min: 30 min a part, 6 parts to go = 3 h, whatever the estimate says (B1: it used to be 60 min).
+  assert.deepEqual(timeLeft({ ...running, partsDone: 2 }, 80, WED), { minutes: 180, worked: 60, over: 0, running: true, basis: 'rate', progress: { done: 2, of: 8 } });
+  // Over its estimate with parts still to do: one number only, the time left at the real rate (10 min a part x 2).
   const over = timeLeft({ ...running, partsDone: 6 }, 40, WED);
-  assert.deepEqual([over.minutes, over.over], [10, 20]);
-  assert.equal(leftText(over), 'over by 20 min · 10 min left');
-  // All parts done: nothing left. Without progress the old words stay.
+  assert.deepEqual([over.minutes, over.over], [20, 20]);
+  assert.equal(leftText(over), '20 min left');
+  // All parts done: nothing left, and an overrun is said on its own. Without progress the old words stay.
   assert.equal(timeLeft({ ...running, partsDone: 8 }, 80, WED).minutes, 0);
+  assert.equal(leftText(timeLeft({ ...running, partsDone: 8 }, 40, WED)), 'over by 20 min');
   assert.equal(leftText(timeLeft(running, 40, WED)), 'over by 20 min');
-  assert.equal(leftText(timeLeft({ ...running, partsDone: 2 }, 80, WED)), '1 h left');
+  assert.equal(leftText(timeLeft({ ...running, partsDone: 2 }, 80, WED)), '3 h left');
   // 0, missing or nonsense falls back to the time worked; more than the parts counts as all.
   assert.equal(timeLeft({ ...running, partsDone: 0 }, 80, WED).minutes, 20);
   assert.equal(progressOf({ parts: 8, partsDone: 'x' }), null);
   assert.deepEqual(progressOf({ parts: 8, partsDone: 12 }), { done: 8, of: 8 });
-  // A paused task keeps its progress.
-  assert.equal(timeLeft({ ...running, status: 'paused', partsDone: 4 }, 80, WED).minutes, 40);
-  assert.equal(queueMinutes([{ ...running, partsDone: 4 }, task('w', 'CMM', 30)], (t) => (t.id === 'r' ? 80 : 30), WED), 70);
+  // A paused task keeps its rate: 4 parts in the 40 min worked before the pause, 4 to go = 40 min.
+  const paused = { ...running, status: 'paused', partsDone: 4, statusLog: [...running.statusLog, { status: 'paused', at: local(2, 9, 40).toISOString() }] };
+  assert.equal(timeLeft(paused, 80, WED).minutes, 40);
+  // Parts recorded before any time was worked: the estimate's share of parts still to do.
+  assert.equal(timeLeft({ ...running, status: 'waiting', statusLog: [], partsDone: 2 }, 80, WED).minutes, 60);
+  // Queue totals use the same rule (60 min for 4 parts, 4 to go = 60, plus 30 waiting).
+  assert.equal(queueMinutes([{ ...running, partsDone: 4 }, task('w', 'CMM', 30)], (t) => (t.id === 'r' ? 80 : 30), WED), 90);
+});
+
+test('B1: the reviewer\'s case says one number: 2 of 7 parts in 2 h 12 min on a 24 min estimate is about 5 h 30 min left', () => {
+  const t = task('r', 'Atos Q', 24, { status: 'in_progress', parts: 7, partsDone: 2, statusLog: [{ status: 'in_progress', at: local(2, 8, 0).toISOString() }] });
+  const NOW = local(2, 10, 12);
+  const left = timeLeft(t, 24, NOW);
+  assert.equal(left.worked, 132);
+  assert.equal(left.minutes, 330);
+  assert.equal(leftText(left), '5 h 30 min left');
+  assert.doesNotMatch(leftText(left), /over by/);
+  // Every screen reads the same number: the queue total and the forecast block agree with it.
+  assert.equal(queueMinutes([t], () => 24, NOW), 330);
+  const f = run([t], { now: NOW });
+  assert.equal(f.machines['Atos Q'].blocks[0].minutes, 330);
+  assert.equal(leftText(f.machines['Atos Q'].blocks[0]), '5 h 30 min left', 'the Calendar block says the same words');
+  // A big overrun (worked > 1.5 x estimate) is flagged; a small one or a stopped job is not.
+  assert.equal(bigOver(left, 24), true);
+  assert.equal(bigOver(timeLeft(t, 100, NOW), 100), false);
+  assert.equal(bigOver({ ...left, stopped: true }, 24), false);
+  assert.equal(bigOver(timeLeft({ ...t, status: 'waiting' }, 24, NOW), 24), false);
 });
 
 test('the forecast lays out what parts done leave', () => {
+  // 3 of 4 parts in 30 min: 10 min a part, 1 to go (B1: the rate, no longer the estimate's share).
   const running = task('r', 'CMM', 120, { status: 'in_progress', parts: 4, partsDone: 3, statusLog: [{ status: 'in_progress', at: local(2, 9, 30).toISOString() }] });
   const f = run([running, task('w1', 'CMM', 30)]);
-  assert.deepEqual(f.machines.CMM.blocks[0].end, local(2, 10, 30));
-  assert.deepEqual(f.machines.CMM.bookedUntil, local(2, 11, 0));
+  assert.deepEqual(f.machines.CMM.blocks[0].end, local(2, 10, 10));
+  assert.deepEqual(f.machines.CMM.bookedUntil, local(2, 10, 40));
 });
 
 // ---- who may do what ----

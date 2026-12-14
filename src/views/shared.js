@@ -26,9 +26,10 @@ export const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1
 export const hoursLeft = (min) => `${hours(min)} left`;
 
 /**
- * For a running task (from timeLeft in core/estimate.js): "25 min left", or "over by 1 h 2 min" once it has
- * run past its estimate ("over by 10 min · 15 min left" when parts done say some are still to do). Null for
- * a task that isn't running or has no estimate. While its machine is down: "Stopped — machine down · 25 min left"
+ * For a running task (from timeLeft in core/estimate.js) one number, never two: "25 min left", or "over by 1 h 2 min"
+ * once it has run past its estimate with no parts done recorded. With parts done recorded the time left comes from
+ * the real rate per part, so it says only "5 h 30 min left" (or "over by …" once every part is done). Null for a task
+ * that isn't running or has no time left to give. While its machine is down: "Stopped — machine down · 25 min left"
  * (the time worked leaves the down time out, so it doesn't run over while it can't be worked on).
  */
 export function leftText(info) {
@@ -41,9 +42,18 @@ export function leftText(info) {
 /** What a running job's card says while its machine is down. */
 export const STOPPED_WORDS = 'Stopped — machine down';
 function leftWords(info) {
-  // With parts done recorded, a job can be over its estimate and still have parts to do: say both.
-  if (info.over > 0) return info.progress && info.minutes > 0 ? `over by ${_fmtMinutes(info.over)} · ${_fmtMinutes(info.minutes)} left` : `over by ${_fmtMinutes(info.over)}`;
+  if (info.progress && info.minutes > 0) return `${_fmtMinutes(info.minutes)} left`;
+  if (info.over > 0) return `over by ${_fmtMinutes(info.over)}`;
   return `${_fmtMinutes(info.minutes)} left`;
+}
+
+/**
+ * True when a running job has run more than half again past its estimate (worked > 1.5 × estimate): the quiet amber
+ * "Over" marker on the board, team and TV, and it counts towards the column's at-risk count.
+ */
+export const BIG_OVER = 1.5;
+export function bigOver(info, estimate) {
+  return Boolean(info && info.running && !info.stopped && Number(estimate) > 0 && info.worked > BIG_OVER * Number(estimate));
 }
 
 export function titleOf(state, task) {
@@ -253,7 +263,7 @@ function allPartsDone(of, onComplete) {
 }
 
 /** The words on a running job's time left. */
-export const LEFT_TITLE = 'Time left: the estimate minus the time worked (only the lab’s working hours count, never time the machine was down), or once parts done are recorded, the share of parts still to do';
+export const LEFT_TITLE = 'Time left: the estimate minus the time worked (only the lab’s working hours count, never time the machine was down), or once parts done are recorded, the time per part so far × the parts still to do';
 
 /** The red "Down — Calibration, back 2:00 pm" line for a machine that is down now (nothing otherwise). */
 export function downLine(entry, now, cls = 'down-line') {
@@ -293,8 +303,14 @@ export function avatar(state, userId, { size = 'sm', label = true } = {}) {
 }
 
 /** A small paperclip and the number of file links on a card (nothing without links). */
-export function clipCount(t) {
+export function clipCount(t, ctx = null) {
   const n = _linkList(t).length;
   if (!n) return _nothing;
-  return _html`<span class="clip" data-link-count title=${`${n} file link${n === 1 ? '' : 's'}`} aria-label=${`${n} file link${n === 1 ? '' : 's'}`}>${_clipIcon}${n}</span>`;
+  const words = `${n} file link${n === 1 ? '' : 's'}`;
+  // With ctx the paperclip opens the card's panel at its Files (B11); otherwise it is only a count.
+  if (ctx) {
+    return _html`<button class="clip clip-btn" data-link-count data-open-files title=${`${words}: open`} aria-label=${`${words}: open the files`}
+      @click=${(e) => { e.stopPropagation(); ctx.ui.card = { id: t.id, scrollTo: 'files' }; ctx.draw(); }}>${_clipIcon}${n}</button>`;
+  }
+  return _html`<span class="clip" data-link-count title=${words} aria-label=${words}>${_clipIcon}${n}</span>`;
 }

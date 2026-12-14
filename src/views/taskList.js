@@ -235,14 +235,14 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
     odd ? null : html`<span data-item-job>${jobLine(state, t)}</span>`,
     t.dueDate && !ds ? html`<span data-due>Due ${shortDate(t.dueDate)}</span>` : null,
     t.repeat ? html`<span data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : null,
-    clipCount(t) !== nothing ? clipCount(t) : null,
+    clipCount(t) !== nothing ? clipCount(t, ctx) : null,
     n ? html`<span data-comment-count title=${`${n} comment${n === 1 ? '' : 's'}`}>${ico('comment', 13)}${n}<span class="sr-only"> comment${n === 1 ? '' : 's'}</span></span>` : null,
   ].filter(Boolean);
   return html`<article class="row item draggable ${ds || ''} ${open ? 'menu-open' : ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}
       data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id} aria-label=${`${t.title}, ${status}`} @keydown=${altMove(ctx, t, movable)}>
     <span class="grip" title="Drag to move or reassign" aria-hidden="true">${ico('grip')}</span>
     <button class="tick" data-item-complete aria-label=${`Mark ${t.title} complete`} title="Mark complete" @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check', 14)}</button>
-    <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${t.title}</button>${app.isUnread(t.id) && !done ? html`<span class="newdot" data-unread title="New comment or newly assigned to you since you last opened it"><span class="sr-only">New</span></span>` : nothing}</div>
+    <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${t.title}</button>${app.isUnread(t.id) && !done ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing}</div>
       <div class="meta tags">${odd ? html`<span class="sr-only" data-item-job>${jobLine(state, t)}${bits.length ? ' · ' : ''}</span>` : nothing}${bits.map((b, i) => (i ? dot(b) : b))}${bits.length || !odd ? nothing : t.description ? html`<span class="desc-preview">${t.description.split('\n')[0]}</span>` : t.dueDate ? nothing : html`<span>No due date</span>`}</div></div>
     <div class="rside">${working ? html`<span class="state-word ${t.status === 'in_progress' ? 'run' : ''}"><span class="dot ${t.status === 'in_progress' ? 'run' : 'hollow'}" aria-hidden="true"></span>${status}</span>` : nothing}
       <span class="chip ${done ? 'done' : t.status} sr-only">${status}</span>${oneFlag(state, t, null)}

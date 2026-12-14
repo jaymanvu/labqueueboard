@@ -404,7 +404,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-swatch.off{background:repeating-linear-gradient(135deg,#ECEEF2 0 3px,#D5DAE1 3px 6px)}
 .cal-swatch.mark{background:#DCE4F2;border:0}.cal-swatch.mark.today{background:#F2C85B}.cal-swatch.mark.overdue{background:#B42318}
 .cal-table tr.mine td{background:#E8F0FF}
-.btn[data-only-mine][aria-pressed="true"]{background:#E8F0FF;border-color:var(--accent);color:var(--run)}
+.btn[data-only-mine][aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .over-note{color:#8A4B00;font-weight:600;font-size:13px}
 .unsaved-note{color:var(--warn);background:var(--warn-bg);border-radius:8px;padding:4px 10px;font-size:13px;font-weight:600}
 /* Running tasks: time left, or how far over the estimate */
@@ -754,13 +754,13 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .tb.primary:hover{background:#000}
 .tb.me{border-radius:10px;padding:0 12px 0 10px;height:48px;font-weight:600}
 .tb.me.on{background:var(--sunk)}
-.team-page .wrap{max-width:1180px;margin:0 auto;padding:16px 20px 40px;display:flex;flex-direction:column;gap:14px}
+.team-page > .wrap{max-width:1180px;margin:0 auto;padding:16px 20px 40px;display:flex;flex-direction:column;gap:14px}
 .bar2{display:flex;align-items:center;gap:12px}
 .bar2 .tb{margin-left:auto}
 .seg.team-switch{display:inline-flex;width:auto;background:var(--sunk);border-radius:12px;padding:4px;gap:4px}
 .seg.team-switch button{min-height:44px;padding:0 20px;border-radius:9px;font-weight:600;color:var(--muted)}
 .seg.team-switch button[aria-pressed="true"]{background:var(--surface);color:var(--text);box-shadow:0 1px 3px rgba(20,24,31,.12)}
-.mine{display:flex;flex-direction:column;gap:14px}
+.mine[data-my-tasks]{display:flex;flex-direction:column;gap:14px}
 .tcard{position:relative;background:var(--surface);border:1px solid var(--hair);border-radius:14px;padding:16px 18px 16px 22px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .tcard::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:5px;border-radius:14px 0 0 14px;background:var(--line-2)}
 .tcard.run::before{background:var(--accent)} .tcard.stopped::before{background:var(--late-dot)} .tcard.finished::before{background:var(--good)}
@@ -822,7 +822,7 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
   .thdr .controls{order:3;flex:1 1 100%;max-width:none;margin:0}
   .thdr-right{gap:6px}
   .tb{padding:0 10px}
-  .team-page .wrap{padding:12px}
+  .team-page > .wrap{padding:12px}
   .bar2{flex-wrap:wrap}
   .trow{flex-wrap:wrap;padding-left:12px}
   .trow .rside{flex-wrap:wrap;margin-left:auto}
@@ -1166,6 +1166,91 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .tv .chip{letter-spacing:.04em}
 .tv-label{letter-spacing:.12em;font-weight:600;color:#8D97A5}
 .tv-more{color:#B3BCC8}
+/* Clarity round 1 (card drawer): the "Using this PC" line is part of the sticky header (always beside the actions on a
+   shared tablet) and neutral, since blue means running; Late / At risk on its own line under Needed by. */
+.drawer .dh .panel-who{margin:-14px -24px 10px;padding:8px 24px;border-radius:0;background:var(--sunk);color:var(--text);border-bottom:1px solid var(--hair)}
+.drawer .dh .panel-who .link-btn{font-weight:600}
+.drawer .risk-line{font-size:13px;font-weight:500;padding:0 0 6px}
+/* B11: the paperclip opens the card at its Files; it sits above the row's whole-row button */
+.clip-btn{position:relative;z-index:1;border:0;background:none;font:inherit;cursor:pointer;padding:2px 4px;margin-left:6px;border-radius:6px;color:var(--faint-2)}
+.clip-btn:hover{background:var(--sunk);color:var(--text)}
+@media (pointer: coarse){.clip-btn{min-width:44px;min-height:44px;justify-content:center}}
+/* B12: no keyboard hint on a touch screen */
+@media (pointer: coarse){.qs-key{display:none}}
+/* B8: "New" is a small word, shown only for news from the last two days */
+.new-label{display:inline-flex;align-items:center;margin-left:8px;padding:0 6px;border-radius:5px;background:var(--sunk);color:var(--text);font-size:11px;font-weight:600;line-height:18px;vertical-align:middle;white-space:nowrap}
+/* B2: the team's whole board uses the admin board's quiet rows: a Now section with a status edge and the time left,
+   waiting rows with place, one flag, time and initial; my rows are bold with a dark initial, never a blue fill */
+.whole .mini-row{align-items:center;gap:10px;padding:8px;min-height:52px;font-size:14px;background:var(--surface);border-radius:8px}
+.whole .mini-row + .mini-row{box-shadow:0 -1px 0 var(--hair)}
+.whole .mini-row.mine,.whole .mini-row.mine:hover{background:var(--surface)}
+.whole .mini-row:hover,.whole .mini-row.mine:hover{background:var(--sunk);box-shadow:none}
+.whole .mini-row .rmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.whole .mini-row .card-open{text-align:left;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.whole .mini-row .card-open strong{font-weight:500}
+.whole .mini-row.mine .card-open strong{font-weight:700}
+.whole .mini-row .meta{font-size:12px;color:var(--faint-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.whole .mini-row .rmain > *{max-width:100%;min-width:0;align-self:stretch}
+.whole .mini-row .rside{display:flex;align-items:center;gap:8px;flex-shrink:0}
+.whole .mini-row .pos{width:18px;text-align:right;color:var(--faint-2);font-size:13px;flex-shrink:0}
+.whole .mini-row .est{font-size:13px;color:var(--muted);white-space:nowrap}
+.whole .nrow{padding-left:14px}
+.whole .nrow::before{content:"";position:absolute;left:2px;top:8px;bottom:8px;width:3px;border-radius:2px;background:var(--line-2)}
+.whole .nrow.running::before{background:var(--accent)} .whole .nrow.stopped::before{background:var(--late-dot)}
+.whole .nrow .meta{color:var(--text);font-weight:500}
+.whole .mini-row .progress{display:flex;margin-top:4px}.whole .mini-row .progress-bar{width:100%;max-width:none;height:4px}
+.whole .who-mark.is-me .av{background:var(--ink);color:#fff}
+.whole .col-head{align-items:baseline}
+.whole .sec{padding:12px 8px 4px}
+.mini-row [data-row-overdue]{color:var(--bad)}
+/* B13: with Show only mine, a narrow block carries its job number written up the block */
+.cal-block.vlabel .cal-job{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;line-height:1;white-space:nowrap;overflow:hidden}
+.cal-block.vlabel{padding:4px 0;justify-content:center}
+/* A10: History's Task List rows keep their words inside the Actual column; the period beside the counts */
+.htable .item-done .line-sep{display:none}.htable .item-done .line-2{display:block;color:var(--muted);font-size:12px}
+.period-label{color:var(--faint-2);font-weight:400}
+/* A5: Job library — what History would do is behind a "?" (drawn by CSS, so the words are only in the tip) */
+.q.q-css::before{content:"?"}
+.g-hist-cell{display:flex;align-items:center;gap:6px;min-width:0}.g-effect-q{display:inline-flex}
+/* A1: a new lab's empty board says what to set up first; the name chip shows a gear for Lab setup */
+.setup-list{max-width:560px;margin:0 0 16px;background:var(--surface);border:1px solid var(--hair);border-radius:14px;padding:20px 24px}
+.setup-list h2{font-size:18px}.setup-list p{margin:4px 0 12px}
+.setup-list ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.setup-list li{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--hair)}
+.setup-list li .grow{flex:1}
+.setup-list .tick{width:22px;height:22px;border-radius:50%;border:1.5px solid var(--line-2);display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+.setup-list li.done .tick{background:var(--ink);border-color:var(--ink);color:#fff}
+.setup-list li.done .grow{color:var(--faint-2);text-decoration:line-through}
+.me-setup{display:inline-flex;color:var(--faint-2);margin-left:2px}
+/* Clarity round 1 (board): the Mark complete note with Undo, bottom centre, neutral */
+.undo-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);z-index:30;display:flex;align-items:center;gap:14px;background:var(--ink);color:#fff;font-weight:500;font-size:14px;padding:10px 12px 10px 16px;border-radius:10px;box-shadow:0 6px 24px rgba(20,24,31,.25)}
+.undo-toast strong{font-weight:600}
+.undo-toast .link-btn{color:#fff;font-weight:600;text-decoration:underline;text-underline-offset:2px;min-height:32px}
+.undo-toast .icon-x{border:0;background:none;color:#C3CBD6;font-size:20px;line-height:1;cursor:pointer;min-width:32px;min-height:32px}
+/* Clarity round 1: paused cards are one line; a job stopped by a down machine is grey (red stays for the Down box and
+   Finish unknown); a big overrun gets one amber "Over" chip; the header's late line is its own, larger line. */
+.tv-card.compact{flex-direction:row;align-items:center;gap:14px;padding:12px 20px 12px 24px}
+.tv-card.compact .tv-title{flex:1;min-width:0;font-size:28px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.tv-paused-words{font-size:24px;font-weight:600;color:#D5DCE5;white-space:nowrap}
+.tv-card.compact .tv-who{flex-shrink:1;max-width:30%;color:#C3CBD6;font-weight:500;padding-left:6px;border-left:1px solid #3A4452}
+.tv-card.stopped{background:#1D232C}.tv-card.stopped::before{background:#8D97A5}
+.tv-card .chip.stopped{background:#323A46;color:#E8ECF2}
+.tv-left.stopped{color:var(--text)}
+.tv .chip.bigover{background:transparent;color:#FFD58A;box-shadow:inset 0 0 0 3px #E0A030}
+.tv-col.tight .tv-card .tv-sub,.tv-col.tight .tv-progress-words{display:none}
+.tv-col.tight .tv-card{padding-top:12px;padding-bottom:12px;gap:4px}
+.tv-late-line{margin-top:6px;font-size:30px;font-weight:600;color:#FFB199;line-height:1.2}
+.tv-items{color:var(--muted);font-weight:500}
+.tv-sep{color:var(--muted)}
+/* Clarity round 1 (B3): inside the card drawer every control is a full touch size on a tablet (48 px, parts − / + 56 px) */
+@media (pointer: coarse){
+  .drawer button:not(.q):not(.toggle),.drawer .btn,.drawer .btn.small,.drawer .link-btn,.drawer .link{min-height:48px}
+  .drawer .ib{min-width:48px;min-height:48px}
+  .drawer .btn,.drawer .btn.small{padding-left:16px;padding-right:16px;font-size:15px}
+  .drawer .progress-set .btn[data-parts-minus],.drawer .progress-set .btn[data-parts-plus]{min-width:56px;min-height:56px;font-size:20px}
+  .drawer .progress-set input,.drawer .progress input{min-height:56px;font-size:18px}
+  .drawer .comment-head .link-btn{padding:0 10px}
+}
 @media (forced-colors: active){
   .switch{forced-color-adjust:none;border:1px solid CanvasText}.switch:checked{background:Highlight}
   .tick{border-color:CanvasText}

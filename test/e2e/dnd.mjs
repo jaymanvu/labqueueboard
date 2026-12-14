@@ -176,7 +176,9 @@ export const tests = {
       const it = sel.match(/data-item="(\w+)"/); if (it) await openItem(page, it[1]); // pass 2: Task List rows have a "⋯" menu too
       return page.locator(sel).isDisabled();
     };
-    assert.equal(await off('[data-task="q1"] [data-up]'), true, 'in progress');
+    // Clarity round 1 (A11): a running card has no Move up / down / to top at all (they were there, turned off).
+    await openCard(page, 'q1');
+    assert.equal(await page.locator('[data-task="q1"] [data-menu] [data-up], [data-task="q1"] [data-menu] [data-down], [data-task="q1"] [data-menu] [data-move-top]').count(), 0, 'in progress');
     assert.equal(await off('[data-task="q2"] [data-up]'), true, 'first urgent');
     assert.equal(await off('[data-task="q2"] [data-down]'), true, 'urgent stays above the rest');
     assert.equal(await off('[data-task="q3"] [data-up]'), true, 'can\'t pass the urgent card');

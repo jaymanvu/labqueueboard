@@ -69,6 +69,9 @@ export const tests = {
     assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.name), 'downMachine');
     await closeLabSetup(page);
     assert.equal(await page.locator('[data-downtime]').count(), 0, 'not on the Calendar View page itself');
+    // Clarity round 1 (A6): opened from the board, closing the drawer goes back to the board; the Calendar keeps its link.
+    await page.waitForSelector('[data-tab="board"][aria-pressed="true"]');
+    await page.click('[data-tab="calendar"]');
     await page.click('[data-jump-down]');
     await page.waitForFunction(() => { const d = document.querySelector('[data-downtime]'); return d && d.getBoundingClientRect().top < innerHeight / 2; });
   },
@@ -144,8 +147,10 @@ export const tests = {
     await downScenario(page);
     await page.waitForSelector('[data-col="CMM"][data-machine-down]', { timeout: 10000 });
     await page.waitForSelector('[data-late-jobs]', { timeout: 10000 });
-    assert.equal(await text(page, '[data-late-jobs]'), '2 jobs Late for Needed by');
-    assert.match(await text(page, '[data-late-where]'), /^: 4410 · Clip \(Atos Q, 3rd in line\), 2894 · Bracket \(Atos Q, 21st in line\)$/);
+    // Clarity round 1 (B6): shorter, on its own larger line (was "2 jobs Late for Needed by: 4410 · Clip (Atos Q, 3rd in line), …").
+    assert.equal(await text(page, '[data-late-jobs]'), 'Late');
+    assert.match(await text(page, '[data-late-where]'), /^: 4410 Clip — Atos Q, 3rd · 2894 Bracket — Atos Q, 21st$/);
+    assert.ok(await page.$eval('[data-tv-late]', (e) => parseFloat(getComputedStyle(e).fontSize)) >= 30, 'the late line is larger than the sub line');
     assert.match(await text(page, '[data-col="Atos Q"] [data-more]'), /^\+\d+ more · .* · 1 late$/);
     // CMM: down with no back time.
     assert.equal(await text(page, '[data-col="CMM"] [data-hours]'), 'Finish unknown');
@@ -155,7 +160,8 @@ export const tests = {
     // The running card: the job name on one line, the time on its own line; parts done big.
     const lines = await page.$eval('[data-card="q1"] [data-tv-title]', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
     assert.equal(lines, 1, 'job name on one line');
-    assert.equal(await text(page, '[data-card="q1"] [data-left]'), 'Over by 1 h 48 min · 15 min left');
+    // Clarity round 1 (B1): one number from the real rate, 3 parts in 2 h 12 min, 5 to go (was "Over by 1 h 48 min · 15 min left").
+    assert.equal(await text(page, '[data-card="q1"] [data-left]'), '~3 h 40 min left');
     assert.equal(await text(page, '[data-card="q1"] .tv-progress-num'), '3/8');
     // At 1920 x 1080 the small lines are at least 34 px (24 px on a 1366 TV).
     for (const sel of ['[data-col="Atos Q"] [data-booked-until]', '[data-col="Atos Q"] [data-more]', '[data-card="q1"] .tv-progress-num']) {

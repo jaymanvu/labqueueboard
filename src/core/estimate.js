@@ -92,15 +92,17 @@ export function progressOf(task) {
 }
 
 /**
- * Time left on a task, the one rule every screen uses (board and team column totals, the TV and the
- * Calendar View). When parts done have been recorded (partsDone), what is left is the estimate times the
- * share of parts still to do: estimate × (1 − partsDone / parts). Otherwise an In progress task needs its
- * estimate minus the time worked so far, never below 0. `over` says how far a running task has run past
- * its estimate (with progress it can be over and still have parts left). Any other task without progress
- * needs its whole estimate. Time worked (actualMinutes, the one rule) leaves out the time the task's machine was
- * down (downtime: the settings/downtime list) and, with `hours` (settings/hours), the time outside the machine's
- * lab working hours; while the machine is down now the task is `stopped`.
- * @returns {{minutes: number|null, worked: number, over: number, running: boolean, progress?: {done, of}}} minutes: null with no estimate
+ * Time left on a task, the one rule every screen uses (board and team column totals, the card panel, the TV and
+ * the Calendar View forecast). When parts done have been recorded (partsDone) and the job has been worked on, what
+ * is left comes from its real rate: time worked ÷ parts done × parts still to do (2 parts in 2 h 12 min with 5 to
+ * go → 5 h 30 min). With parts recorded but no time worked yet, the estimate's share of parts still to do. Without
+ * parts done an In progress task needs its estimate minus the time worked so far, never below 0. `over` says how
+ * far a running task has run past its estimate; `basis` says how `minutes` was worked out ('rate', 'parts' or
+ * 'estimate'). Any other task without progress needs its whole estimate. Time worked (actualMinutes, the one rule)
+ * leaves out the time the task's machine was down (downtime: the settings/downtime list) and, with `hours`
+ * (settings/hours), the time outside the machine's lab working hours; while the machine is down now the task is
+ * `stopped`. A paused task keeps its rate (the time worked up to the pause).
+ * @returns {{minutes: number|null, worked: number, over: number, running: boolean, basis?: string, progress?: {done, of}}} minutes: null with no estimate
  */
 export function timeLeft(task, estimate, now, downtime = null, hours = null) {
   const running = task.status === 'in_progress';
@@ -110,13 +112,19 @@ export function timeLeft(task, estimate, now, downtime = null, hours = null) {
   const extra = stopped ? { stopped: true } : {};
   if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running, ...extra };
   const progress = progressOf(task);
-  const worked = running ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine, hours }) || 0 : 0;
+  const workedNow = (running || task.status === 'paused') ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine, hours }) || 0 : 0;
+  const worked = running ? workedNow : 0;
+  const over = running ? Math.max(0, worked - estimate) : 0;
   if (progress) {
-    const minutes = Math.max(0, estimate * (1 - progress.done / progress.of));
-    return { minutes, worked, over: running ? Math.max(0, worked - estimate) : 0, running, progress, ...extra };
+    const still = progress.of - progress.done;
+    if (workedNow > 0) {
+      const minutes = Math.round((workedNow / progress.done) * still);
+      return { minutes, worked, over, running, basis: 'rate', progress, ...extra };
+    }
+    return { minutes: Math.max(0, estimate * (still / progress.of)), worked, over, running, basis: 'parts', progress, ...extra };
   }
   if (!running) return { minutes: Math.max(0, estimate), worked: 0, over: 0, running };
-  return { minutes: Math.max(0, estimate - worked), worked, over: Math.max(0, worked - estimate), running, ...extra };
+  return { minutes: Math.max(0, estimate - worked), worked, over, running, ...extra };
 }
 
 /** Minutes of work left in a queue (tasks with no estimate count as 0); downtime: the machine down time list; hours: lab hours. */

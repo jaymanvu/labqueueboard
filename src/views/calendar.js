@@ -32,19 +32,25 @@ const newChange = () => ({ from: '', to: '', all: true, machines: [...MACHINES],
 const newDown = (machine = MACHINES[0]) => ({ machine, kind: 'now', reason: 'Maintenance', note: '', back: '', from: '', to: '', error: null });
 const newCal = () => ({ setup: false, mode: 'all', zoom: null, week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null, down: newDown(), confirmDown: null, backEdit: null });
 
-/** From the board's "Mark down…": open the Calendar View with the down time form set to that machine. */
-export function openDownForm(ui, machine) {
+/**
+ * From the board's "Mark down now…" / "Plan down time…": open the Calendar View with the down time form set to that
+ * machine. Down now from the board is most often a breakdown, so that is the reason it starts with (A6); closing the
+ * drawer, or "Back to board" once it is saved, goes back to the board.
+ */
+export function openDownForm(ui, machine, { fromBoard = false, kind = 'now' } = {}) {
   const v = (ui.cal ||= newCal());
-  v.down = newDown(machine);
+  v.down = { ...newDown(machine), kind, ...(fromBoard && kind === 'now' ? { reason: 'Breakdown' } : {}) };
   v.focusDown = true;
   v.setup = true;
+  v.added = null;
+  v.returnTo = fromBoard ? 'board' : null;
 }
 
 /** Open the Lab hours & down time drawer over the Calendar View, at Machine down time (a "machine is down" pop-up). */
-export function openLabSetup(ui) {
+export function openLabSetup(ui, where = 'down') {
   const v = (ui.cal ||= newCal());
   v.setup = true;
-  v.jumpTo = 'down';
+  v.jumpTo = where;
 }
 
 /** Open the Calendar View on one machine (its taller lane and table). */
@@ -57,7 +63,7 @@ export function showMachine(ui, machine) {
  * so a draft never comes back later looking as if it were saved.
  */
 export function leaveCalendar(ui) {
-  if (ui.cal) Object.assign(ui.cal, { setup: false, week: null, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null });
+  if (ui.cal) Object.assign(ui.cal, { setup: false, week: null, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null, added: null, returnTo: null });
 }
 
 /**
@@ -79,13 +85,13 @@ export function calendarView(ctx, { me = null } = {}) {
   const opts = { me, onlyMine, risks };
   const admin = app.role === 'admin';
   const nDown = downCount(state, now);
-  const jump = () => { v.setup = true; v.jumpTo = 'down'; draw(); };
+  const jump = () => { v.setup = true; v.jumpTo = 'down'; v.returnTo = null; draw(); };
   return html`<section class="panel cal" data-calendar data-cal-mode-now=${v.mode}>
       <div class="panel-head cal-head-row"><div class="cal-title"><h2>Calendar View</h2>
           ${hint(html`When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}`)}</div>
         <div class="controls cal-controls">
           <div class="seg cal-seg" role="group" aria-label="Show">${MODES.map(([k, label]) => html`<button data-cal-mode=${k} aria-pressed=${v.mode === k ? 'true' : 'false'} @click=${() => { v.mode = k; draw(); }}>${label}</button>`)}</div>
-          <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; draw(); }}>${label}</button>`)}</div>
+          <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; saveZoom(k); draw(); }}>${label}</button>`)}</div>
           ${me ? html`<button class="btn small" data-only-mine aria-pressed=${onlyMine ? 'true' : 'false'} @click=${() => { v.onlyMine = !v.onlyMine; draw(); }}>Show only mine</button>` : nothing}
           <button class="btn" data-jump-down data-lab-setup aria-haspopup="dialog" aria-expanded=${v.setup ? 'true' : 'false'}
             title=${admin ? 'Mark a machine down or plan down time; the lab hours, schedule changes and machines that run unattended' : 'Machine down time and the lab hours'}
@@ -124,7 +130,7 @@ function labSetupDrawer(ctx, now) {
   // form is brought into view (its Machine box has the focus).
   if (go || focusForm) {
     setTimeout(() => {
-      const el = document.querySelector(focusForm ? '[data-down-form]' : '[data-downtime]');
+      const el = document.querySelector(focusForm ? '[data-down-form]' : go === 'hours' ? '[data-lab-hours]' : '[data-downtime]');
       if (el) el.scrollIntoView({ block: 'start' });
     }, 0);
   }
@@ -151,28 +157,44 @@ function labSetupDrawer(ctx, now) {
  */
 export function closeLabSetup(ui) {
   if (!ui.cal) return;
-  Object.assign(ui.cal, { setup: false, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null });
+  const back = ui.cal.returnTo === 'board' && ui.tab === 'calendar';
+  Object.assign(ui.cal, { setup: false, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null, added: null, returnTo: null });
+  if (back) ui.tab = 'board';
 }
 
 /** The colour key under the timeline: the common colours, then the rest behind "More". */
 function legend(mine, taskList) {
   const key = (cls, label) => html`<span class="cal-key-item"><span class="cal-swatch ${cls}" aria-hidden="true"></span>${label}</span>`;
   return html`<div class="cal-key" data-cal-key>
-    ${key('in_progress', 'In progress')}${key('waiting', 'Waiting')}${mine ? key('mine', 'Yours') : nothing}${key('risk', 'At risk')}${key('risk late', 'Late')}${key('down', 'Machine down')}${key('off', 'Closed')}
+    ${key('in_progress', 'In progress')}${mine ? key('mine', 'Yours') : key('waiting', 'Waiting')}${key('risk', 'At risk')}${key('risk late', 'Late')}${key('down', 'Down')}
     <details class="cal-key-more" data-cal-key-more><summary>More</summary><span class="cal-key-rest">
-      ${key('overrun', 'Over its estimate')}${key('paused', 'Paused')}${key('urgent', 'Urgent')}${key('noest', 'No estimate (?)')}
+      ${mine ? key('waiting', 'Waiting') : nothing}${key('off', 'Closed')}${key('overrun', 'Over its estimate')}${key('paused', 'Paused')}${key('urgent', 'Urgent')}${key('noest', 'No estimate (?)')}
       ${taskList ? html`<span class="cal-key-sep">Task List:</span>${key('mark overdue', 'Overdue')}${key('mark today', 'Due today')}${key('mark', 'Due later')}` : nothing}
       <span class="cal-key-note">At risk and Late are for the Needed by date.</span>
     </span></details>
   </div>`;
 }
 
-/** First zoom: close enough to read the blocks of the longest queue (hours for a few days of work, weeks for months). */
+/** This PC remembers the zoom last chosen here (a per-viewer convenience; nothing breaks without it). */
+const ZOOM_KEY = 'lqb-cal-zoom';
+function savedZoom() {
+  try { const z = localStorage.getItem(ZOOM_KEY); return ZOOMS.some(([k]) => k === z) ? z : null; } catch { return null; }
+}
+function saveZoom(z) {
+  try { localStorage.setItem(ZOOM_KEY, z); } catch { /* not kept: the default is used next time */ }
+}
+
+/**
+ * First zoom: the one last chosen on this PC, else close enough to read the blocks (Hours for a few days of work,
+ * otherwise Days). Weeks is never the default: its blocks are too narrow to read (A9 / B13); it stays one tap away.
+ */
 function autoZoom(f) {
+  const saved = savedZoom();
+  if (saved) return saved;
   const ends = MACHINES.map((m) => f.machines[m]).map((fm) => (fm.beyond ? f.end : fm.bookedUntil)).filter(Boolean);
   if (!ends.length) return 'days';
   const days = (Math.max(...ends.map((d) => d.getTime())) - parseDate(f.start).getTime()) / 86400000;
-  return days < 3 ? 'hours' : days < 21 ? 'days' : 'weeks';
+  return days < 3 ? 'hours' : 'days';
 }
 
 /** Position on the timeline of a moment: its day column, and the share of that day's shown span. */
@@ -284,7 +306,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const months = f.days.map((d, i) => ({ d, i })).filter(({ d, i }) => i === 0 || d.date.endsWith('-01'));
   const nowX = x(now);
   // A machine down with no back time gets room for its "N waiting · N at risk" line.
-  const lanes = machines.map((m) => ({ m, h: laneH + (f.machines[m].unknown && !big ? 26 : 0), fm: f.machines[m] }));
+  const lanes = machines.map((m) => ({ m, h: laneH + (f.machines[m].unknown && !big ? 50 : 0), fm: f.machines[m] }));
   const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH);
 
   const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off" style="left:${i * W}px;width:${W}px"></div>`));
@@ -317,8 +339,9 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
       const w = Math.max(b.running && k === 0 ? RUN_MIN_W : 4, x(s.end) - left);
       // Each day's piece of a job that runs over several days carries the label, when it is wide enough.
       const pad = !b.running && left < cover ? cover - left + 3 : 0;
-      const label = w - pad >= LABEL_MIN_W;
-      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
+      const label = w - pad >= LABEL_MIN_W || (onlyMine && w - pad >= 12);
+      const vlabel = label && w - pad < LABEL_MIN_W;
+      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
           ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
           style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px${pad ? `;padding-left:${pad}px` : ''}" @click=${() => open(b.id)}>
         ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
@@ -546,8 +569,16 @@ function downtimePanel(ctx, now, focusForm = false) {
     const problem = downProblem(entry, list, new Date());
     if (problem) { d.error = problem; draw(); return; }
     v.down = newDown(d.machine);
-    run(app.addDowntime(entry));
+    const saving = app.addDowntime(entry);
+    run(saving);
+    // Saved: say so where the form was, instead of showing an empty form again (A6).
+    Promise.resolve(saving).then(() => {
+      v.added = { machine: entry.machine, kind: entry.kind };
+      draw();
+      setTimeout(() => { const el = document.querySelector('[data-down-added]'); if (el) el.scrollIntoView({ block: 'nearest' }); }, 0);
+    }, () => {});
   };
+  const backToBoard = () => { closeLabSetup(ui); ui.tab = 'board'; draw(); };
   const confirmRemove = (e) => (v.confirmDown === e.id
     ? html`<span class="confirm" role="alertdialog" aria-label="Remove this down time?" data-confirm-id=${`remove-down-${e.id}`} data-return-to=${`[data-remove-down="${e.id}"]`} data-confirm-remove-down>Remove this down time?
         <button class="btn small danger" data-confirm-remove-down-btn=${e.id} @click=${() => { v.confirmDown = null; run(app.removeDowntime(e.id)); }}>Remove</button>
@@ -588,7 +619,13 @@ function downtimePanel(ctx, now, focusForm = false) {
         </details>
       </div>`;
     })}</div>
-    ${admin ? html`<div class="hours-add" data-down-form>
+    ${admin && v.added ? html`<div class="hours-add down-added" role="status" data-down-added>
+      <p><strong>${v.added.kind === 'now' ? `${v.added.machine} is marked down.` : `Down time planned for ${v.added.machine}.`}</strong>
+        ${v.added.kind === 'now' ? ' Its column on the board says so, with End down time.' : ''}</p>
+      ${v.returnTo === 'board' ? html`<div class="controls"><button class="btn small primary" data-back-to-board @click=${backToBoard}>Back to board</button>
+        <button class="btn small ghost" data-down-another @click=${() => { v.added = null; v.returnTo = null; draw(); }}>Mark another down…</button></div>` : nothing}
+    </div>` : nothing}
+    ${admin && !(v.added && v.returnTo === 'board') ? html`<div class="hours-add" data-down-form>
       <h4 class="sub-h">Mark a machine down</h4>
       <div class="controls">
         <label class="field">Machine<select name="downMachine" ?data-autofocus=${focusForm} .value=${d.machine} @change=${setD('machine')}>

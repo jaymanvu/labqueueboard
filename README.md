@@ -33,8 +33,11 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
 
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
   and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
-  a dark line shows now, with an hour scale in Hours and Days zoom and a short colour key underneath (In progress, Waiting,
-  At risk, Late, Machine down, Closed; **More** shows the rest). Blocks carry the job number; the name and time are in
+  a dark line shows now, with an hour scale in Hours and Days zoom and a short colour key underneath (In progress, Waiting
+  — Yours with **Show only mine** — At risk, Late, Down; **More** shows the rest). It opens on **Hours** for a few days of
+  work and otherwise **Days** (never Weeks, whose blocks are too narrow to read); the zoom last chosen is remembered on
+  that PC. **Show only mine** is pressed in ink, and then a narrow block still carries its job number, written up the
+  block. A machine down with no back time gets a taller row, so its lines stay inside it. Blocks carry the job number; the name and time are in
   the block's tooltip and in the one-machine view. A tap or click within 24 px of a narrow block opens it. Each machine
   shows **Booked until …** and its hours left (the TV shows the same line under each machine). A job that
   runs over several days is labelled on each day it is wide enough; a running job is drawn at least 24 px
@@ -75,7 +78,10 @@ The admin can mark a machine **Down now** (reason Maintenance / Calibration / Br
 an optional "back at" time) or add **planned down time** ahead (from – to). This is the first section of the Calendar
 View's **Lab hours & down time** drawer (the button shows "1 down" while a machine is down; a "machine is down" pop-up
 opens the drawer there). Each board column's **"⋯"** menu has **Mark down now…** and **Plan down time…** (both open the
-drawer on the form, with the focus in its Machine box) and **Open in Calendar** for that machine.
+drawer on the form, with the focus in its Machine box) and **Open in Calendar** for that machine. From the board, **Mark
+down now…** starts at the reason **Breakdown** (the usual one when a machine stops); once saved the drawer says
+"Atos C is marked down." with **Back to board** (where the column's red strip has End down time) and **Mark another
+down…**, and closing the drawer (× or Esc) goes back to the board too.
 
 - The board column, the team view's whole board and the TV say so plainly: **"Down — Calibration, back
   2:00 pm"** (or "back time not known"), and so do the person's own cards in My tasks. Planned down time shows under
@@ -89,8 +95,9 @@ drawer on the form, with the focus in its Machine box) and **Open in Calendar** 
   down windows; in All machines a red **Down** badge sits by the machine name.
 - Each machine lists its **past down time** (when, how long, reason, note) in the panel.
 - **Time worked leaves down time out.** A job In progress on a machine that is down is not being worked on: its
-  card says **"Stopped — machine down"** (with what is left of it, or how far over it is) on the board, My tasks,
-  the TV and the calendar, and it doesn't run further over while down. One rule (`actualMinutes` in
+  card says **"Stopped — machine down"** (with what is left of it, or how far over it is) on the board, My tasks and
+  the calendar (on the TV a grey **Stopped** chip and edge in place of In progress, with the time in plain text: red is
+  kept for the Down box and Finish unknown, and "… h of work waiting for it" is neutral), and it doesn't run further over while down. One rule (`actualMinutes` in
   `src/core/time.js`, with the down time list and the lab hours) gives time left, "over by", and the actual time
   written into History (and so Stats and the History estimate) when work is finished: only the machine's lab working
   hours count (see Lab hours, and **Runs unattended**), never down time. Records folded earlier keep the time they were
@@ -121,10 +128,16 @@ type the number in "**N of M parts done**" (in the card panel, and on the Runnin
 members can only do this on their own running tasks. A progress bar shows on board cards, My tasks, the
 whole board, the TV's running card and the calendar block.
 
-Once parts done are recorded, time left is **estimate × (1 − parts done / parts)** instead of the estimate
-minus the time worked; with none recorded (or 0) it falls back to the time worked as before. A job that has
-run past its estimate but still has parts to do reads "over by 20 min · 10 min left". Progress is kept
-while a job is paused. At N of N the card says **All 8 parts done** (with **Mark complete** on the admin board card);
+Once parts done are recorded, time left comes from the job's **real rate**: time worked ÷ parts done × parts still
+to do (2 parts in 2 h 12 min with 5 to go reads "5 h 30 min left"); with parts recorded but no time worked yet it is
+the estimate's share of the parts still to do, and with none recorded (or 0) it falls back to the estimate minus the
+time worked. A running job always says **one** number: "N left", or "over by N" when no parts are recorded (or every
+part is done) and it has run past its estimate — never both. The board, My tasks, the card panel ("Estimate 24 min ·
+1 h 6 min a part so far"), the TV, the column totals and the Calendar forecast all use this one rule
+(`timeLeft` in `src/core/estimate.js`, words from `leftText` in `src/views/shared.js`). Progress, and the rate, are
+kept while a job is paused. A running job that has worked more than 1.5 × its estimate gets a quiet amber **Over**
+flag (the lowest of the one-flag order, after Late, At risk, Urgent, Overdue / Due today) on the board, the whole
+board and the TV; it is not added to the column's "at risk" count, which stays about Needed by dates. At N of N the card says **All 8 parts done** (with **Mark complete** on the admin board card);
 the job stays In progress until someone marks it complete. The hours and time left say how they are worked out when
 you hover over them.
 
@@ -132,6 +145,9 @@ you hover over them.
 
 A search box sits in the admin header and the team header. **Ctrl+K** (or **/** when you aren't typing in a
 box) puts the cursor in it. It finds:
+
+Results show a status chip only when it stands out (In progress, Paused, Done, and Late / At risk); Waiting and To do
+are read out but not drawn. On a touch screen the "Ctrl K" hint is hidden.
 
 - **On the board** — live machine tasks, by job number, part name, reason, Requested by, the assignee's name or
   the machine;
@@ -217,6 +233,10 @@ title), machine, person and **Finished** (Last 12 months, This month, Last month
 a filter is set. The totals (finished, estimated, actual) are one line under the title. A row opens its record in the
 drawer.
 
+- Clarity round 1: the machine filter is called **Queue** ("All queues", since it includes the Task List; Stats keeps
+  "All machines", which is all it covers), the count says its period ("88 finished · last 12 months", and Stats says
+  "Jobs completed · last 12 weeks"), and a Task List row's "Due 29 Nov / done 1 Dec (2 days late)" is on two lines in the
+  Actual column instead of running across two columns.
 - The **In estimates** column is quiet unless a record needs a look: a counted record shows nothing (screen readers
   hear "Counted"), a left-out one says so in grey, and a flagged one carries the one amber marker. **Don't count** /
   **Count it** shows on the row when it is hovered or has the keyboard focus (always on touch screens).
@@ -291,25 +311,42 @@ housekeeping every PC runs (and before it is moved into History), so a series ne
 ## Board, card panel and menus (1.2 layout)
 
 - **Board columns** are quiet: the machine, its hours left, one count line ("1 running · 21 waiting", with the coloured
-  "1 late · 2 at risk" filter) and a "⋯" menu. A **Now** section holds the running and paused cards (a coloured left edge:
-  blue running, grey paused, red stopped while the machine is down; time left and a progress bar once parts are recorded).
-  **Waiting** jobs are one line each: place in line, job · part, parts · reason (and a paperclip count when files are linked),
-  at most one flag (Late, then At risk, then Urgent, then Overdue / Due today), the time, and the assignee's initial. Blue
-  only means running; red is late or down; amber is at risk. Primary buttons are near-black.
+  "1 late · 2 at risk" filter, about Needed by dates) and a "⋯" menu. A **Now** section holds the running and paused
+  cards (a coloured left edge: blue running, grey paused, red stopped while the machine is down; time left — one number,
+  see Parts done — and a progress bar once parts are recorded). **Waiting** jobs are one line each: place in line, job ·
+  part, parts · reason (and a paperclip count when files are linked: it opens the card at its **Files**), at most one flag
+  (Late, then At risk, then Urgent, then Overdue / Due today, then **Over** — a running job past 1.5 × its estimate), the
+  time, and the assignee's initial. Blue only means running; red is late or down; amber is at risk or over. Primary
+  buttons are near-black.
+- **A new lab's empty board** shows **Set up your lab**: Add the people who use the lab (People & reasons), Add your
+  jobs and their times (Job library), Check the lab hours (opens the Calendar's drawer at Lab hours). Each step ticks
+  itself off (more than one person, a job other than 0000, lab hours saved) and the list goes once all are done or a
+  machine task is added. The admin's name chip shows a small gear: Lab setup is in that menu.
 - **A card's "⋯" menu** (shown on hover or keyboard focus; always on touch screens): Open details, Start (Pause / Resume /
-  Mark complete on running work), Assign to…, Mark urgent, Move up, Move down, Move to top, Move to machine…, Delete… (it
-  asks first, in the menu). Move up / Move down keep the menu open to press again; **Alt+↑ / Alt+↓** on a card does the same.
-  Drag and drop still works (a grip shows on hover).
+  Mark complete on running work), Assign to…, Mark urgent, Move up, Move down, Move to top (waiting cards only: running
+  and paused work isn't in the line, so its menu leaves them out), Move to machine…, Delete… (it asks first, in the menu).
+  Move up / Move down keep the menu open to press again; **Alt+↑ / Alt+↓** on a card does the same. Drag and drop still
+  works (a grip shows on hover). **Mark complete** from the board shows a note at the bottom, "2238 · Gear marked complete
+  · **Undo** · **Done today**" (Undo puts it back as it was; Done today scrolls to the column's list), for 10 seconds.
 - **The card panel** is a drawer on the right: where the card is, its title, a status block (time left, how it was worked
-  out, parts done with − / +, **Mark complete** and Pause / Start / Resume), then its fields — Status, Assigned to, Machine,
-  Needed by, Requested by, Due, Urgent (the admin clicks one to change it in place; everyone else sees text) — then
+  out — "Estimate 24 min · 1 h 6 min a part so far" — parts done with − / +, and the actions: on a waiting card **Start**
+  is the primary button and Mark complete the quiet one; on running or paused work **Mark complete** is primary), then its
+  fields — Status, Assigned to, Machine, Needed by (Late / At risk on its own line under the date: "At risk: expected Tue
+  15 Dec"), Requested by, Due, Urgent (the admin clicks one to change it in place; everyone else sees text) — then
   Description, Files (each with Open and a "⋯" for Show in folder and Remove link…), Activity and Comments. Its "⋯" holds
   Rename… and Delete…. History records open in the same kind of drawer, read-only.
+- **Who is saving, on a shared PC**: the drawer says it once, "Using this PC: Alex · Not you? Switch", in its sticky
+  header, so it stays in sight beside every action however far the drawer is scrolled (it used to be repeated as
+  "Recorded as" and "Commenting as"); Switch opens the name picker straight away and keeps the card open for the next
+  person, with their own comment draft. On touch screens every control in the drawer is at least 48 px (parts − / + 56 px).
+- **"New"** is a small word beside the title, shown only when, since you last opened the card, someone else gave it to
+  you or commented on it **in the last two days** (`NEW_FOR_MS` in `src/app/app.js`), so a first use or a holiday doesn't
+  mark every card.
 
 ## Other screens (1.2 layout, pass 2)
 
 The rest of the app uses the board's quiet language: neutral surfaces, one type scale, near-black primary buttons,
-colour only for attention (blue running, red late / down, amber at risk), at most one flag per row, controls behind
+colour only for attention (blue running, red late / down, amber at risk / over), at most one flag per row, controls behind
 "⋯" or shown on hover / focus (always shown on touch screens), and explanations behind "?" (hover, or Tab to it).
 
 - **Task List** — each person is a column of quiet rows like the board's waiting rows: a round **Mark complete**
@@ -321,20 +358,32 @@ colour only for attention (blue running, red late / down, amber at risk), at mos
   folded under "Done N" until opened, with Reopen.
 - **Calendar View** — the timeline, a short key and one **Lab hours & down time** button (`data-lab-setup`,
   also `data-jump-down`); the drawer holds Machine down time, Lab hours, Runs unattended and Schedule changes, with
-  links to each section. Esc or a click beside it closes it and the focus goes back to the button.
+  links to each section. Esc or a click beside it closes it and the focus goes back to the button (or, when it was
+  opened from a board column, the board). Default zoom: see Calendar View.
 - **History** and **Stats** — see their sections above.
 - **Job library** — "Find a job" and **Add job** at the top right; the notes are behind "?". Each job is a card with
-  its machine groups as rows; Edit and Delete are quiet buttons.
+  its machine groups as rows ("3 min a part · no setup"); what the History switch would do is behind a "?" beside the
+  history figure, with **Update entered time to …** left in sight; Edit and Delete are quiet buttons.
 - **People & reasons** — rows with the person's initial and open work; Remove (and a reason's ↑ / ↓) show on hover or
   focus; one "Add a person" / "Add a reason" box with **Add**.
 - **Settings** — sections with a label on the left: Data folder (and backup status), Restore from a backup, Admin
   PIN, Storage.
-- **Add task** — Machine, Job number, Quantity, Reason and Assign to, then **More details** (Due date, Needed by,
-  Requested by, Description; it opens by itself when one of them is filled in, and says which are filled in when
-  folded), then the estimate. **Add Task List item**, **Who are you?**, **This PC** (close ×, the pop-up list behind
-  "?"), the PIN screens and first-run setup use the same spacing, inputs and buttons.
-- **TV** — same layout and sizes; running cards have a blue left edge, paused ones grey, "Over by" is no longer
-  amber, and each row and card shows at most one flag (Late, At risk, Urgent, then Overdue / Due today).
+- **Add task** — Machine, Job number (the job's times in plain words: "3 min a part · no setup"), Quantity, Reason and
+  Assign to, then **More details** (Due date, Needed by, Requested by, Description; it opens by itself when one of them
+  is filled in, and says which are filled in when folded), then the **Estimate**. Past runs are mentioned only when they
+  differ a lot from the job's times (1.5× or more either way) and aren't already used: one amber line, "Past runs took
+  about 2× longer (4 runs) · use 48 min?", where the link fills in the override. **Add Task List item**, **Who are
+  you?**, **This PC** (close ×, the pop-up list behind "?"), the PIN screens and first-run setup use the same spacing,
+  inputs and buttons.
+- **Team whole board** (My tasks / Whole board) — read-only, in the admin board's quiet rows: a **Now** section (status
+  edge, "6 h 36 min left" or "Paused · 24 min left", progress bar) and **Waiting** rows (place, job · part, parts ·
+  reason, one flag, time, initial). Your own rows are in bold with a dark initial (no blue fill); every row is one tap
+  target at least 44 px tall.
+- **TV** — same layout and sizes; running cards have a blue left edge, paused ones are a single line ("1513 · Lever ·
+  Paused · 24 min left · Jordan"), and each row and card shows at most one flag (Late, At risk, Urgent, Overdue / Due
+  today, then an amber **Over** chip for a big overrun). A column always keeps at least two Up next rows: when the cards
+  above leave no room, they drop their detail line first. The header's late jobs are a line of their own, larger and
+  short ("Late: 2894 Bracket — Atos Q, 6th"; "Overdue: …"), with the Task List count grey on the line above.
 
 ## Keyboard and screen readers
 

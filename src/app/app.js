@@ -28,6 +28,9 @@ function flattenHistory(docs) {
  * App state from live subscriptions, plus the actions each role may take.
  * @param {{store, me: {userId: string}, role: 'admin'|'team'|'tv', now?: () => Date}} opts
  */
+/** How long a new comment or assignment is marked New for its assignee (until they open the card). */
+export const NEW_FOR_MS = 2 * 86400000;
+
 export function createApp({ store, me, role, now = () => new Date() }) {
   const listeners = new Set();
   let state = {
@@ -697,18 +700,25 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!me.userId) return;
       await upsert(`seen/${me.userId}`, { tasks: { [taskId]: iso() } });
     },
-    /** True when the card is assigned to the current person and changed for them since they last opened it. */
+    /**
+     * True when the card is assigned to the current person and, since they last opened it, someone else put it on their
+     * list or commented on it within the last NEW_FOR_MS (two days). Older news isn't shown as New: on the first use of a
+     * PC, or after a holiday, every card would otherwise say New and the word would mean nothing (B8).
+     */
     isUnread(taskId) {
       const t = state.tasks.find((x) => x.id === taskId);
       if (!t || !me.userId || t.assignee !== me.userId) return false;
       const seenAt = (state.seen[me.userId] || {})[taskId];
+      const recent = new Date(now().getTime() - NEW_FOR_MS).toISOString();
+      const after = seenAt && seenAt > recent ? seenAt : recent;
+      const commented = state.comments.some((c) => c.taskId === taskId && c.by !== me.userId && c.at > after);
       // Never opened: new only if someone else put it on their list (not an item they added themselves).
       if (!seenAt) {
-        return (t.createdBy !== me.userId && (t.assignedBy ?? t.createdBy) !== me.userId)
-          || state.comments.some((c) => c.taskId === taskId && c.by !== me.userId);
+        const given = t.createdBy !== me.userId && (t.assignedBy ?? t.createdBy) !== me.userId;
+        return (given && (t.assignedAt || t.createdAt || '') > recent) || commented;
       }
-      if (t.assignedAt && t.assignedAt > seenAt && t.assignedBy !== me.userId) return true;
-      return state.comments.some((c) => c.taskId === taskId && c.by !== me.userId && c.at > seenAt);
+      if (t.assignedAt && t.assignedAt > after && t.assignedBy !== me.userId) return true;
+      return commented;
     },
 
     // ---- team ----

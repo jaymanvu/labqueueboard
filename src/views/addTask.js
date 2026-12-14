@@ -103,16 +103,17 @@ export function deriveAddForm(state, f) {
     : { minutes: override, source: override ? 'override' : 'entered' };
   let math = 'Enter a job, its time per part and a quantity.';
   if (est.source === 'override' && est.minutes) math = 'Set by hand for this task only.';
-  else if (est.source === 'history') math = `Entered ${fmtMinutes(entered)} × ${stats.ratio.toFixed(2)} (median of the last ${stats.n} tasks of this job on ${GROUP_LABEL[group]})`;
+  else if (est.source === 'history') math = `${fmtMinutes(entered)} from the job's times × ${stats.ratio.toFixed(2)}, the median of its last ${stats.n} runs on ${GROUP_LABEL[group]}`;
   else if (entered != null) {
     const t = timesFor(job, f.machine);
     math = `${t.setupMin ? `${t.setupMin} min setup + ` : ''}${parts} parts × ${t.minPerPart} min`;
   }
-  const histLine = needs === 'ok' && entered != null
-    ? (stats.n >= HISTORY_MIN
-      ? `Entered ${fmtMinutes(entered)} · History ${fmtMinutes(Math.round(entered * stats.ratio))} (${stats.n} tasks) · using ${est.source === 'history' ? 'History' : 'Entered'}`
-      : `History: ${stats.n} of ${HISTORY_MIN} tasks so far · using Entered`)
-    : '';
+  // Past runs are only mentioned when they differ a lot from the job's times and aren't already used (A5).
+  const histMin = stats.n >= HISTORY_MIN && stats.ratio ? Math.round((entered || 0) * stats.ratio) : null;
+  const far = histMin != null && (stats.ratio >= 1.5 || stats.ratio <= 2 / 3);
+  const histLine = needs === 'ok' && entered != null && far && est.source === 'entered'
+    ? { min: histMin, words: `Past runs took about ${stats.ratio >= 1.5 ? `${stats.ratio >= 2 ? `${Math.round(stats.ratio)}×` : `${Math.round((stats.ratio - 1) * 100)}%`} longer` : `${Math.round((1 - stats.ratio) * 100)}% less`} (${stats.n} runs)` }
+    : null;
   return { jobNumber, existing, needs, needsCavities, general, group, job, errors, parts, est, math, histLine };
 }
 
@@ -167,8 +168,7 @@ export function addTaskDialog(ctx) {
 
       ${d.needs === 'ok' ? html`<div class="note known" data-job-summary>
         <strong>${d.jobNumber} · ${d.existing.partName} · ${cavitiesText(d.existing)}</strong>
-        <span>${d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos (Q and C)'}: ${times.minPerPart} min/part · setup ${times.setupMin ? `${times.setupMin} min` : 'blank (0)'}</span>
-        ${d.histLine ? html`<span>${d.histLine}</span>` : nothing}</div>` : nothing}
+        <span>${d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos (Q and C)'}: ${times.minPerPart} min a part · ${times.setupMin ? `${times.setupMin} min setup` : 'no setup'}</span></div>` : nothing}
 
       ${d.needs === 'missing-time' ? html`<div class="note missing" data-missing>
         <strong>Job ${d.jobNumber} (${d.existing.partName}) has no ${d.needsCavities ? `cavities or ${groupLabel} time` : `${groupLabel} time`} yet</strong>
@@ -177,7 +177,7 @@ export function addTaskDialog(ctx) {
           ${d.needsCavities ? cavField : nothing}
           ${d.needsCavities ? html`<span></span>` : nothing}
           <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
-          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="blank = 0" .value=${f.setup} @input=${set('setup')}></label>
+          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="none" .value=${f.setup} @input=${set('setup')}></label>
         </div></div>` : nothing}
 
       ${d.needs === 'ok' && d.needsCavities ? html`<div class="note missing" data-missing-cavities>
@@ -192,7 +192,7 @@ export function addTaskDialog(ctx) {
           <label class="field">Part name<input name="partName" placeholder="required" .value=${f.partName} @input=${set('partName')}></label>
           ${cavField}
           <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
-          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="blank = 0" .value=${f.setup} @input=${set('setup')}></label>
+          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="none" .value=${f.setup} @input=${set('setup')}></label>
         </div>
         <span>Parts per shot starts equal to cavities; change it on the job later for a blocked cavity.</span></div>` : nothing}
 
@@ -218,8 +218,10 @@ export function addTaskDialog(ctx) {
       ${f.reason === OTHER_REASON ? html`<label class="big-field">Describe the reason<input name="reasonOther" .value=${f.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
       ${moreDetails(f, set, draw)}
       <div class="est-box" data-est-box>
-        <div class="row"><span class="muted">Estimated time · ${d.est.source === 'history' ? 'from History' : d.est.source === 'override' ? 'set by hand' : 'from Entered times'}</span><span class="big" data-est-text>${fmtMinutes(d.est.minutes)}</span></div>
+        <div class="row"><span class="muted">Estimate${d.est.source === 'history' ? ' · from past runs' : d.est.source === 'override' ? ' · set by hand' : ''}</span><span class="big" data-est-text>${fmtMinutes(d.est.minutes)}</span></div>
         <div class="muted" data-est-math>${d.math}</div>
+        ${d.histLine ? html`<div class="est-hist t-risk" data-est-history>${d.histLine.words} ·
+          <button class="link-btn" data-use-history @click=${() => { f.override = String(d.histLine.min); draw(); }}>use ${fmtMinutes(d.histLine.min)}?</button></div>` : nothing}
         <label class="row muted est-override">Override for this task only<span class="unit-input"><input name="override" inputmode="numeric" placeholder="—" .value=${f.override} @input=${set('override')}><span aria-hidden="true">min</span></span></label>
       </div>
       <div class="form-error" role="alert" data-form-error>${f.saveError || (shown ? shown[1] : '')}</div>

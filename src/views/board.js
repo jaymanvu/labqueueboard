@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { MACHINES, STATUS_LABEL, OPEN_LABEL } from '../core/constants.js';
+import { MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB } from '../core/constants.js';
 import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
@@ -8,9 +8,9 @@ import { estimateFor, timeLeft, queueMinutes, progressOf } from '../core/estimat
 import { dueState } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, forecastFor, progressBar, downLine, LEFT_TITLE, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount } from './shared.js';
+import { liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, forecastFor, progressBar, downLine, LEFT_TITLE, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
-import { openDownForm, leaveCalendar, showMachine } from './calendar.js';
+import { openDownForm, leaveCalendar, showMachine, openLabSetup } from './calendar.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
 
@@ -93,13 +93,14 @@ function revealMoveTime(m) {
   }, 0);
 }
 
-/** At most one flag on a board row, by priority: Late > At risk > Urgent > Overdue / Due today. */
-export function oneFlag(state, t, risk) {
+/** At most one flag on a board row, by priority: Late > At risk > Urgent > Overdue / Due today > Over (a big overrun). */
+export function oneFlag(state, t, risk, over = false) {
   if (risk) return html`<span class="flag ${risk.state === 'late' ? 'late' : 'risk'}" data-risk=${risk.state} title=${riskText(risk)}>${riskLabel(risk)}</span>`;
   if (t.urgent) return html`<span class="flag urgent" data-urgent-flag>Urgent</span>`;
   const ds = dueState(t, todayIso(), state.completions);
   if (ds === 'overdue') return html`<span class="flag late" data-due-tag="overdue">Overdue</span>`;
   if (ds === 'today') return html`<span class="flag due" data-due-tag="today">Due today</span>`;
+  if (over) return html`<span class="flag risk" data-big-over title="Running more than half again over its estimate">Over</span>`;
   return nothing;
 }
 
@@ -107,6 +108,36 @@ export function oneFlag(state, t, risk) {
 function topOfGroup(q, t) {
   const same = q.filter((x) => x.status === 'waiting' && Boolean(x.urgent) === Boolean(t.urgent));
   return same.length && same[0].id !== t.id ? same[0].id : null;
+}
+
+/**
+ * Mark complete from the board: the card leaves its column, so a short note says so with Undo (Reopen) and a link to
+ * the column's Done today list, which may be off screen (A2).
+ */
+export function completeWithUndo(ctx, t) {
+  const { app, ui, run, draw } = ctx;
+  const note = { id: t.id, machine: t.machine, title: titleOf(app.state, t), prev: t.status };
+  ui.undoDone = note;
+  run(app.setStatus(t.id, 'done'));
+  clearTimeout(completeWithUndo.timer);
+  completeWithUndo.timer = setTimeout(() => { if (ui.undoDone === note) { ui.undoDone = null; draw(); } }, 10000);
+}
+
+/** The "2238 · Gear marked complete · Undo · Done today" note after Mark complete on the board. */
+function undoNote(ctx) {
+  const { app, ui, run, draw } = ctx;
+  const n = ui.undoDone;
+  if (!n) return nothing;
+  const done = app.state.tasks.find((t) => t.id === n.id);
+  if (!done || !isDone(done, app.state.completions).done) return nothing;
+  const showDone = () => {
+    ui.undoDone = null; draw();
+    setTimeout(() => { const el = document.querySelector(`[data-col="${n.machine}"] [data-done]`); if (el) el.scrollIntoView({ block: 'center' }); }, 0);
+  };
+  return html`<div class="toast undo-toast" role="status" data-undo-toast><span><strong>${n.title}</strong> marked complete</span>
+    <button class="link-btn" data-undo-complete @click=${() => { ui.undoDone = null; run(app.setStatus(n.id, n.prev || 'waiting')); }}>Undo</button>
+    <button class="link-btn" data-show-done @click=${showDone}>Done today</button>
+    <button class="icon-x" aria-label="Close" data-undo-close @click=${() => { ui.undoDone = null; draw(); }}>×</button></div>`;
 }
 
 /** A card's "⋯" menu: Open details, Start / Pause / Resume, Assign to…, Mark urgent, Move up / down / to top, Move to machine…, Delete…. */
@@ -138,10 +169,10 @@ function cardMenu(ctx, t, q, name) {
   const confirming = ui.confirmDelete === t.id;
   const statusItems = t.status === 'in_progress'
     ? [{ label: 'Pause', icon: ico('pause'), attr: 'data-menu-status', value: 'paused', onSelect: () => run(app.setStatus(t.id, 'paused')) },
-      { label: 'Mark complete', icon: ico('check'), attr: 'data-menu-status', value: 'done', onSelect: () => run(app.setStatus(t.id, 'done')) }]
+      { label: 'Mark complete', icon: ico('check'), attr: 'data-menu-status', value: 'done', onSelect: () => completeWithUndo(ctx, t) }]
     : t.status === 'paused'
       ? [{ label: 'Resume', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress', onSelect: () => run(app.setStatus(t.id, 'in_progress')) },
-        { label: 'Mark complete', icon: ico('check'), attr: 'data-menu-status', value: 'done', onSelect: () => run(app.setStatus(t.id, 'done')) }]
+        { label: 'Mark complete', icon: ico('check'), attr: 'data-menu-status', value: 'done', onSelect: () => completeWithUndo(ctx, t) }]
       : [{ label: 'Start', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress', onSelect: () => run(app.setStatus(t.id, 'in_progress')) }];
   const top = waiting ? topOfGroup(q, t) : null;
   const extra = confirming ? html`<div class="menu-confirm confirm" role="alertdialog" aria-label=${`Delete ${name}?`} data-confirm-id=${`delete-${t.id}`} data-return-to="data-delete">
@@ -155,9 +186,12 @@ function cardMenu(ctx, t, q, name) {
     { label: 'Assign to…', icon: ico('user'), attr: 'data-assign-menu', sub: t.assignee ? nameOf(state, t.assignee) : OPEN_LABEL, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'assign') },
     { label: t.urgent ? 'Remove urgent' : 'Mark urgent', icon: ico('flag'), attr: 'data-urgent', aria: `Urgent: ${name}`, checked: Boolean(t.urgent), onSelect: () => run(app.toggleUrgent(t.id)) },
     'sep',
-    { label: 'Move up', icon: ico('arrow'), attr: 'data-up', aria: `Move ${name} up`, sub: 'Alt ↑', keepOpen: true, disabled: !waiting || !canMove(q, t.machine, t.id, -1), onSelect: () => run(app.move(t.id, -1)) },
-    { label: 'Move down', icon: ico('down'), attr: 'data-down', aria: `Move ${name} down`, sub: 'Alt ↓', keepOpen: true, disabled: !waiting || !canMove(q, t.machine, t.id, 1), onSelect: () => run(app.move(t.id, 1)) },
-    { label: 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
+    // Running and paused work isn't in the waiting line, so it has no Move up / down / to top (A11).
+    ...(waiting ? [
+      { label: 'Move up', icon: ico('arrow'), attr: 'data-up', aria: `Move ${name} up`, sub: 'Alt ↑', keepOpen: true, disabled: !canMove(q, t.machine, t.id, -1), onSelect: () => run(app.move(t.id, -1)) },
+      { label: 'Move down', icon: ico('down'), attr: 'data-down', aria: `Move ${name} down`, sub: 'Alt ↓', keepOpen: true, disabled: !canMove(q, t.machine, t.id, 1), onSelect: () => run(app.move(t.id, 1)) },
+      { label: 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
+    ] : []),
     { label: 'Move to machine…', icon: ico('move'), attr: 'data-machine-menu', sub: t.machine, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'machine') },
     'sep',
     { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } },
@@ -165,7 +199,7 @@ function cardMenu(ctx, t, q, name) {
 }
 
 /** "New" (a comment or newly assigned since you last opened it): a small dot, named for screen readers. */
-const unreadDot = (app, t) => (app.isUnread(t.id) ? html`<span class="newdot" data-unread title="New comment or newly assigned to you since you last opened it"><span class="sr-only">New</span></span>` : nothing);
+const unreadDot = (app, t) => (app.isUnread(t.id) ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing);
 
 /** Alt+↑ / Alt+↓ on a card moves it in its queue (as Move up / Move down do). */
 const altMove = (ctx, t) => (e) => {
@@ -191,15 +225,16 @@ function nowCard(ctx, t, est, q, now, risk) {
   const pausedAt = t.status === 'paused' ? since(t) : null;
   const stateWords = stopped ? STOPPED_WORDS : running ? 'Running' : `Paused${pausedAt ? ` since ${pausedLabel(pausedAt, now)}` : ''}`;
   const p = progressOf(t);
+  const over = bigOver(left, est(t));
   return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''}" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
-      <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
-    <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t)}</div>
+      <div class="right">${oneFlag(state, t, risk, over)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
+    <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>
     ${runState({ running, stopped, left, words, est: fmtMinutes(est(t)), label: stateWords })}
     ${p ? html`<div class="prog">${progressBar(t, { words: false })}<span class="prog-words">${p.done} of ${p.of} parts</span></div>` : nothing}
     ${running && p && p.of > 0 && p.done >= p.of ? html`<div class="all-parts-done" data-all-parts-done>All ${p.of} parts done —
-      <button class="btn small complete-sm" data-all-done-complete @click=${() => run(app.setStatus(t.id, 'done'))}>Mark complete</button></div>` : nothing}
+      <button class="btn small complete-sm" data-all-done-complete @click=${() => completeWithUndo(ctx, t)}>Mark complete</button></div>` : nothing}
     ${cardMenu(ctx, t, q, name)}
   </article>`;
 }
@@ -232,7 +267,7 @@ function row(ctx, t, est, q, pos, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}</div>
-      <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t)}</div></div>
+      <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
     <div class="rside">${oneFlag(state, t, risk)}<span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
@@ -252,12 +287,36 @@ function columnMenu(ctx, m, { down, flagged, only }) {
   const toCal = (fn) => { leaveCalendar(ui); fn(); ui.tab = 'calendar'; draw(); };
   return html`${menuTrigger(ctx, id, { attr: 'data-col-menu', value: m, label: `${m}: down time, calendar and filter`, content: ico('kebab') })}
     ${menuList(ctx, id, [
-      down ? null : { label: 'Mark down now…', icon: ico('wrench'), attr: 'data-mark-down', value: m, aria: `Mark ${m} down…`, onSelect: () => toCal(() => openDownForm(ui, m)) },
-      { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => { openDownForm(ui, m); ui.cal.down.kind = 'planned'; }) },
+      down ? null : { label: 'Mark down now…', icon: ico('wrench'), attr: 'data-mark-down', value: m, aria: `Mark ${m} down…`, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true })) },
+      { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true, kind: 'planned' })) },
       { label: 'Open in Calendar', icon: ico('cal'), attr: 'data-open-cal', value: m, onSelect: () => toCal(() => showMachine(ui, m)) },
       'sep',
       { label: 'Show only late / at risk', icon: ico('filter'), attr: 'data-risk-menu', value: m, checked: only, disabled: !flagged, onSelect: () => { ui.riskOnly = only ? null : m; draw(); } },
     ], { cls: 'col-menu', label: `${m} queue` })}`;
+}
+
+/**
+ * A new lab's empty board: "Set up your lab" — People, Jobs and Lab hours, each ticked off by itself once done, with a
+ * button to each place (they are otherwise only in the name menu and the Calendar's drawer) (A1).
+ */
+export function setupSteps(state) {
+  return [
+    { key: 'people', label: 'Add the people who use the lab', done: state.people.filter((p) => p.active !== false).length > 1, tab: 'people', go: 'People & reasons' },
+    { key: 'jobs', label: 'Add your jobs and their times', done: [...state.jobs.keys()].some((k) => k !== GENERAL_JOB), tab: 'jobs', go: 'Job library' },
+    { key: 'hours', label: 'Check the lab hours', done: Boolean(state.hoursDoc), tab: 'calendar', go: 'Lab hours' },
+  ];
+}
+function setupChecklist(ctx, live) {
+  const { app, ui, draw } = ctx;
+  const steps = setupSteps(app.state);
+  if (live.some((t) => MACHINES.includes(t.machine)) || steps.every((x) => x.done)) return nothing;
+  const go = (x) => { leaveCalendar(ui); ui.tab = x.tab; if (x.key === 'hours') openLabSetup(ui, 'hours'); draw(); };
+  return html`<section class="setup-list" data-setup-list aria-label="Set up your lab">
+    <h2>Set up your lab</h2><p class="muted">Then add your first task with <strong>Add task</strong>. These are also in the menu under your name.</p>
+    <ol>${steps.map((x) => html`<li class=${x.done ? 'done' : ''} data-setup-step=${x.key} ?data-done=${x.done}>
+      <span class="tick" aria-hidden="true">${x.done ? ico('check', 14) : nothing}</span><span class="grow">${x.label}${x.done ? html`<span class="sr-only"> (done)</span>` : nothing}</span>
+      <button class="btn small ${x.done ? 'ghost' : ''}" data-setup-go=${x.key} @click=${() => go(x)}>${x.go}</button></li>`)}</ol>
+  </section>`;
 }
 
 /** Admin board: three queues ("Now", then the waiting line), plus each queue's Done today list. */
@@ -273,7 +332,7 @@ export function boardView(ctx) {
   const mt = ctx.ui.moveTime;
   const moving = mt ? live.find((t) => t.id === mt.id) : null;
   if (moving) revealMoveTime(mt);
-  return html`<div class="board admin-board">${MACHINES.map((m) => {
+  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}<div class="board admin-board">${MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const done = doneNow.filter((t) => t.machine === m);
     const shown = q.filter((t) => !moving || t.id !== moving.id).map((t) => ({ t, pending: false }));

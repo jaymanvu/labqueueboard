@@ -23,6 +23,14 @@ export function itemDoneText(r) {
   return `Due ${shortDay(r.dueDate)} · done ${shortDay(doneDay)} (${late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : 'in time'})`;
 }
 
+/** The same words on two lines, so they stay inside the Actual column: "Due 18 Dec" / "done 21 Dec (3 days late)" (A10). */
+function itemDoneLines(r) {
+  const words = itemDoneText(r);
+  const cut = words.indexOf(' · ');
+  if (cut < 0) return words;
+  return html`<span class="nowrap">${words.slice(0, cut)}</span><span class="line-sep"> · </span><span class="nowrap line-2">${words.slice(cut + 3)}</span>`;
+}
+
 /** Actual minus estimated, in h and min like the times beside it: "+1 h 52 min", "−12 min". */
 export const diffText = (d) => `${d > 0 ? '+' : '−'}${fmtMinutes(Math.abs(d))}`;
 
@@ -72,14 +80,14 @@ export function historyView(ctx) {
   return html`<section class="panel hist">
     <div class="screen-head"><div><div class="cal-title"><h2>History</h2>
         <span class="q" tabindex="0" role="note" aria-label="About History">?<span class="tip" role="tooltip">The last 12 months. Older finished tasks are in the server-folder backup. Click a row for its details.</span></span></div>
-      <p class="screen-sub stats-line" data-hist-summary><span class="stat-inline" data-stat><strong>${rows.length}</strong> finished</span>
+      <p class="screen-sub stats-line" data-hist-summary><span class="stat-inline" data-stat><strong>${rows.length}</strong> finished <span class="period-label" data-hist-period>· ${range ? range.label : 'last 12 months'}</span></span>
         ${machineRows ? html`<span class="dotsep" aria-hidden="true">·</span><span class="stat-inline" data-stat><strong>${(est / 60).toFixed(1)} h</strong> estimated</span>
         <span class="dotsep" aria-hidden="true">·</span><span class="stat-inline" data-stat><strong>${(act / 60).toFixed(1)} h</strong> actual${pct === null ? '' : ` (${pct >= 0 ? '+' : ''}${pct}%)`}</span>` : nothing}</p></div>
       <div class="screen-acts"><button class="btn" data-export @click=${exportCsv}>${ico('download')} ${range ? `Export CSV (${range.label})` : 'Export CSV'}</button></div>
     </div>
     <div class="filter-bar" role="group" aria-label="Filter History">
       <label class="fb-field fb-search">${ico('search', 14)}<input name="hJob" autocomplete="off" aria-label="Job number" placeholder="Job number or title" .value=${f.job} @input=${(e) => { f.job = e.target.value; draw(); }}></label>
-      ${field('Machine', html`<select name="hMachine" .value=${f.machine} @change=${(e) => { f.machine = e.target.value; draw(); }}>
+      ${field('Queue', html`<select name="hMachine" .value=${f.machine} @change=${(e) => { f.machine = e.target.value; draw(); }}>
         <option value="">All queues</option>${[...MACHINES, TASK_LIST].map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select>`)}
       ${field('Person', html`<select name="hWho" .value=${f.who} @change=${(e) => { f.who = e.target.value; draw(); }}>
         <option value="">Everyone</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === f.who}>${p.label}</option>`)}</select>`)}
@@ -93,7 +101,7 @@ export function historyView(ctx) {
       ${f.job || f.machine || f.who || f.period ? html`<button class="btn small quiet" data-clear-filters @click=${() => { Object.assign(f, { job: '', machine: '', who: '', period: '', from: '', to: '' }); draw(); }}>Clear</button>` : nothing}
     </div>
     <div class="table-wrap"><table class="table htable">
-      <thead><tr><th>Finished</th><th>Job</th><th>Machine</th><th class="num">Parts</th><th>Reason</th><th>Done by</th><th class="num">Estimated</th><th class="num">Actual</th><th>In estimates</th></tr></thead>
+      <thead><tr><th>Finished</th><th>Job</th><th>Queue</th><th class="num">Parts</th><th>Reason</th><th>Done by</th><th class="num">Estimated</th><th class="num">Actual</th><th>In estimates</th></tr></thead>
       <tbody>${rows.map((r) => {
         const d = r.actualMin != null && r.estimatedMin != null ? r.actualMin - r.estimatedMin : null;
         return html`<tr data-hrow=${r.taskId} class=${r.excluded && r.machine !== TASK_LIST ? "excluded" : ""}>
@@ -101,7 +109,7 @@ export function historyView(ctx) {
           <td>${r.machine}</td><td class="num">${r.machine === TASK_LIST ? '—' : r.parts}</td><td>${r.machine === TASK_LIST ? '—' : r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
           <td data-done-by>${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}</td>
           ${r.machine === TASK_LIST
-            ? html`<td colspan="2" data-item-done>${itemDoneText(r)}</td>`
+            ? html`<td class="num muted">—</td><td class="num item-done" data-item-done>${itemDoneLines(r)}</td>`
             : html`<td class="num">${fmtMinutes(r.estimatedMin)}</td>
           <td class="num">${fmtMinutes(r.actualMin)}${d ? html`<span class="diff ${d > 0 ? 'over' : 'under'}">${diffText(d)}</span>` : nothing}</td>`}
           <td>${countCell(r)}</td>

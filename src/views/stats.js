@@ -105,7 +105,7 @@ export function statsView(ctx) {
     ${f.period === 'custom' && !range ? html`<p class="status-note" data-stats-range-note>Pick the first and last day; until then the last ${f.weeks} weeks are shown.</p>` : nothing}
     <div class="stats-summary">
       <div class="kpis" data-stats-totals>
-        ${kpi('jobs', 'Jobs completed', t.jobs)}
+        ${kpi('jobs', html`Jobs completed <span class="period-label" data-stats-kpi-period>· ${range ? range.label : `last ${f.weeks} weeks`}</span>`, t.jobs)}
         ${kpi('parts', 'Parts measured', t.parts)}
         ${kpi('hours', 'Measured hours', `${hoursNum(t.hours) || '0'} h`)}
         ${kpi('wait', 'Average wait, added to started', spanText(t.avgWaitH))}

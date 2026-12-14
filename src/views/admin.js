@@ -38,7 +38,7 @@ function adminMenu(ctx) {
   const trigger = me
     ? menuTrigger(ctx, 'me', {
       cls: `me${bad ? ' warn' : ''}`, attr: 'data-me-menu', label: `You: ${nameOf(state, me)}. Lab setup, preview, this PC and lock${bad ? ' — the backup needs attention' : ''}`,
-      content: html`${avatar(state, me)}<span class="me-name"><span class="sr-only">You: </span>${nameOf(state, me)}</span>${bad ? html`<span class="warn-dot" aria-hidden="true"></span>` : nothing}${ico('chev', 14)}`,
+      content: html`${avatar(state, me)}<span class="me-name"><span class="sr-only">You: </span>${nameOf(state, me)}</span>${bad ? html`<span class="warn-dot" aria-hidden="true"></span>` : nothing}<span class="me-setup" title="Lab setup: Job library, People & reasons, Settings" aria-hidden="true">${ico('cog', 14)}</span>${ico('chev', 14)}`,
     })
     : html`<button class="btn primary" data-who-switch @click=${ctx.whoSwitch}>Choose your name</button>`;
   const items = [

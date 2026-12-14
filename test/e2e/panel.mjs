@@ -331,7 +331,9 @@ export const tests = {
     await page.waitForSelector('[data-dialog="card"]');
     assert.equal(await page.locator('[data-dialog="card"] select').count(), 0, 'no drop-downs for the team');
     assert.equal((await page.textContent('[data-dialog="card"] [data-assignee-text]')).trim(), 'Alex');
-    assert.match(await page.textContent('[data-panel-progress] [data-as-who]'), /Recorded as Alex/);
+    // Clarity round 1 (B9): said once, in the drawer's sticky header (was also "Recorded as Alex" beside the parts).
+    assert.match(await page.textContent('[data-dialog="card"] .dh [data-panel-who]'), /Using this PC: Alex/);
+    assert.equal(await page.locator('[data-dialog="card"] [data-as-who]').count(), 0);
     assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 1);
     await page.click('[data-close-card]');
     await page.click('[data-team-view="board"]');

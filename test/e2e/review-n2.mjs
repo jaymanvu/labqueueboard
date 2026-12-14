@@ -53,7 +53,8 @@ export const tests = {
     // Put the history time in as the entered time.
     assert.match(await cmm.locator('[data-adopt-history]').textContent(), /^Update entered time to 14\.1 min\/part$/);
     await cmm.locator('[data-adopt-history]').click();
-    await page.waitForFunction(() => /14\.1 min\/part · setup 20 min/.test(document.querySelector('[data-job="2238"] [data-group="cmm"] .g-times').textContent));
+    // Clarity round 1 (A5): "14.1 min a part · 20 min setup" (was "14.1 min/part · setup 20 min").
+    await page.waitForFunction(() => /14\.1 min a part · 20 min setup/.test(document.querySelector('[data-job="2238"] [data-group="cmm"] .g-times').textContent));
     // Add job: the same form as Edit, plus the job number (letters allowed); the filter finds it.
     assert.match(await text(page, '[data-jobs-how]'), /added from Add task/);
     await page.click('[data-add-job]');
@@ -129,7 +130,11 @@ export const tests = {
     // T1
     await page.click('[data-my="q3"] [data-open-details]');
     assert.equal(await text(page, '[data-panel-who]'), 'Using this PC: Alex · Not you? Switch');
-    assert.match(await text(page, '[data-dialog="card"] .actions [data-as-who]'), /^Commenting as Alex · Not you\? Switch$/);
+    // Clarity round 1 (B9): the one "Using this PC" line sits in the sticky header, so it is in sight beside every
+    // action however far the drawer is scrolled (it was repeated as "Commenting as Alex" by the comment box).
+    await page.$eval('[data-dialog="card"]', (d) => { d.scrollTop = d.scrollHeight; });
+    const who = await page.$eval('[data-panel-who]', (e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; });
+    assert.ok(who, 'the name stays in view at the bottom of the drawer');
     await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Alex: fixture is on the bench');
     await shot(page, 'review-n2-panel-who');
     await page.click('[data-panel-switch]');
@@ -188,7 +193,11 @@ export const tests = {
     const tv = await open({ role: 'tv' }, { width: 1920, height: 1080 });
     await setDoc(tv, 'settings/downtime', downNow('CMM'));
     await tv.waitForSelector('[data-card="m1"] [data-left][data-stopped]', { timeout: 10000 });
-    assert.equal(await text(tv, '[data-card="m1"] [data-left]'), 'Stopped — machine down · 40 min left');
+    // Clarity round 1 (B5): on the TV "Stopped" is the card's chip (grey, in place of In progress) and the time is plain;
+    // red is kept for the Down box and Finish unknown (was "Stopped — machine down · 40 min left" in red).
+    assert.equal(await text(tv, '[data-card="m1"] [data-left]'), '40 min left');
+    assert.equal(await text(tv, '[data-card="m1"] [data-stopped-chip]'), 'Stopped');
+    assert.equal(await tv.locator('[data-card="m1"] .chip.in_progress').count(), 0);
     // Alex's own running job on a down Atos Q: My tasks says it too.
     const team = await open({ role: 'team' });
     await setDoc(team, 'settings/downtime', downNow('Atos Q'));

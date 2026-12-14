@@ -161,7 +161,7 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       const noEstimate = minutes === null;
       total += noEstimate ? 0 : minutes;
       if (unknown) {
-        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: null, end: null, segments: [], noEstimate, beyond: false, unknown: true, running: left.running, over: left.over, stopped: Boolean(left.stopped) });
+        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: null, end: null, segments: [], noEstimate, beyond: false, unknown: true, running: left.running, over: left.over, stopped: Boolean(left.stopped), ...(left.progress ? { progress: left.progress } : {}) });
         continue;
       }
       // Where the next working minute is: a block with no time sits there with no length.
@@ -169,7 +169,7 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       if (placed.blocked) {
         // Down with no back time: this task (and everything after it) can't be given a finish.
         unknown = true;
-        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: placed.segments.length ? placed.segments[0].start : null, end: null, segments: placed.segments, noEstimate, beyond: false, unknown: true, running: left.running, over: left.over, stopped: Boolean(left.stopped) });
+        blocks.push({ task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes, start: placed.segments.length ? placed.segments[0].start : null, end: null, segments: placed.segments, noEstimate, beyond: false, unknown: true, running: left.running, over: left.over, stopped: Boolean(left.stopped), ...(left.progress ? { progress: left.progress } : {}) });
         continue;
       }
       const startAt = placed.segments.length ? placed.segments[0].start : placed.end;
@@ -177,7 +177,7 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       blocks.push({
         task, id: task.id, estimate: estimate ?? null, minutes: noEstimate ? 0 : minutes,
         start: startAt, end: late ? null : placed.end, segments: placed.segments, noEstimate, beyond: late, unknown: false,
-        running: left.running, over: left.over, stopped: Boolean(left.stopped),
+        running: left.running, over: left.over, stopped: Boolean(left.stopped), ...(left.progress ? { progress: left.progress } : {}),
       });
       if (late) beyond = true;
       cursor = placed.end;

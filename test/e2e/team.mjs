@@ -116,6 +116,9 @@ export const tests = {
   },
   '#17 #35 the unread marker says "New"; a lone card in My tasks keeps the column width': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' });
+    // Clarity round 1 (B8): only news from the last two days is New, and the sample comment on l1 is from 21 Nov: add a fresh one.
+    await page.evaluate(() => window.__fake.write('set', 'comments/kfresh', { taskId: 'l1', by: 'lead', at: '2026-12-02T09:00:00Z', text: 'Booked for Friday', editedAt: null }));
+    await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
     assert.equal((await page.textContent('[data-my="l1"] [data-unread]')).trim(), 'New');
     const widths = await page.$$eval('[data-my]', (els) => els.map((e) => Math.round(e.getBoundingClientRect().width)));
     assert.equal(widths.length, 4);
@@ -160,6 +163,9 @@ tests['r2 #17 #20: running work shows the time left or how far over it is; total
 };
 tests['r2 #17: finished cards and the next repeat I made by finishing one are not New'] = async ({ open, assert }) => {
   const page = await open({ role: 'team' });
+  // Clarity round 1 (B8): only news from the last two days is New, and the sample comment on l1 is from 21 Nov: add a fresh one.
+  await page.evaluate(() => window.__fake.write('set', 'comments/kfresh', { taskId: 'l1', by: 'lead', at: '2026-12-02T09:00:00Z', text: 'Booked for Friday', editedAt: null }));
+  await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
   assert.equal(await page.locator('[data-my="q1"] [data-unread]').count(), 1, 'the lead gave Alex q1');
   assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1);
   await page.click('[data-my="q1"] [data-complete]');

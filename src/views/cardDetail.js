@@ -18,6 +18,13 @@ import { savedSelect } from './select.js';
 import { panelNotice } from './shared.js';
 import { menuTrigger, menuList } from './menu.js';
 import { pickMachine } from './board.js';
+import { riskLabel, riskText } from '../core/risk.js';
+
+/** "At risk: expected Tue 15 Dec" / "Late: expected Thu 3 Dec" (the Needed by date itself is on the line above). */
+export function riskWords(r) {
+  const rest = r.unknown ? 'finish unknown while the machine is down' : riskText(r).replace(/,? ?needed [^,]*$/, '');
+  return `${riskLabel(r)}${rest ? `: ${rest}` : ''}`;
+}
 
 const stamp = (iso) => (iso ? `${shortDate(iso)} ${fmtClock(new Date(iso))}` : '');
 
@@ -55,6 +62,11 @@ export function cardDetail(ctx) {
   const draft = drafts[dkey] || '';
   const setDraft = (v) => { if (v) drafts[dkey] = v; else delete drafts[dkey]; };
   if (!c.seen) { c.seen = true; app.markSeen(t.id).catch(() => {}); }
+  // Opened from a card's paperclip: go straight to its Files.
+  if (c.scrollTo === 'files') {
+    c.scrollTo = null;
+    setTimeout(() => { const el = document.querySelector('[data-dialog="card"] [data-files]'); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
+  }
   const who = { role: app.role, me: state.me.userId };
   const can = (f) => canEditField(f, t, who);
   const done = isDone(t, state.completions);
@@ -192,8 +204,6 @@ export function cardDetail(ctx) {
   // Who is using this PC, said where it matters on a shared PC: what is saved here is saved under this name.
   const teamWho = app.role === 'team' && state.me.userId;
   const switchWho = () => { ui.switchFromCard = t.id; ctx.whoSwitch(); };
-  const asWho = (what) => (teamWho ? html`<span class="as-who" data-as-who>${what} as <strong>${nameOf(state, state.me.userId)}</strong> ·
-    <button class="link-btn" data-not-you @click=${switchWho}>Not you? Switch</button></span>` : nothing);
   const saveTitle = () => {
     const title = (c.titleDraft || '').trim();
     if (!title) return;
@@ -217,10 +227,10 @@ export function cardDetail(ctx) {
       line = html`<div class="status-line ${stopped ? 'stopped' : ''}"><span class="dot ${stopped ? 'late' : 'run'}" aria-hidden="true"></span>
           <span class=${stopped ? 't-late' : ''}>${stopped ? STOPPED_WORDS : `Running${at ? ` since ${clockOrDay(at, now)}` : ''}`}</span>
           <span class="right">${words ? html`<span class="run-left" data-panel-left title=${LEFT_TITLE}>${stopped ? words.replace(`${STOPPED_WORDS} · `, '').replace(STOPPED_WORDS, '') : words}</span>` : nothing}</span></div>
-        <div class="status-sub">Estimate ${fmtMinutes(est(t))} · ${progressOf(t) ? 'worked out from parts done' : 'worked out from the time worked'}</div>`;
+        <div class="status-sub" data-left-how>Estimate ${fmtMinutes(est(t))}${left && left.basis === 'rate' ? ` · ${fmtMinutes(Math.round(left.worked / left.progress.done))} a part so far` : ''}</div>`;
     } else if (t.status === 'paused') {
       line = html`<div class="status-line"><span class="dot hollow" aria-hidden="true"></span><span>Paused${at ? ` since ${clockOrDay(at, now)}` : ''}</span>
-        ${isItem ? nothing : html`<span class="right">${fmtMinutes(est(t))}</span>`}</div>`;
+        ${isItem || !left || left.minutes === null ? nothing : html`<span class="right">${fmtMinutes(left.minutes)} left</span>`}</div>`;
     } else if (isItem) {
       line = html`<div class="status-line"><span class="dot ${ds === 'overdue' ? 'late' : ds === 'today' ? 'risk' : 'hollow'}" aria-hidden="true"></span>
         <span>${statusLabel(t)}${ds === 'overdue' ? html` · <span class="t-late">Overdue</span>` : ds === 'today' ? html` · <span class="t-risk">Due today</span>` : ''}</span></div>`;
@@ -229,7 +239,7 @@ export function cardDetail(ctx) {
         <span class="right">${fmtMinutes(est(t))}</span></div>`;
     }
     const progress = running && !isItem ? html`<div class="panel-progress" data-panel-progress>${progressControls(ctx, t)}
-        ${canSetProgress(t, who) ? asWho('Recorded') : nothing}${t.partsDone === undefined || t.partsDone === null ? html`<span class="status-note"> Not recorded yet: time left comes from the time worked.</span>` : nothing}</div>` : nothing;
+        ${t.partsDone === undefined || t.partsDone === null ? html`<span class="status-note"> Not recorded yet: time left comes from the time worked.</span>` : nothing}</div>` : nothing;
     // Finish or reopen: the admin for any card; a team member for their own. A team member's waiting machine job
     // hasn't been started, so it asks first, naming the job.
     let actions = nothing;
@@ -238,8 +248,11 @@ export function cardDetail(ctx) {
       else if (mine && done.by === state.me.userId) actions = html`<button class="btn ghost" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>${ico('undo')} Undo</button>`;
     } else if (admin) {
       const next = t.status === 'in_progress' ? ['paused', 'Pause', 'pause'] : t.status === 'paused' ? ['in_progress', 'Resume', 'play'] : ['in_progress', 'Start', 'play'];
-      actions = html`<button class="btn primary" data-detail-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check')} Mark complete</button>
-        <button class="btn ghost" data-detail-status=${next[0]} @click=${() => run(app.setStatus(t.id, next[0]))}>${ico(next[2])} ${next[1]}</button>`;
+      // Waiting work: Start is what comes next, so it is the primary button; on running or paused work it is Mark complete (A4).
+      const startFirst = t.status === 'waiting';
+      const completeBtn = html`<button class="btn ${startFirst ? 'ghost' : 'primary'}" data-detail-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check')} Mark complete</button>`;
+      const statusBtn = html`<button class="btn ${startFirst ? 'primary' : 'ghost'}" data-detail-status=${next[0]} @click=${() => run(app.setStatus(t.id, next[0]))}>${ico(next[2])} ${next[1]}</button>`;
+      actions = startFirst ? html`${statusBtn}${completeBtn}` : html`${completeBtn}${statusBtn}`;
     } else if (app.role === 'team' && mine) {
       const where = whereText(state, t, done);
       if (!isItem && t.status === 'waiting') {
@@ -282,16 +295,19 @@ export function cardDetail(ctx) {
     : html`<dt>Machine</dt><dd><div class="dd"><span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span></div></dd>`;
   const block = f.machines[t.machine] && f.machines[t.machine].blocks ? f.machines[t.machine].blocks.find((b) => b.id === t.id) : null;
   const expected = block && block.end ? block.end : null;
+  // Late / At risk gets its own line under the date, so it is never cut short beside it (A3).
+  const riskLine = risk ? html`<div class="risk-line ${risk.state === 'late' ? 't-late' : 't-risk'}" data-risk-line data-risk=${risk.state}>${riskWords(risk)}</div>` : nothing;
   const neededNote = risk
-    ? html`<span class="dnote risk-note" data-risk-line>${riskChip(risk, { long: true })}</span>`
+    ? nothing
     : t.neededBy && expected ? html`<span class="dnote">· on track, expected ${sameDay(expected, now) ? 'today' : fmtDay(expected, { weekday: true })}</span>` : nothing;
   const dateShown = (v) => (v ? fmtDay(new Date(`${v}T12:00:00`), { weekday: true, year: new Date(`${v}T12:00:00`).getFullYear() !== now.getFullYear() }) : null);
   const neededRow = isItem ? nothing : html`<dt>Needed by ${hint(NEEDED_HINT, 'data-needed-hint')}</dt><dd>${can('neededBy')
     ? html`<div class="dd edit date"><span class=${t.neededBy ? 'val' : 'ph'}>${dateShown(t.neededBy) || 'Add a date'}</span> ${neededNote}
         <input type="date" class="due-input dd-input" name="neededBy" aria-label="Needed by" min=${DUE_MIN} max=${DUE_MAX} .value=${t.neededBy || ''}
           @pointerdown=${openPickerOnTouch} @blur=${(e) => saveNeeded(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveNeeded(e.target); }}></div>
+      ${riskLine}
       ${c.neededError ? html`<span class="form-error" role="alert" data-needed-error>Couldn't read that date, so it was not changed. Pick it from the calendar.</span>` : nothing}`
-    : html`<div class="dd"><span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span> ${neededNote}</div>`}</dd>`;
+    : html`<div class="dd"><span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span> ${neededNote}</div>${riskLine}`}</dd>`;
   const requestedRow = isItem ? nothing : html`<dt>Requested by</dt><dd>${can('requestedBy')
     ? html`<div class="dd edit text"><input name="requestedBy" class="requested-input dd-input" aria-label="Requested by" placeholder="Add who asked (engineer, customer, production)" .value=${t.requestedBy || ''}
         @blur=${(e) => saveRequested(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveRequested(e.target); }}></div>`
@@ -335,9 +351,9 @@ export function cardDetail(ctx) {
 
   return html`<div class="overlay drawer-overlay" @click=${backdrop}>
     <div class="dialog drawer" role="dialog" aria-modal="true" aria-labelledby="card-title" data-dialog="card">
-      ${teamWho ? html`<div class="panel-who" data-panel-who>Using this PC: <strong>${nameOf(state, state.me.userId)}</strong> ·
-        <button class="link-btn" data-panel-switch @click=${switchWho}>Not you? Switch</button></div>` : nothing}
       <div class="dh">
+        ${teamWho ? html`<div class="panel-who" data-panel-who>Using this PC: <strong>${nameOf(state, state.me.userId)}</strong> ·
+          <button class="link-btn" data-panel-switch @click=${switchWho}>Not you? Switch</button></div>` : nothing}
         <div class="dh-top"><span data-panel-where>${whereText(state, t, done)}</span>
           <div class="acts">${menuItems.length ? html`<span class="menu-host">${menuTrigger(ctx, 'panel', { cls: 'ib', attr: 'data-panel-menu', label: `${name}: more`, content: ico('kebab', 18) })}
             ${menuList(ctx, 'panel', menuItems, { cls: 'panel-menu', label: `${name}: more` })}</span>` : nothing}
@@ -409,7 +425,7 @@ export function cardDetail(ctx) {
           </div>`)}
           ${comments.length ? nothing : html`<p class="empty">No comments yet.</p>`}</div>
           ${state.me.userId ? html`<textarea class="compose" name="comment" rows="2" aria-label="Add a comment" placeholder="Add a comment…" .value=${live(draft)} @input=${(e) => { const had = Boolean(draft.trim()); setDraft(e.target.value); if (had !== Boolean(e.target.value.trim()) || c.keepOpenNote) { c.keepOpenNote = false; draw(); } }}></textarea>
-            <div class="actions">${asWho('Commenting')}<button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
+            <div class="actions"><button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
             : html`<div class="controls" data-need-who><span class="status-note">To comment, first choose who you are.${draft ? ' What you typed is kept.' : ''}</span>
                 <button class="btn small primary" data-choose-who @click=${() => ctx.whoSwitch()}>Choose who you are</button></div>`}
         </section>

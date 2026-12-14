@@ -60,7 +60,9 @@ tests['#21 an overdue machine job gets the red Overdue chip and its own count; d
   await page.evaluate(() => window.__fake.write('update', 'tasks/q1', { dueDate: '2026-12-02' }));
   await page.waitForSelector('[data-row="c3"] [data-due-tag="overdue"]', { timeout: 10000 });
   await page.waitForSelector('[data-card="q1"] [data-due-tag="today"]', { timeout: 10000 });
-  assert.equal((await page.textContent('[data-overdue-jobs]')).trim(), '1 overdue job');
+  // Clarity round 1 (B6): "Overdue: 2238 Gear — Atos C, 1st" on the header's late line (was "1 overdue job").
+  assert.equal((await page.textContent('[data-overdue-jobs]')).trim(), 'Overdue');
+  assert.equal((await page.textContent('[data-overdue-where]')).trim(), ': 2238 Gear — Atos C, 1st');
   assert.equal((await page.textContent('[data-overdue]')).trim(), '1 Task List item overdue');
 };
 tests['#22 a paused job is counted as paused, not running'] = async ({ open, assert }) => {
@@ -185,8 +187,9 @@ tests['r2 #18 an overdue job hidden under "+N more" is named in the header and c
   await page.evaluate(() => window.__fake.write('update', 'tasks/b-AtosQ-12', { dueDate: '2026-12-02' }));
   await page.waitForSelector('[data-overdue-where]', { timeout: 10000 });
   assert.equal(await page.isVisible('[data-row="b-CMM-15"]'), false, 'the overdue row itself is below the fold');
-  assert.equal((await page.textContent('[data-overdue-jobs]')).trim(), '1 overdue job');
-  assert.equal((await page.textContent('[data-overdue-where]')).trim(), ': 3071 · Housing (CMM, 19th in line)');
+  // Clarity round 1 (B6): shorter and on its own larger line (was "1 overdue job: 3071 · Housing (CMM, 19th in line)").
+  assert.equal((await page.textContent('[data-overdue-jobs]')).trim(), 'Overdue');
+  assert.equal((await page.textContent('[data-overdue-where]')).trim(), ': 3071 Housing — CMM, 19th');
   // Rows stay in queue order; the overflow line says what is hidden, in red / amber.
   await page.waitForSelector('[data-col="CMM"] [data-more-overdue]');
   assert.match((await page.textContent('[data-col="CMM"] [data-more]')).trim(), /^\+\d+ more · [\d.]+ h · 1 overdue$/);

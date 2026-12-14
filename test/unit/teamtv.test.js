@@ -36,12 +36,13 @@ test('ordinal: places in line', () => {
 });
 
 test('r2 #18 the TV header names where each overdue job is, two by name and then a count', () => {
+  // Clarity round 1 (B6): shorter, so it reads across the lab: "3071 Housing — CMM, 19th" (was "3071 · Housing (CMM, 19th in line)").
   const state = { jobs: new Map([['3071', { partName: 'Housing' }]]) };
-  assert.equal(lateJobWhere(state, { jobNumber: '3071', status: 'waiting' }, 'CMM', 18), '3071 · Housing (CMM, 19th in line)');
-  assert.equal(lateJobWhere(state, { jobNumber: '3071', status: 'in_progress' }, 'Atos Q', -1), '3071 · Housing (Atos Q, running)');
-  assert.equal(lateJobWhere(state, { jobNumber: '3071', status: 'paused' }, 'Atos C', -1), '3071 · Housing (Atos C, paused)');
+  assert.equal(lateJobWhere(state, { jobNumber: '3071', status: 'waiting' }, 'CMM', 18), '3071 Housing — CMM, 19th');
+  assert.equal(lateJobWhere(state, { jobNumber: '3071', status: 'in_progress' }, 'Atos Q', -1), '3071 Housing — Atos Q, running');
+  assert.equal(lateJobWhere(state, { jobNumber: '3071', status: 'paused' }, 'Atos C', -1), '3071 Housing — Atos C, paused');
   assert.equal(lateJobsText([]), '');
-  assert.equal(lateJobsText(['A (CMM, 2nd in line)']), 'A (CMM, 2nd in line)');
-  assert.equal(lateJobsText(['A', 'B']), 'A, B');
-  assert.equal(lateJobsText(['A', 'B', 'C', 'D']), 'A, B and 2 more');
+  assert.equal(lateJobsText(['A — CMM, 2nd']), 'A — CMM, 2nd');
+  assert.equal(lateJobsText(['A', 'B']), 'A · B');
+  assert.equal(lateJobsText(['A', 'B', 'C', 'D']), 'A · B · +2 more');
 });

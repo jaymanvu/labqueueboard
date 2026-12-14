@@ -129,7 +129,8 @@ export const tests = {
     await shot(page, 'features-risk-board');
     // Card panel: the longer words; the admin can change the date there.
     await details(page, 'x29');
-    assert.match(await text(page, '[data-risk-line]'), /^At risk · expected \w{3} \d+ Dec, needed Thu 3 Dec$/);
+    // Clarity round 1 (A3): on its own line under the date, without repeating it (was "At risk · expected …, needed Thu 3 Dec").
+    assert.match(await text(page, '[data-risk-line]'), /^At risk: expected \w{3} \d+ Dec$/);
     assert.equal(await page.inputValue('[data-dialog="card"] input[name="requestedBy"]'), 'Customer');
     await page.fill('[data-dialog="card"] input[name="neededBy"]', '2027-03-01');
     await page.press('[data-dialog="card"] input[name="neededBy"]', 'Enter');
@@ -175,8 +176,9 @@ export const tests = {
     await page.waitForSelector(`${box}[data-progress="6/8"]`);
     const t = await doc(page, 'tasks/q1');
     assert.deepEqual([t.partsDone, t.partsDoneBy], [6, 'alex']);
-    // 24 min estimate, 6 of 8 done: 6 min left (and over its estimate by the time worked).
-    assert.match(await text(page, '[data-my="q1"] [data-left]'), /6 min left/);
+    // Clarity round 1 (B1): 6 of 8 done in 2 h 12 min is 22 min a part, so 2 to go is 44 min left; one number, no
+    // "over by" beside it (was "6 min left" from the 24 min estimate).
+    assert.equal(await text(page, '[data-my="q1"] [data-left]'), '44 min left');
     await shot(page, 'features-progress-team');
     // Someone else's running job: no buttons, in the list or in its panel.
     assert.equal(await page.locator('[data-my="m1"]').count(), 0);
@@ -205,8 +207,9 @@ export const tests = {
     await details(page, 'm2');
     assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 0);
     await page.click('[data-close-card]');
-    // CMM: m1 has half its 70 min left (35), then 68 + 95 + 60: 258 min.
-    assert.match(await text(page, '[data-col="CMM"] [data-hours]'), /4 h 18 min left/);
+    // CMM: m1 took 2 h 12 min for its first part, so its last one is 132 min (B1: was half its 70 min estimate, 35),
+    // then 68 + 95 + 60: 355 min.
+    assert.match(await text(page, '[data-col="CMM"] [data-hours]'), /5 h 55 min left/);
     await me(page, '[data-preview="tv"]');
     await page.waitForSelector('[data-tv-preview] [data-card="m1"] [data-progress="1/2"]');
     await shot(page, 'features-progress-tv');

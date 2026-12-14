@@ -101,6 +101,9 @@ export const tests = {
   },
   'the "New" chip shows on a card someone else commented on': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
+    // Clarity round 1 (B8): only news from the last two days is New, and the sample comment on l1 is from 21 Nov: add a fresh one.
+    await page.evaluate(() => window.__fake.write('set', 'comments/kfresh', { taskId: 'l1', by: 'lead', at: '2026-12-02T09:00:00Z', text: 'Booked for Friday', editedAt: null }));
+    await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
     assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1, 'never opened, assigned and commented on by the lead');
     assert.equal((await page.textContent('[data-my="l1"] [data-unread]')).trim(), 'New');
     assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 0, 'an item Alex added for themselves has no New chip');

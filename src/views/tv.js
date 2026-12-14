@@ -6,7 +6,7 @@ import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { untilText } from '../core/calendar.js';
 import { connectionBanner, notUpdatingSince } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, STOPPED_WORDS } from './shared.js';
 import { progressOf } from '../core/estimate.js';
 import { downSoon, plannedText } from '../core/downtime.js';
 import { dueState } from '../core/cards.js';
@@ -30,26 +30,43 @@ export function pausedSince(at, now) {
   return fmtIsoDate(at) === fmtIsoDate(now) ? fmtClock(at) : `${fmtDay(at, { weekday: true })}, ${fmtClock(at)}`;
 }
 
-/** At most one flag, as on the board: Late, then At risk, then Urgent, then Overdue / Due today. */
-function tvFlag(state, t, today, risk) {
+/** At most one flag, as on the board: Late, then At risk, then Urgent, then Overdue / Due today, then Over (a big overrun). */
+function tvFlag(state, t, today, risk, over = false) {
   if (risk) return riskChip(risk);
   if (t.urgent) return html`<span class="chip urgent">Urgent</span>`;
-  return dueChip(state, t, today);
+  const due = dueChip(state, t, today);
+  if (due !== nothing) return due;
+  return over ? html`<span class="chip bigover" data-big-over title="Running more than half again over its estimate">Over</span>` : nothing;
+}
+
+/** A paused job: one line, so it never pushes Up next off the column: "1513 · Lever  Paused · 24 min left  Jordan". */
+function pausedCard(state, t, est, now) {
+  const left = timeLeft(t, est(t), now, state.downtime, state.hours);
+  const mins = left.minutes === null ? null : `${fmtMinutes(left.minutes)} left`;
+  const at = since(t);
+  return html`<div class="tv-card paused compact" data-card=${t.id} title=${at ? `Paused since ${pausedSince(new Date(at), now)}` : 'Paused'}>
+    <span class="tv-title" data-tv-title>${titleOf(state, t)}</span>
+    <span class="tv-paused-words">Paused${mins ? html` · <span data-left>${mins}</span>` : nothing}</span>
+    <span class="tv-who">${nameOf(state, t.assignee)}</span>
+  </div>`;
 }
 
 function card(state, t, est, today, now, risk) {
-  const at = since(t);
-  const note = t.status === 'paused' && at ? ` · Paused since ${pausedSince(new Date(at), now)}` : '';
+  if (t.status === 'paused') return pausedCard(state, t, est, now);
   // A running job shows what is left of it (or that it is over its estimate), not its whole estimate.
   const left = timeLeft(t, est(t), now, state.downtime, state.hours);
   const words = leftText(left);
-  // The running time ("Over by 1 h 48 min · 15 min left") gets its own line, so the job name never wraps around it.
-  const time = words ? html`<div class="tv-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left>${left.stopped || !left.over ? (left.stopped ? words : `~${words}`) : words.replace(/^over/, 'Over')}</div>` : nothing;
-  return html`<div class="tv-card ${t.status}" data-card=${t.id}>
-    <div class="tv-card-top"><span class="tv-chips"><span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>${tvFlag(state, { ...t, urgent: false }, today, risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
+  const stopped = Boolean(left.stopped);
+  const over = bigOver(left, est(t));
+  // While the machine is down the job is Stopped: a grey chip and edge, the time in plain text (the red is kept for the
+  // Down box and Finish unknown).
+  const shown = !words ? '' : stopped ? words.replace(`${STOPPED_WORDS} · `, '').replace(STOPPED_WORDS, '') : !left.over || left.progress ? `~${words}` : words.replace(/^over/, 'Over');
+  const time = words ? html`<div class="tv-left ${stopped ? 'stopped' : left.over ? 'overrun' : ''} ${over ? 'bigover' : ''}" ?data-stopped=${stopped} data-left>${shown}</div>` : nothing;
+  return html`<div class="tv-card ${t.status} ${stopped ? 'stopped' : ''}" data-card=${t.id}>
+    <div class="tv-card-top"><span class="tv-chips">${stopped ? html`<span class="chip stopped" data-stopped-chip>Stopped</span>` : html`<span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>`}${tvFlag(state, { ...t, urgent: false }, today, risk, over)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
     <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleOf(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
     ${time}
-    <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}${note}</div>
+    <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}</div>
     ${tvProgress(t)}
   </div>`;
 }
@@ -84,17 +101,18 @@ function freeCard(state, next) {
     <div class="tv-sub" data-free-next>${next ? `Next: ${titleOf(state, next)}` : 'Nothing queued'}</div></div>`;
 }
 
-/** Where an overdue machine job is, for the TV header: "3071 · Housing (CMM, 19th in line)". */
+/** Where a late or overdue machine job is, for the TV header, short enough to read across the lab: "2894 Bracket — Atos Q, 6th". */
 export function lateJobWhere(state, t, machine, waitingPos) {
-  const where = t.status === 'in_progress' ? 'running' : t.status === 'paused' ? 'paused' : `${ordinal(waitingPos + 1)} in line`;
-  return `${titleOf(state, t)} (${machine}, ${where})`;
+  const job = state.jobs.get(t.jobNumber);
+  const where = t.status === 'in_progress' ? 'running' : t.status === 'paused' ? 'paused' : ordinal(waitingPos + 1);
+  return `${t.jobNumber}${job ? ` ${job.partName}` : ''} — ${machine}, ${where}`;
 }
 
-/** The header's list of overdue jobs: the first two by name and place, then "and 3 more". */
+/** The header's list of late jobs: the first two, then "+3 more". */
 export function lateJobsText(list) {
   if (!list.length) return '';
-  const shown = list.slice(0, 2).join(', ');
-  return list.length > 2 ? `${shown} and ${list.length - 2} more` : shown;
+  const shown = list.slice(0, 2).join(' · ');
+  return list.length > 2 ? `${shown} · +${list.length - 2} more` : shown;
 }
 
 /** "Booked until Wed 2 Dec, 2:30 pm" with the time kept on one line, so "pm" is never left alone when it wraps. */
@@ -138,7 +156,7 @@ export function tvView(state, { now, timedOut }) {
         ${q.length ? html`<div><div class="tv-hours ${unknown ? 'bad' : ''}" data-hours>${unknown ? 'Finish unknown' : hoursLeft(mins)}</div>
           <div class="tv-count" data-counts>${queueCounts(q)}</div></div>` : nothing}
       </div>
-      ${q.length ? html`<div class="tv-until ${fm.beyond || fm.unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : keepClock(untilText(fm))}</div>` : nothing}
+      ${q.length ? html`<div class="tv-until ${fm.beyond && !unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : keepClock(untilText(fm))}</div>` : nothing}
       ${downLine(down, now, 'tv-down')}
       ${soon.map((e) => html`<div class="tv-planned" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
       ${active.length ? active.map((t) => card(state, t, est, today, now, risks.get(t.id))) : down ? nothing : freeCard(state, waiting[0])}
@@ -156,7 +174,8 @@ export function tvView(state, { now, timedOut }) {
     ${connectionBanner(state, { timedOut })}
     <div class="tv-wrap">
       <header class="tv-head">
-        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateJobs ? html` · <span class="tv-overdue" data-overdue-jobs>${plural(lateJobs, 'overdue job')}</span><span class="tv-overdue" data-overdue-where>: ${lateJobsText(late)}</span>` : ''}${lateNeeded.length ? html` · <span class="tv-overdue" data-late-jobs>${lateNeeded.length === 1 ? '1 job' : `${lateNeeded.length} jobs`} Late for Needed by</span><span class="tv-overdue" data-late-where>: ${lateJobsText(lateNeeded)}</span>` : ''}${lateItems ? html` · <span class="tv-overdue" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div></div>
+        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateItems ? html` · <span class="tv-items" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div>
+          ${lateNeeded.length || lateJobs ? html`<div class="tv-late-line" data-tv-late>${lateNeeded.length ? html`<span class="tv-overdue" data-late-jobs>Late</span><span data-late-where>: ${lateJobsText(lateNeeded)}</span>` : ''}${lateNeeded.length && lateJobs ? html`<span class="tv-sep"> · </span>` : ''}${lateJobs ? html`<span class="tv-overdue" data-overdue-jobs>Overdue</span><span data-overdue-where>: ${lateJobsText(late)}</span>` : ''}</div>` : nothing}</div>
         <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${fmtDay(now, { weekday: true })} · ${stale
           ? html`<span class="tv-stale" data-not-updating>${stale.at ? `Not updating since ${fmtClock(stale.at)}` : 'Not updating'}</span>`
           : 'updates live'}</div></div>
@@ -201,13 +220,21 @@ export function fitTvColumns(root) {
     const rows = [...col.querySelectorAll('.tv-row')];
     const more = col.querySelector('[data-more]');
     rows.forEach((r) => { r.hidden = false; });
+    col.classList.remove('tight');
     more.hidden = true;
     if (col.scrollHeight <= col.clientHeight) continue;
     more.hidden = false;
     let hidden = 0;
     let mins = 0;
     const tags = { overdue: 0, today: 0, late: 0, risk: 0 };
+    // At least two Up next rows stay: when the cards above leave no room for them, the cards drop their detail line
+    // (.tight) first, and only then are those rows hidden too.
+    const KEEP = Math.min(2, rows.length);
     for (let i = rows.length - 1; i >= 0 && col.scrollHeight > col.clientHeight; i--) {
+      if (i < KEEP && !col.classList.contains('tight')) {
+        col.classList.add('tight');
+        if (col.scrollHeight <= col.clientHeight) break;
+      }
       rows[i].hidden = true;
       hidden += 1;
       mins += Number(rows[i].getAttribute('data-min')) || 0;
