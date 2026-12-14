@@ -10,6 +10,7 @@ import {
 } from '../core/calendar.js';
 import { nameOf, hours, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts } from './shared.js';
 import { progressOf } from '../core/estimate.js';
+import { ico } from './icons.js';
 import { riskText, riskLabel } from '../core/risk.js';
 import {
   DOWN_REASONS, downProblem, downNow, downAhead, downPast, downText, plannedText, pastText, fromLocalInput, toLocalInput,
@@ -29,13 +30,21 @@ const LABEL_MIN_W = 30; // a block (or each day's piece of one) at least this wi
 
 const newChange = () => ({ from: '', to: '', all: true, machines: [...MACHINES], kind: 'hours', start: '06:00', end: '22:00', note: '', error: null });
 const newDown = (machine = MACHINES[0]) => ({ machine, kind: 'now', reason: 'Maintenance', note: '', back: '', from: '', to: '', error: null });
-const newCal = () => ({ mode: 'all', zoom: null, week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null, down: newDown(), confirmDown: null, backEdit: null });
+const newCal = () => ({ setup: false, mode: 'all', zoom: null, week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null, down: newDown(), confirmDown: null, backEdit: null });
 
 /** From the board's "Mark down…": open the Calendar View with the down time form set to that machine. */
 export function openDownForm(ui, machine) {
   const v = (ui.cal ||= newCal());
   v.down = newDown(machine);
   v.focusDown = true;
+  v.setup = true;
+}
+
+/** Open the Lab hours & down time drawer over the Calendar View, at Machine down time (a "machine is down" pop-up). */
+export function openLabSetup(ui) {
+  const v = (ui.cal ||= newCal());
+  v.setup = true;
+  v.jumpTo = 'down';
 }
 
 /** Open the Calendar View on one machine (its taller lane and table). */
@@ -48,7 +57,7 @@ export function showMachine(ui, machine) {
  * so a draft never comes back later looking as if it were saved.
  */
 export function leaveCalendar(ui) {
-  if (ui.cal) Object.assign(ui.cal, { week: null, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null });
+  if (ui.cal) Object.assign(ui.cal, { setup: false, week: null, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null });
 }
 
 /**
@@ -62,39 +71,99 @@ export function calendarView(ctx, { me = null } = {}) {
   const now = new Date();
   const { f, risks } = forecastFor(state, now);
   if (!v.down) v.down = newDown();
-  if (v.focusDown) {
-    v.focusDown = false;
-    setTimeout(() => { const el = document.querySelector('[data-down-form]'); if (el) el.scrollIntoView({ block: 'center' }); }, 0);
-  }
+  if (v.focusDown) v.setup = true;
   if (!v.zoom) v.zoom = autoZoom(f);
   const machines = v.mode === 'all' ? MACHINES : [v.mode];
   const W = ZOOMS.find((z) => z[0] === v.zoom)[2];
   const onlyMine = Boolean(me && v.onlyMine);
   const opts = { me, onlyMine, risks };
+  const admin = app.role === 'admin';
+  const nDown = downCount(state, now);
+  const jump = () => { v.setup = true; v.jumpTo = 'down'; draw(); };
   return html`<section class="panel cal" data-calendar data-cal-mode-now=${v.mode}>
-      <div class="panel-head"><h2>Calendar View</h2>
-        <div class="controls">
+      <div class="panel-head cal-head-row"><div class="cal-title"><h2>Calendar View</h2>
+          ${hint(html`When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}`)}</div>
+        <div class="controls cal-controls">
           <div class="seg cal-seg" role="group" aria-label="Show">${MODES.map(([k, label]) => html`<button data-cal-mode=${k} aria-pressed=${v.mode === k ? 'true' : 'false'} @click=${() => { v.mode = k; draw(); }}>${label}</button>`)}</div>
           <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; draw(); }}>${label}</button>`)}</div>
           ${me ? html`<button class="btn small" data-only-mine aria-pressed=${onlyMine ? 'true' : 'false'} @click=${() => { v.onlyMine = !v.onlyMine; draw(); }}>Show only mine</button>` : nothing}
+          <button class="btn" data-jump-down data-lab-setup aria-haspopup="dialog" aria-expanded=${v.setup ? 'true' : 'false'}
+            title=${admin ? 'Mark a machine down or plan down time; the lab hours, schedule changes and machines that run unattended' : 'Machine down time and the lab hours'}
+            @click=${jump}>${ico('sliders')} Lab hours &amp; down time${nDown ? html`<span class="count-flag" data-down-count>${nDown} down</span>` : nothing}</button>
         </div></div>
-      <p class="status-note">When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}
-        <button class="link-btn" data-jump-down @click=${() => { const el = document.querySelector('[data-downtime]'); if (el) el.scrollIntoView({ block: 'start' }); }}>${app.role === 'admin' ? 'Mark a machine down or plan down time' : 'Machine down time'} ↓</button></p>
       ${timeline(ctx, f, machines, W, now, opts)}
       ${legend(Boolean(me), v.mode === 'all')}
       ${v.mode === 'all' ? nothing : machineTable(ctx, f, v.mode, opts)}
     </section>
-    ${labHoursPanel(ctx)}
-    ${downtimePanel(ctx, now)}`;
+    ${v.setup ? labSetupDrawer(ctx, now) : nothing}`;
 }
 
-/** The colour key under the timeline. */
+/** How many machines are down right now (shown on the Lab hours & down time button). */
+function downCount(state, now) {
+  return MACHINES.filter((m) => downNow(state.downtime || [], m, now)).length;
+}
+
+/** A "?" that shows its text on hover or keyboard focus (and is read out). */
+function hint(text) {
+  return html`<span class="q" tabindex="0" role="note" aria-label="About this view" data-cal-hint>?<span class="tip" role="tooltip">${text}</span></span>`;
+}
+
+/**
+ * "Lab hours & down time": a drawer over the Calendar View with Machine down time first (what changes most often),
+ * then the lab hours (normal week, schedule changes, machines that run unattended). Read-only for everyone but the admin.
+ */
+function labSetupDrawer(ctx, now) {
+  const { ui, draw } = ctx;
+  const v = ui.cal;
+  const close = () => { closeLabSetup(ui); draw(); };
+  const focusForm = Boolean(v.focusDown);
+  v.focusDown = false;
+  const go = v.jumpTo;
+  v.jumpTo = null;
+  // Down time is the first section, so "Lab hours & down time" opens at the top; from a column's "Mark down…" the
+  // form is brought into view (its Machine box has the focus).
+  if (go || focusForm) {
+    setTimeout(() => {
+      const el = document.querySelector(focusForm ? '[data-down-form]' : '[data-downtime]');
+      if (el) el.scrollIntoView({ block: 'start' });
+    }, 0);
+  }
+  const to = (sel) => () => { const el = document.querySelector(sel); if (el) { el.scrollIntoView({ block: 'start' }); const h = el.querySelector('h2, h3'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } } };
+  return html`<div class="overlay drawer-overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div class="dialog drawer lab-drawer" role="dialog" aria-modal="true" aria-labelledby="lab-setup-title" data-dialog="lab-setup">
+      <div class="dh"><div class="dh-top"><span>Calendar View</span><span class="acts">
+          <button class="ib" data-close-lab-setup aria-label="Close" title="Close (Esc)" @click=${close}>${ico('x', 18)}</button></span></div>
+        <h2 id="lab-setup-title" ?data-autofocus=${!focusForm}>Lab hours &amp; down time</h2>
+        <nav class="drawer-nav" aria-label="Sections"><button class="small-link" data-go-down @click=${to('[data-downtime]')}>Down time</button>
+          <button class="small-link" data-go-hours @click=${to('[data-lab-hours]')}>Lab hours</button>
+          <button class="small-link" data-go-unattended @click=${to('[data-time-worked]')}>Runs unattended</button>
+          <button class="small-link" data-go-changes @click=${to('[data-schedule-changes]')}>Schedule changes</button></nav></div>
+      <div class="dbody">
+        ${downtimePanel(ctx, now, focusForm)}
+        ${labHoursPanel(ctx)}
+      </div>
+    </div></div>`;
+}
+
+/**
+ * Close the Lab hours & down time drawer. Open Remove questions go; an unsaved weekly-hours draft is kept (it still says
+ * "Unsaved changes" when the drawer is opened again) until the Calendar View is left.
+ */
+export function closeLabSetup(ui) {
+  if (!ui.cal) return;
+  Object.assign(ui.cal, { setup: false, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null });
+}
+
+/** The colour key under the timeline: the common colours, then the rest behind "More". */
 function legend(mine, taskList) {
   const key = (cls, label) => html`<span class="cal-key-item"><span class="cal-swatch ${cls}" aria-hidden="true"></span>${label}</span>`;
   return html`<div class="cal-key" data-cal-key>
-    ${key('in_progress', 'In progress')}${key('overrun', 'Over its estimate')}${key('paused', 'Paused')}${key('urgent', 'Urgent')}${key('waiting', 'Waiting')}
-    ${key('noest', 'No estimate (?)')}${mine ? key('mine', 'Yours') : nothing}${key('risk', 'At risk for its Needed by date')}${key('risk late', 'Late')}${key('off', 'Closed')}${key('down', 'Machine down')}
-    ${taskList ? html`<span class="cal-key-sep">Task List:</span>${key('mark overdue', 'Overdue')}${key('mark today', 'Due today')}${key('mark', 'Due later')}` : nothing}
+    ${key('in_progress', 'In progress')}${key('waiting', 'Waiting')}${mine ? key('mine', 'Yours') : nothing}${key('risk', 'At risk')}${key('risk late', 'Late')}${key('down', 'Machine down')}${key('off', 'Closed')}
+    <details class="cal-key-more" data-cal-key-more><summary>More</summary><span class="cal-key-rest">
+      ${key('overrun', 'Over its estimate')}${key('paused', 'Paused')}${key('urgent', 'Urgent')}${key('noest', 'No estimate (?)')}
+      ${taskList ? html`<span class="cal-key-sep">Task List:</span>${key('mark overdue', 'Overdue')}${key('mark today', 'Due today')}${key('mark', 'Due later')}` : nothing}
+      <span class="cal-key-note">At risk and Late are for the Needed by date.</span>
+    </span></details>
   </div>`;
 }
 
@@ -253,7 +322,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
           style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px${pad ? `;padding-left:${pad}px` : ''}" @click=${() => open(b.id)}>
         ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
-        ${label ? html`<span class="cal-job">${t.jobNumber}${big && w - pad >= 110 && job ? html` · ${job.partName}` : nothing}</span>${w - pad >= 64 ? html`<span class="cal-who">${running && w - pad >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
+        ${label ? html`<span class="cal-job">${t.jobNumber}${big && w - pad >= 110 && job ? html` · ${job.partName}` : nothing}</span>${big && w - pad >= 64 ? html`<span class="cal-who">${running && w - pad >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
       </button>`;
     });
   };
@@ -392,11 +461,11 @@ function labHoursPanel(ctx) {
         <button class="btn small" data-cancel-remove data-confirm-cancel @click=${() => { v.confirmRemove = null; draw(); }}>Cancel</button></span>`
     : html`<button class="btn small" data-remove-change=${c.id} @click=${() => { v.confirmRemove = c.id; draw(); }}>Remove</button>`);
 
-  return html`<section class="panel" data-lab-hours>
-    <div class="panel-head"><h2>Lab hours</h2>${admin ? nothing : html`<span class="status-note">Set by the admin</span>`}</div>
+  return html`<section class="block ls-sec" data-lab-hours>
+    <div class="bh"><h3>Lab hours</h3>${admin ? nothing : html`<span class="right status-note">Set by the admin</span>`}</div>
     <div class="hours-grid">
       <div class="hours-week" data-week>
-        <h3>Normal weekly hours</h3>
+        <h4>Normal weekly hours</h4>
         ${admin ? html`
           ${WEEK_ORDER.map((d) => html`<div class="hours-row" data-week-day=${d}>
             <label class="check"><input type="checkbox" data-week-open=${d} .checked=${Boolean(week[d])} @change=${(e) => { if (e.target.checked) setDay(d, {}); else setOff(d); }}> ${DAY_NAMES[d]}</label>
@@ -410,19 +479,20 @@ function labHoursPanel(ctx) {
             ${unsaved ? html`<button class="btn small" data-discard-week @click=${discardWeek}>Discard</button>` : nothing}
           </div>`
         : html`<dl class="facts">${WEEK_ORDER.map((d) => html`<dt>${DAY_NAMES[d]}</dt><dd data-week-day=${d}>${dayHoursLabel(week[d])}</dd>`)}</dl>`}
-        <h3>Time worked</h3>
-        <p class="status-note">Time worked on a job counts only the lab's working hours above (and never down time), so a job left
-          In progress overnight or over a weekend doesn't count those hours. A machine that runs on its own outside those hours can count every hour.</p>
-        <div class="controls" role="group" aria-label="Machines that run unattended" data-unattended>
+      </div>
+      <div class="hours-worked" data-time-worked>
+        <h4>Runs unattended <span class="q" tabindex="0" role="note" aria-label="About time worked">?<span class="tip" role="tooltip">Time worked on a job counts only the lab's working hours (and never down time), so a job left
+          In progress overnight or over a weekend doesn't count those hours. A machine that runs on its own outside those hours can count every hour.</span></span></h4>
+        <div class="unattended" role="group" aria-label="Machines that run unattended" data-unattended>
           ${MACHINES.map((m) => (admin
-            ? html`<label class="check"><input type="checkbox" data-unattended-machine=${m} .checked=${live(Boolean(state.hours.unattended && state.hours.unattended[m]))}
-                @change=${(e) => run(app.setUnattended(m, e.target.checked))}> ${m}: Runs unattended (count all hours)</label>`
+            ? html`<label class="switch-row"><span class="grow">${m}<span class="sub">${state.hours.unattended && state.hours.unattended[m] ? 'Counts every hour' : 'Lab hours only'}</span></span>
+                <input type="checkbox" class="switch" data-unattended-machine=${m} aria-label=${`${m}: Runs unattended (count all hours)`} .checked=${live(Boolean(state.hours.unattended && state.hours.unattended[m]))}
+                @change=${(e) => run(app.setUnattended(m, e.target.checked))}></label>`
             : html`<span class="status-note" data-unattended-machine=${m}>${m}: ${state.hours.unattended && state.hours.unattended[m] ? 'runs unattended (all hours count)' : 'lab hours only'}</span>`))}
         </div>
       </div>
-      <div class="hours-changes">
-        <h3>Schedule changes</h3>
-        <p class="status-note">Longer shifts, closed days or a working Saturday. If two changes cover the same day and machine, the one added last counts.</p>
+      <div class="hours-changes" data-schedule-changes>
+        <h4>Schedule changes <span class="q" tabindex="0" role="note" aria-label="About schedule changes">?<span class="tip" role="tooltip">Longer shifts, closed days or a working Saturday. If two changes cover the same day and machine, the one added last counts.</span></span></h4>
         <div class="list" data-changes>${changes.map((c) => html`<div class="list-row" data-change=${c.id}>
           <span class="grow"><strong>${fmtRange(c.from, c.to)}</strong> · ${machinesLabel(c.machines)} · <span class=${c.closed ? 'not-set' : ''}>${changeHoursLabel(c)}</span>${c.note ? html` · ${c.note}` : nothing}</span>
           ${admin ? removeButton(c) : nothing}
@@ -430,7 +500,7 @@ function labHoursPanel(ctx) {
         ${changes.length ? nothing : html`<p class="empty">No schedule changes coming up.</p>`}
         ${past ? html`<p class="status-note">${past} past change${past === 1 ? '' : 's'} not shown.</p>` : nothing}
         ${admin ? html`<div class="hours-add" data-add-change-form>
-          <h3>Add a schedule change</h3>
+          <h4 class="sub-h">Add a schedule change</h4>
           <div class="controls">
             <label class="field">From<input type="date" name="chFrom" min=${today} .value=${a.from} @input=${setA('from')}></label>
             <label class="field">To (optional)<input type="date" name="chTo" min=${a.from || today} .value=${a.to} @input=${setA('to')}></label>
@@ -460,7 +530,7 @@ function labHoursPanel(ctx) {
  * Machine down time: each machine's state now, planned down time and past down time; the admin marks a
  * machine down now or plans a down window, ends it when the machine is back, and removes mistakes.
  */
-function downtimePanel(ctx, now) {
+function downtimePanel(ctx, now, focusForm = false) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
   const v = ui.cal;
@@ -497,22 +567,21 @@ function downtimePanel(ctx, now) {
       <button class="btn small" @click=${() => { v.backEdit = null; draw(); }}>Cancel</button>
       ${b.error ? html`<span class="form-error" role="alert">${b.error}</span>` : nothing}</span>`;
   };
-  return html`<section class="panel" data-downtime>
-    <div class="panel-head"><h2>Machine down time</h2>${admin ? nothing : html`<span class="status-note">Set by the admin</span>`}</div>
-    <p class="status-note">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until the admin ends the down time.</p>
+  return html`<section class="block ls-sec" data-downtime>
+    <div class="bh"><h3>Machine down time <span class="q" tabindex="0" role="note" aria-label="About down time">?<span class="tip" role="tooltip">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until the admin ends the down time.</span></span></h3>${admin ? nothing : html`<span class="right status-note">Set by the admin</span>`}</div>
     <div class="down-grid">${MACHINES.map((m) => {
       const cur = downNow(list, m, now);
       const ahead = downAhead(list, m, now);
       const past = downPast(list, m, now);
       return html`<div class="down-machine" data-down-machine=${m}>
-        <h3>${m}</h3>
+        <h4>${m}${cur ? nothing : html`<span class="up-word" data-up-now>Running normally</span>`}</h4>
         ${cur ? html`<div class="list-row" data-down-current=${cur.id}>
             <span class="grow">${downLine(cur, now, 'down-word')}<span class="status-note">since ${whenFrom(cur.from, now)}${cur.by ? ` · ${nameOf(state, cur.by)}` : ''}</span></span>
             ${admin ? html`<span class="controls">
               <button class="btn small primary" data-end-down=${cur.id} @click=${() => run(app.endDowntime(cur.id))}>Back up — end down time</button>
               ${v.backEdit && v.backEdit.id === cur.id ? backEditor(cur) : html`<button class="btn small" data-change-back=${cur.id} @click=${() => { v.backEdit = { id: cur.id, value: toLocalInput(cur.to), error: null }; draw(); }}>${cur.to ? 'Change back time' : 'Set back time'}</button>`}
               ${confirmRemove(cur)}</span>` : nothing}
-          </div>` : html`<p class="status-note" data-up-now>Running normally.</p>`}
+          </div>` : nothing}
         ${ahead.map((e) => html`<div class="list-row" data-down-planned=${e.id}><span class="grow">${plannedText(e, now)}${e.note && e.reason !== 'Other' ? ` · ${e.note}` : ''}</span>${admin ? confirmRemove(e) : nothing}</div>`)}
         <details class="down-past" data-down-past=${m}><summary>Past down time (${past.length})</summary>
           ${past.length ? html`<ul class="activity">${past.slice(0, 20).map((e) => html`<li data-down-past-row=${e.id}>${pastText(e)} · ${e.reason}${e.note ? ` · ${e.note}` : ''}</li>`)}</ul>` : html`<p class="empty">None yet.</p>`}
@@ -520,9 +589,9 @@ function downtimePanel(ctx, now) {
       </div>`;
     })}</div>
     ${admin ? html`<div class="hours-add" data-down-form>
-      <h3>Mark a machine down</h3>
+      <h4 class="sub-h">Mark a machine down</h4>
       <div class="controls">
-        <label class="field">Machine<select name="downMachine" .value=${d.machine} @change=${setD('machine')}>
+        <label class="field">Machine<select name="downMachine" ?data-autofocus=${focusForm} .value=${d.machine} @change=${setD('machine')}>
           ${MACHINES.map((m) => html`<option value=${m} ?selected=${m === d.machine}>${m}</option>`)}</select></label>
         <div class="seg two" role="group" aria-label="Down now or planned">
           <button data-down-kind="now" aria-pressed=${d.kind === 'now' ? 'true' : 'false'} @click=${() => { d.kind = 'now'; d.error = null; draw(); }}>Down now</button>

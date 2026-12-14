@@ -33,7 +33,9 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
 
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
   and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
-  a red line shows now, with an hour scale in Hours and Days zoom and a colour key underneath. A tap or click within 24 px of a narrow block opens it. Each machine
+  a dark line shows now, with an hour scale in Hours and Days zoom and a short colour key underneath (In progress, Waiting,
+  At risk, Late, Machine down, Closed; **More** shows the rest). Blocks carry the job number; the name and time are in
+  the block's tooltip and in the one-machine view. A tap or click within 24 px of a narrow block opens it. Each machine
   shows **Booked until …** and its hours left (the TV shows the same line under each machine). A job that
   runs over several days is labelled on each day it is wide enough; a running job is drawn at least 24 px
   wide from the now line so it can be clicked. Task List items sit on their due date (red when overdue);
@@ -44,9 +46,11 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
   (that machine's table).
 - **One machine:** a taller lane plus a table of each task's expected start and finish.
 
-**Lab hours** (under the calendar; only the admin can change them, everyone else sees them):
+**Lab hours** (in the **Lab hours & down time** drawer, opened by the button at the top right of the Calendar View;
+only the admin can change them, everyone else sees them):
 - **Normal weekly hours** — start and end per weekday, or off. Default Mon–Fri 8:00 am – 4:30 pm. Edits
-  show "Unsaved changes" with Save and Discard until saved; leaving the tab drops them.
+  show "Unsaved changes" with Save and Discard until saved; closing the drawer keeps them (still marked unsaved),
+  leaving the Calendar View drops them.
 - **Schedule changes** — for planned longer shifts, closed days or a working Saturday: a date or date
   range, which machines (all, or any of Atos Q / Atos C / CMM), hours or Closed, and a note. If two
   changes cover the same day and machine, the one added last counts. A change that is already over is
@@ -55,7 +59,7 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
 - **Time worked** — a job In progress counts only its machine's working hours from the two lists above (the same
   rules as the forecast), never nights, weekends or closed days, and never down time: a job started Friday at 4:15 pm
   has worked 15 minutes, not 63 hours, by Monday 8:00 am. For a machine that really runs on its own outside those
-  hours the admin ticks **Runs unattended (count all hours)** (per machine, under Normal weekly hours); its time
+  hours the admin switches on **Runs unattended** for it (a switch per machine in the drawer, after Normal weekly hours); its time
   worked then counts every hour except down time.
 
 They are stored in `settings/hours` in the data folder (`unattended: {"CMM": true}` for that setting) and included in
@@ -68,9 +72,10 @@ Dates use one short month name everywhere ("21 Sep", never "Sept"; `fmtDay` in `
 ## Machine down time
 
 The admin can mark a machine **Down now** (reason Maintenance / Calibration / Breakdown / Other, a note, and
-an optional "back at" time) or add **planned down time** ahead (from – to). This is in the **Machine down
-time** panel under the Calendar View (a link at the top of the Calendar View jumps to it). Each board column's **"⋯"** menu has
-**Mark down now…**, **Plan down time…** and **Open in Calendar** for that machine.
+an optional "back at" time) or add **planned down time** ahead (from – to). This is the first section of the Calendar
+View's **Lab hours & down time** drawer (the button shows "1 down" while a machine is down; a "machine is down" pop-up
+opens the drawer there). Each board column's **"⋯"** menu has **Mark down now…** and **Plan down time…** (both open the
+drawer on the form, with the focus in its Machine box) and **Open in Calendar** for that machine.
 
 - The board column, the team view's whole board and the TV say so plainly: **"Down — Calibration, back
   2:00 pm"** (or "back time not known"), and so do the person's own cards in My tasks. Planned down time shows under
@@ -207,9 +212,14 @@ a repeating Task List series is not "newly assigned". To tell who moved a task o
 
 ## History
 
-**History** (an admin tab) lists finished work, newest first, with filters for job, machine, person and **Finished**
-(Last 12 months, This month, Last month or chosen dates).
+**History** (an admin tab) lists finished work, newest first, in one table under a compact filter bar for job (or
+title), machine, person and **Finished** (Last 12 months, This month, Last month or chosen dates), with **Clear** once
+a filter is set. The totals (finished, estimated, actual) are one line under the title. A row opens its record in the
+drawer.
 
+- The **In estimates** column is quiet unless a record needs a look: a counted record shows nothing (screen readers
+  hear "Counted"), a left-out one says so in grey, and a flagged one carries the one amber marker. **Don't count** /
+  **Count it** shows on the row when it is hovered or has the keyboard focus (always on touch screens).
 - **Check this one — not counted**: a record whose time worked is more than 3× its estimate (usually a job left In
   progress) is left out of the History estimate, Stats' measured hours and estimate accuracy until the admin checks it
   and presses **Count it** (it then reads "Counted (checked)"). Records written earlier are flagged the same way
@@ -228,7 +238,13 @@ a repeating Task List series is not "newly assigned". To tell who moved a task o
 
 ## Lab stats
 
-**Stats** (an admin tab) shows, for the last **4, 12 or 26 weeks**, **This month**, **Last month** or chosen dates, and
+**Stats** (an admin tab) opens on a **summary**: six numbers (jobs completed, parts measured, measured hours, average
+wait, share within ±20% of the estimate, down time in lab working hours) beside the jobs-per-week chart. **Show
+details** unfolds the rest (the other three numbers, the two other charts, the By machine, Week by week and Task List
+tables), and **How these are worked out** unfolds the footnote. Both are buttons with aria-expanded; folded parts are
+`hidden` (not shown or read out until unfolded), and the CSV export always has everything.
+
+It shows, for the last **4, 12 or 26 weeks**, **This month**, **Last month** or chosen dates, and
 for all machines or one, by the week the work was finished (weeks start on Monday; this week so far is included; with a
 month or dates the first and last week are cut to the period):
 
@@ -289,6 +305,36 @@ housekeeping every PC runs (and before it is moved into History), so a series ne
   Needed by, Requested by, Due, Urgent (the admin clicks one to change it in place; everyone else sees text) — then
   Description, Files (each with Open and a "⋯" for Show in folder and Remove link…), Activity and Comments. Its "⋯" holds
   Rename… and Delete…. History records open in the same kind of drawer, read-only.
+
+## Other screens (1.2 layout, pass 2)
+
+The rest of the app uses the board's quiet language: neutral surfaces, one type scale, near-black primary buttons,
+colour only for attention (blue running, red late / down, amber at risk), at most one flag per row, controls behind
+"⋯" or shown on hover / focus (always shown on touch screens), and explanations behind "?" (hover, or Tab to it).
+
+- **Task List** — each person is a column of quiet rows like the board's waiting rows: a round **Mark complete**
+  button, the title, one meta line (a real job number, due date, ↻ repeat, files, comments; the built-in "0000 ·
+  General / odd jobs" is only read out), at most one flag (Urgent, then Overdue / Due today) and "In progress" /
+  "Paused" when started. The row's **"⋯"** has Open details, Start / Pause / Resume, Assign to…, Move up, Move down
+  (Alt+↑ / Alt+↓ on the row; off while **Sort by due date** is on, and the menu says so) and Delete… (asks first, in
+  the menu). Drag and drop still works. Each person's **Done** list (finished, moving to History overnight) is
+  folded under "Done N" until opened, with Reopen.
+- **Calendar View** — the timeline, a short key and one **Lab hours & down time** button (`data-lab-setup`,
+  also `data-jump-down`); the drawer holds Machine down time, Lab hours, Runs unattended and Schedule changes, with
+  links to each section. Esc or a click beside it closes it and the focus goes back to the button.
+- **History** and **Stats** — see their sections above.
+- **Job library** — "Find a job" and **Add job** at the top right; the notes are behind "?". Each job is a card with
+  its machine groups as rows; Edit and Delete are quiet buttons.
+- **People & reasons** — rows with the person's initial and open work; Remove (and a reason's ↑ / ↓) show on hover or
+  focus; one "Add a person" / "Add a reason" box with **Add**.
+- **Settings** — sections with a label on the left: Data folder (and backup status), Restore from a backup, Admin
+  PIN, Storage.
+- **Add task** — Machine, Job number, Quantity, Reason and Assign to, then **More details** (Due date, Needed by,
+  Requested by, Description; it opens by itself when one of them is filled in, and says which are filled in when
+  folded), then the estimate. **Add Task List item**, **Who are you?**, **This PC** (close ×, the pop-up list behind
+  "?"), the PIN screens and first-run setup use the same spacing, inputs and buttons.
+- **TV** — same layout and sizes; running cards have a blue left edge, paused ones grey, "Over by" is no longer
+  amber, and each row and card shows at most one flag (Late, At risk, Urgent, then Overdue / Due today).
 
 ## Keyboard and screen readers
 

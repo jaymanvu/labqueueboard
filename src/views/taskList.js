@@ -5,8 +5,11 @@ import { itemJobInfo } from '../core/jobs.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { dueState, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { repeatProblem, REPEAT_PROBLEM } from '../core/repeat.js';
-import { nameOf, cardTags, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice } from './shared.js';
-import { upIcon, downIcon, closeIcon, checkIcon, openIcon, gripIcon } from './icons.js';
+import { nameOf, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice, avatar, clipCount } from './shared.js';
+import { repeatLabel } from '../core/repeat.js';
+import { closeIcon, ico } from './icons.js';
+import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
+import { oneFlag } from './board.js';
 
 export function newItemForm(state, assignee = '') {
   // The job number starts blank (blank = 0000, odd jobs), so typing never makes "00002238".
@@ -162,30 +165,90 @@ export function addItemDialog(ctx) {
     </div></div>`;
 }
 
+/** Alt+↑ / Alt+↓ on a Task List row moves it (as Move up / Move down in its "⋯" menu do). */
+const altMove = (ctx, t, movable) => (e) => {
+  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return;
+  if (e.target.closest && e.target.closest('[data-menu]')) return;
+  e.preventDefault();
+  if (movable) ctx.run(ctx.app.move(t.id, e.key === 'ArrowUp' ? -1 : 1));
+};
+
+/** A Task List item's "⋯" menu: Open details, Start / Pause / Resume, Assign to…, Move up / down, Delete…. */
+function itemMenu(ctx, t, { movable, list }) {
+  const { app, ui, run, draw } = ctx;
+  const state = app.state;
+  const id = `item:${t.id}`;
+  const page = menuPage(ui, id);
+  if (!page) return nothing;
+  const name = t.title;
+  if (page === 'assign') {
+    const people = activePeople(state, t.assignee);
+    return menuList(ctx, id, [
+      { label: '← Back', attr: 'data-menu-back', page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'main') },
+      'sep',
+      { heading: `Assign ${name} to` },
+      { label: OPEN_LABEL, attr: 'data-assign-to', value: '', checked: !t.assignee, icon: avatar(state, null, { label: false }), onSelect: () => run(app.setAssignee(t.id, null)) },
+      ...people.map((p) => ({ label: p.label, attr: 'data-assign-to', value: p.id, checked: t.assignee === p.id, icon: avatar(state, p.id), onSelect: () => run(app.setAssignee(t.id, p.id)) })),
+    ], { cls: 'card-menu', label: `Assign ${name} to` });
+  }
+  const statusItems = t.status === 'in_progress'
+    ? [{ label: 'Pause', icon: ico('pause'), attr: 'data-menu-status', value: 'paused', onSelect: () => run(app.setStatus(t.id, 'paused')) }]
+    : t.status === 'paused'
+      ? [{ label: 'Resume', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress', onSelect: () => run(app.setStatus(t.id, 'in_progress')) }]
+      : [{ label: 'Start', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress', sub: 'In progress', onSelect: () => run(app.setStatus(t.id, 'in_progress')) }];
+  const confirming = ui.confirmDelete === t.id;
+  const extra = confirming ? html`<div class="menu-confirm confirm" role="alertdialog" aria-label=${`Delete ${name}?`} data-confirm-id=${`delete-item-${t.id}`} data-return-to="data-delete">
+      <span>Delete this item?</span>
+      <span class="menu-confirm-btns"><button class="btn small danger" data-confirm-delete @click=${(e) => { e.stopPropagation(); ui.confirmDelete = null; ui.menu = null; run(app.deleteTask(t.id)); }}>Delete item</button>
+      <button class="btn small" data-confirm-cancel @click=${(e) => { e.stopPropagation(); ui.confirmDelete = null; draw(); }}>Cancel</button></span></div>` : nothing;
+  const sortNote = movable ? null : 'Off while sorted by due date';
+  return menuList(ctx, id, [
+    { label: 'Open details', icon: ico('open'), attr: 'data-open-details', aria: `Details of ${name}`, onSelect: () => { ui.card = { id: t.id }; draw(); } },
+    'sep',
+    ...statusItems,
+    { label: 'Assign to…', icon: ico('user'), attr: 'data-assign-menu', sub: t.assignee ? nameOf(state, t.assignee) : OPEN_LABEL, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'assign') },
+    'sep',
+    { label: 'Move up', icon: ico('arrow'), attr: 'data-up', aria: `Move ${name} up`, sub: sortNote || 'Alt ↑', keepOpen: true, disabled: !movable || !canMove(list, TASK_LIST, t.id, -1), onSelect: () => run(app.move(t.id, -1)) },
+    { label: 'Move down', icon: ico('down'), attr: 'data-down', aria: `Move ${name} down`, sub: sortNote ? '' : 'Alt ↓', keepOpen: true, disabled: !movable || !canMove(list, TASK_LIST, t.id, 1), onSelect: () => run(app.move(t.id, 1)) },
+    'sep',
+    { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } },
+  ], { cls: 'card-menu', label: `${name}: actions`, extra });
+}
+
+/**
+ * A Task List item: one quiet row like the board's waiting rows — a round Mark complete button, the title, one meta line
+ * (job, due date, repeat, files, comments), at most one flag (Urgent, then Overdue / Due today) and a "⋯" menu.
+ */
 function itemCard(ctx, t, { canMove: movable, list = [] }) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
   const done = isDone(t, state.completions).done;
-  const open = () => { ui.card = { id: t.id }; draw(); };
-  return html`<article class="card item draggable ${dueState(t, todayIso(), state.completions) || ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}
-      data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id} aria-label=${t.title}>
-    <div class="mover">
-      <span class="grip" title="Drag to move or reassign" aria-hidden="true">${gripIcon}</span>
-      ${movable ? html`
-      <button class="icon-btn" data-up aria-label=${`Move ${t.title} up`} ?disabled=${!canMove(list, TASK_LIST, t.id, -1)} @click=${() => run(app.move(t.id, -1))}>${upIcon}</button>
-      <button class="icon-btn" data-down aria-label=${`Move ${t.title} down`} ?disabled=${!canMove(list, TASK_LIST, t.id, 1)} @click=${() => run(app.move(t.id, 1))}>${downIcon}</button>` : nothing}</div>
-    <div class="card-main">
-      <div class="card-top"><button class="card-open" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${t.title}</strong></button>
-        <span class="chip ${done ? 'done' : t.status}">${done ? 'Done' : statusLabel(t)}</span>
-        ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
-      <div class="card-job" data-item-job>${jobLine(state, t)}</div>
-      ${t.description ? html`<div class="card-sub desc-preview">${t.description.split('\n')[0]}</div>` : nothing}
-      <div class="tags">${cardTags(state, t, { unread: app.isUnread(t.id) })}<span class="tag">Assigned ${shortDate(t.createdAt)}</span></div>
-      <div class="controls card-actions">
-        <button class="btn small complete-sm" data-item-complete aria-label=${`Mark ${t.title} complete`} @click=${() => run(app.setStatus(t.id, 'done'))}>${checkIcon} Mark complete</button>
-        <button class="btn small" data-open-details aria-label=${`Details of ${t.title}`} @click=${open}>${openIcon} Details</button>
-      </div>
-    </div></article>`;
+  const ds = dueState(t, todayIso(), state.completions);
+  const n = (state.comments || []).filter((c) => c.taskId === t.id).length;
+  const status = done ? 'Done' : statusLabel(t);
+  const working = !done && (t.status === 'in_progress' || t.status === 'paused');
+  const open = isOpen(ui, `item:${t.id}`);
+  const dot = (x) => [html`<span class="dotsep" aria-hidden="true"> · </span>`, x];
+  // The built-in 0000 · General / odd jobs is on most items, so it is only said to screen readers; a real job shows.
+  const odd = !t.jobNumber || t.jobNumber === GENERAL_JOB;
+  const bits = [
+    odd ? null : html`<span data-item-job>${jobLine(state, t)}</span>`,
+    t.dueDate && !ds ? html`<span data-due>Due ${shortDate(t.dueDate)}</span>` : null,
+    t.repeat ? html`<span data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : null,
+    clipCount(t) !== nothing ? clipCount(t) : null,
+    n ? html`<span data-comment-count title=${`${n} comment${n === 1 ? '' : 's'}`}>${ico('comment', 13)}${n}<span class="sr-only"> comment${n === 1 ? '' : 's'}</span></span>` : null,
+  ].filter(Boolean);
+  return html`<article class="row item draggable ${ds || ''} ${open ? 'menu-open' : ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}
+      data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id} aria-label=${`${t.title}, ${status}`} @keydown=${altMove(ctx, t, movable)}>
+    <span class="grip" title="Drag to move or reassign" aria-hidden="true">${ico('grip')}</span>
+    <button class="tick" data-item-complete aria-label=${`Mark ${t.title} complete`} title="Mark complete" @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check', 14)}</button>
+    <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${t.title}</button>${app.isUnread(t.id) && !done ? html`<span class="newdot" data-unread title="New comment or newly assigned to you since you last opened it"><span class="sr-only">New</span></span>` : nothing}</div>
+      <div class="meta tags">${odd ? html`<span class="sr-only" data-item-job>${jobLine(state, t)}${bits.length ? ' · ' : ''}</span>` : nothing}${bits.map((b, i) => (i ? dot(b) : b))}${bits.length || !odd ? nothing : t.description ? html`<span class="desc-preview">${t.description.split('\n')[0]}</span>` : t.dueDate ? nothing : html`<span>No due date</span>`}</div></div>
+    <div class="rside">${working ? html`<span class="state-word ${t.status === 'in_progress' ? 'run' : ''}"><span class="dot ${t.status === 'in_progress' ? 'run' : 'hollow'}" aria-hidden="true"></span>${status}</span>` : nothing}
+      <span class="chip ${done ? 'done' : t.status} sr-only">${status}</span>${oneFlag(state, t, null)}
+      ${menuTrigger(ctx, `item:${t.id}`, { attr: 'data-item-menu', value: t.id, label: `${t.title}: actions`, content: ico('kebab') })}</div>
+    ${itemMenu(ctx, t, { movable, list })}
+  </article>`;
 }
 
 /** Admin Task List tab: grouped by person (Unassigned first), manual order or "Sort by due date". */
@@ -193,6 +256,7 @@ export function taskListView(ctx) {
   const { app, ui, draw } = ctx;
   const state = app.state;
   const v = (ui.tl ||= { person: '', byDue: false });
+  const doneOpen = (v.doneOpen ||= {});
   const items = state.tasks.filter((t) => t.machine === TASK_LIST && !isDone(t, state.completions).done);
   // Finished but not yet moved to History (that happens overnight): listed under each person, with Reopen.
   const finished = state.tasks.filter((t) => t.machine === TASK_LIST && isDone(t, state.completions).done);
@@ -202,23 +266,31 @@ export function taskListView(ctx) {
   const order = (list) => (v.byDue
     ? [...list].sort((a, b) => (a.dueDate || '9999') .localeCompare(b.dueDate || '9999'))
     : orderQueue(list, TASK_LIST));
-  return html`<section class="panel">
-    <div class="panel-head"><h2>Task List</h2>
-      <div class="controls">
-        <label class="field">Person<select name="tlPerson" .value=${v.person} @change=${(e) => { v.person = e.target.value; draw(); }}>
+  const overdueAll = items.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length;
+  return html`<section class="screen tl-page" data-task-list>
+    <div class="screen-head"><div><h2>Task List</h2>
+      <p class="screen-sub">${items.length} to do${overdueAll ? html` · <span class="t-late">${overdueAll} overdue</span>` : nothing}${finished.length ? ` · ${finished.length} done, moving to History overnight` : ''}</p></div>
+      <div class="filter-bar" role="group" aria-label="Show">
+        <label class="fb-field"><span>Person</span><select name="tlPerson" .value=${v.person} @change=${(e) => { v.person = e.target.value; draw(); }}>
           <option value="">Everyone</option><option value="open">${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id}>${p.label}</option>`)}</select></label>
-        <label class="check"><input type="checkbox" data-sort-due .checked=${v.byDue} @change=${(e) => { v.byDue = e.target.checked; draw(); }}> Sort by due date</label>
+        <label class="fb-check"><input type="checkbox" data-sort-due .checked=${v.byDue} @change=${(e) => { v.byDue = e.target.checked; draw(); }}> Sort by due date</label>
       </div></div>
-    <div class="board">${groups.map((g) => {
+    <div class="tl-grid">${groups.map((g) => {
+      const key = g.id || 'open';
       const mine = order(items.filter((t) => (t.assignee || null) === g.id));
       const doneHere = finished.filter((t) => (t.assignee || null) === g.id);
-      return html`<section class="col" data-tl-group=${g.id || 'open'} data-drop=${g.id || 'open'} data-drop-kind="item">
-        <div class="col-head"><h2>${g.label}</h2><span class="col-meta">${mine.length} to do · ${mine.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length} overdue</span></div>
+      const late = mine.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length;
+      const showDone = Boolean(doneOpen[key]);
+      return html`<section class="col bcol tl-col" data-tl-group=${key} data-drop=${key} data-drop-kind="item" aria-label=${`${g.label}: Task List`}>
+        <div class="col-head"><div class="col-title"><h2>${g.label}</h2>${g.id ? avatar(state, g.id) : nothing}</div>
+          <div class="col-sub col-meta">${mine.length} to do · ${late ? html`<span class="t-late">${late} overdue</span>` : '0 overdue'}</div></div>
         ${repeat(mine, (t) => t.id, (t) => itemCard(ctx, t, { canMove: !v.byDue, list: mine }))}
         ${mine.length ? nothing : html`<div class="empty">Nothing here.</div>`}
-        ${doneHere.length ? html`<div class="done-list" data-done><div class="label">Done</div>
-          ${doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${t.title} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
-            <button class="link-btn" data-reopen @click=${() => ctx.run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
+        ${doneHere.length ? html`<div class="done-list" data-done>
+          <button class="done-toggle" data-done-toggle=${key} aria-expanded=${showDone ? 'true' : 'false'} @click=${() => { doneOpen[key] = !showDone; draw(); }}>
+            <span class="chev ${showDone ? 'open' : ''}" aria-hidden="true">${ico('chev', 12)}</span>Done <span class="count">${doneHere.length}</span></button>
+          ${showDone ? doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${t.title} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
+            <button class="link-btn" data-reopen aria-label=${`Reopen ${t.title}`} @click=${() => ctx.run(app.reopen(t.id))}>Reopen</button></div>`) : nothing}</div>` : nothing}
       </section>`;
     })}</div>
   </section>`;

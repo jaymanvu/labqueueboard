@@ -1,4 +1,4 @@
-import { me, openCol, details, wholeBoard, myTasks } from './menus.mjs';
+import { me, openCol, details, wholeBoard, myTasks, moreDetails, labSetup, closeLabSetup } from './menus.mjs';
 // v1.2: machine down time, Needed by / At risk, and parts-done progress (clock: Wed 2 Dec 2026, 10:42 am).
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const write = (page, p, data) => page.evaluate(([x, d]) => window.__fake.write('update', x, d), [p, data]);
@@ -24,6 +24,7 @@ export const tests = {
     assert.equal(await page.getAttribute('[data-lane-head="CMM"] [data-down-badge]', 'title'), 'Down — Calibration, back 2:00 pm');
     assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Thu 3 Dec, 9:13 am');
     await shot(page, 'features-down-calendar');
+    await closeLabSetup(page); // pass 2: down time is in the Calendar's "Lab hours & down time" drawer
     // Board: the column says so, in plain words.
     await page.click('[data-tab="board"]');
     assert.match(await text(page, '[data-down="CMM"]'), /^Down — Calibration, back 2:00 pm · Annual calibration/);
@@ -42,6 +43,7 @@ export const tests = {
     await page.click('[data-end-down]');
     await page.waitForSelector('[data-down="CMM"]', { state: 'detached' });
     await page.click('[data-tab="calendar"]');
+    await labSetup(page);
     await page.click('[data-down-past="CMM"] summary');
     assert.match(await text(page, '[data-down-past="CMM"]'), /Past down time \(1\).*Wed 2 Dec, 10:42 am – 10:42 am .* Calibration · Annual calibration/);
     assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Wed 2 Dec, 2:25 pm');
@@ -49,6 +51,7 @@ export const tests = {
   'admin: down with no back time makes the CMM forecast unknown; a planned window is shaded and listed': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="calendar"]');
+    await labSetup(page); // pass 2: down time is in the "Lab hours & down time" drawer
     await page.selectOption('select[name="downMachine"]', 'CMM');
     await page.selectOption('select[name="downReason"]', 'Other');
     await page.click('[data-add-down]');
@@ -67,6 +70,7 @@ export const tests = {
     await page.waitForSelector('[data-down-machine="Atos Q"] [data-down-planned]');
     assert.match(await text(page, '[data-down-machine="Atos Q"] [data-down-planned]'), /Planned down — Maintenance, Thu 3 Dec, 8:00 am to 12:00 pm/);
     assert.equal(await page.locator('[data-lane="Atos Q"] [data-down-window]').count(), 1);
+    await closeLabSetup(page);
     await page.click('[data-cal-mode="CMM"]');
     const finishes = await page.$$eval('[data-cal-row] [data-finish]', (tds) => tds.map((td) => td.textContent.trim()));
     assert.deepEqual([...new Set(finishes)], ['unknown while down']);
@@ -76,6 +80,7 @@ export const tests = {
     assert.match(await text(page, '[data-down-ahead="Atos Q"]'), /Planned down — Maintenance, Thu 3 Dec/);
     // Setting a back time later brings the forecast back.
     await page.click('[data-tab="calendar"]');
+    await labSetup(page);
     await page.click('[data-down-machine="CMM"] [data-change-back]');
     await page.fill('input[name="downBackEdit"]', '2026-12-02T13:00');
     await page.click('[data-save-back]');
@@ -89,6 +94,7 @@ export const tests = {
     await page.waitForSelector('[data-board] [data-col="Atos C"] [data-down-state]', { timeout: 10000 });
     assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-down-state]'), /Down — Calibration, back time not known/);
     await page.click('[data-calendar-view]');
+    await labSetup(page); // pass 2: read-only in the "Lab hours & down time" drawer
     await page.waitForSelector('[data-downtime]');
     assert.equal(await page.locator('[data-down-form]').count(), 0);
     assert.equal(await page.locator('[data-end-down]').count(), 0);
@@ -101,6 +107,7 @@ export const tests = {
     await page.click('[data-pick-machine="Atos C"]');
     await page.fill('input[name="job"]', '2238');
     await page.fill('input[name="qty"]', '4');
+    await moreDetails(page); // pass 2: optional fields are under "More details"
     await page.fill('input[name="neededBy"]', '2026-12-04');
     await page.fill('input[name="requestedBy"]', 'Production');
     await page.click('[data-submit]');

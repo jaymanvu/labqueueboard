@@ -1,4 +1,4 @@
-import { details, me, panel, wholeBoard } from './menus.mjs';
+import { details, me, panel, wholeBoard, item as itemMenu, showDone, moreDetails } from './menus.mjs';
 // Round-2 review fixes around jobs and dialogs: jobs first used on the Task List, the job number box,
 // "Did you mean …?", the new-job confirm, 0000 off the machines, the Job library, credit for work the
 // lead marks done, Add task due date/description, the detail panel, comment delete, "Unassigned" and
@@ -112,7 +112,7 @@ export const tests = {
   'r2 #1: Details > Job > Change starts empty for 0000 and asks before adding a new job': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');
-    await page.click('[data-item="l3"] [data-open-details]');
+    await itemMenu(page, 'l3', '[data-open-details]'); // pass 2: in the row's "⋯" menu
     await page.click('[data-change-job]');
     const box = '[data-job-edit] input[name="jobNumber"]';
     assert.equal(await page.inputValue(box), '');
@@ -168,7 +168,7 @@ export const tests = {
     assert.equal(await page.locator('[data-job="2238"] [data-delete-job]').count(), 0);
     await page.click('[data-tab="tasklist"]');
     const id = await itemId(page, 'Typo job');
-    await page.click(`[data-item="${id}"] [data-open-details]`);
+    await itemMenu(page, id, '[data-open-details]'); // pass 2: in the row's "⋯" menu
     await panel(page, '[data-delete-item]');
     await page.click('[data-confirm-delete-item]');
     await me(page, '[data-tab="jobs"]');
@@ -187,6 +187,7 @@ export const tests = {
     assert.match(await page.textContent('[data-done-task="q3"]'), /3071 · Housing · Alex · marked done by Lead/);
     await page.click('[data-tab="tasklist"]');
     await page.click('[data-item="l2"] [data-item-complete]');
+    await showDone(page, 'alex'); // pass 2: the Done list is folded
     await page.waitForSelector('[data-done-item="l2"]');
     assert.match(await page.textContent('[data-done-item="l2"]'), /Write CMM capability report · Alex · marked done by Lead/);
     await shot(page, 'r2-done-credit');
@@ -219,8 +220,9 @@ export const tests = {
     await page.click('[data-add]');
     await page.fill('input[name="job"]', '2238');
     await page.fill('input[name="qty"]', '8');
+    // Pass 2: the optional fields are under "More details", the description box with them (it was "Add a description").
+    await moreDetails(page);
     await page.fill('[data-dialog="add"] input[name="dueDate"]', '2026-12-04');
-    await page.click('[data-add-desc]');
     await page.fill('[data-dialog="add"] textarea[name="description"]', 'Customer deadline Friday.');
     await page.click('[data-submit]');
     await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
@@ -239,7 +241,7 @@ export const tests = {
     assert.equal((await page.textContent('[data-tl-group="open"] h2')).trim(), 'Unassigned');
     assert.match(await page.textContent('[data-tl-group="open"] .col-meta'), /^1 to do · 0 overdue$/);
     assert.equal((await page.textContent('[data-item="l3"] .chip')).trim(), 'To do');
-    await page.click('[data-item="l1"] [data-open-details]');
+    await itemMenu(page, 'l1', '[data-open-details]'); // pass 2: in the row's "⋯" menu
     assert.equal(await page.locator('[data-dialog="card"] [data-status-text], [data-dialog="card"] [data-assignee-text]').count(), 0, 'no repeat of the controls');
     const opts = await page.$$eval('[data-item-status] option', (els) => els.map((e) => e.textContent.trim()));
     assert.deepEqual(opts, ['To do', 'In progress', 'Paused', 'Done']);
@@ -272,7 +274,7 @@ export const tests = {
   'r2 #15: deleting a comment asks first; Edit and Delete are apart': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');
-    await page.click('[data-item="l1"] [data-open-details]');
+    await itemMenu(page, 'l1', '[data-open-details]'); // pass 2: in the row's "⋯" menu
     const e = await page.locator('[data-comment="k1"] [data-edit-comment]').boundingBox();
     const d = await page.locator('[data-comment="k1"] [data-delete-comment]').boundingBox();
     assert.ok(d.x - (e.x + e.width) >= 16, `gap ${d.x - (e.x + e.width)}px`);

@@ -1,4 +1,4 @@
-import { me, openMe, card, openCard, assign, moveTo, openCol, details } from './menus.mjs';
+import { me, openMe, card, openCard, assign, moveTo, openCol, details, closeLabSetup } from './menus.mjs';
 const waitingIds = (page, machine) => page.$$eval(`[data-col="${machine}"] article[data-task][data-status="waiting"]`, (els) => els.map((e) => e.dataset.task));
 const taskCount = (page) => page.evaluate(() => window.__fake.count('tasks'));
 async function openAdd(page) {
@@ -261,6 +261,7 @@ export const tests = {
     await page.waitForSelector('[data-down-form]');
     assert.equal(await page.inputValue('select[name="downMachine"]'), 'CMM');
     assert.equal(await page.getAttribute('[data-down-kind="planned"]', 'aria-pressed'), 'true');
+    await closeLabSetup(page); // pass 2: the down time form is in the Calendar's "Lab hours & down time" drawer
     await page.click('[data-tab="board"]');
     await openCol(page, 'Atos C');
     await page.click('[data-open-cal="Atos C"]');
@@ -281,6 +282,7 @@ export const tests = {
     await page.waitForSelector('[data-down-form]');
     await page.fill('[data-down-form] input[name="downNote"]', 'Probe').catch(() => {});
     await page.click('[data-add-down]');
+    await closeLabSetup(page);
     await page.click('[data-tab="board"]');
     await page.waitForSelector('[data-col="CMM"] [data-down="CMM"] [data-end-down]');
     await openCol(page, 'CMM');

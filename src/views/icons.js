@@ -49,6 +49,9 @@ const P = {
   filter: svg`<path d="M4 5h16l-6 8v6l-4-2v-4z"></path>`,
   edit: svg`<path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"></path>`,
   undo: svg`<path d="M9 14 4 9l5-5"></path><path d="M4 9h10a6 6 0 0 1 0 12h-3"></path>`,
+  comment: svg`<path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"></path>`,
+  sliders: svg`<path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle>`,
+  download: svg`<path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path>`,
   wait: svg`<circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path>`,
 };
 /** One of the redesign's icons, e.g. ico('kebab'), ico('check', 18). */

@@ -1,4 +1,4 @@
-import { me, openCard, details } from './menus.mjs';
+import { me, openCard, details, labSetup, closeLabSetup } from './menus.mjs';
 // User review n3 (edge cases and accessibility; the lab lead over a month): time worked in lab hours, "Runs
 // unattended" and the History check flag, keyboard focus in dialogs and on cards, confirms that are dialogs, saves
 // that fail while the data folder is away, the History CSV and periods, people who left, split reassignment,
@@ -26,8 +26,10 @@ export const tests = {
     await shot(page, 'review-n3-lab-hours-card');
     // The admin sets the Atos Q to run unattended: now the night counts too (18 h 27 min worked).
     await page.click('[data-tab="calendar"]');
+    await labSetup(page); // pass 2: Runs unattended is a switch in the Calendar's "Lab hours & down time" drawer
     await page.check('[data-unattended-machine="Atos Q"]');
     await page.waitForFunction(async () => (await window.__fake.doc('settings/hours'))?.unattended?.['Atos Q'] === true, null, { timeout: 10000 });
+    await closeLabSetup(page);
     await page.click('[data-tab="board"]');
     await page.waitForFunction(() => /over by 18 h 3 min/.test(document.querySelector('[data-task="q1"] [data-left]')?.textContent || ''), null, { timeout: 10000 });
   },

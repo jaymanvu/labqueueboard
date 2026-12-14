@@ -1,4 +1,4 @@
-import { openCol, openMe, wholeBoard } from './menus.mjs';
+import { openCol, openMe, wholeBoard, closeLabSetup } from './menus.mjs';
 // User review n1 (lab lead + technician on a 1024 px tablet + TV): search order and placement, Mark down from the
 // column header, date hints, local-only links, Stats labels, all parts done, the TV's Late jobs and bigger text,
 // down machines on My tasks, the calendar's At risk / Yours marks, and Mark complete on waiting cards.
@@ -63,10 +63,14 @@ export const tests = {
     await page.click('[data-mark-down="CMM"]');
     await page.waitForSelector('[data-down-form]');
     assert.equal(await page.inputValue('select[name="downMachine"]'), 'CMM');
-    await page.evaluate(() => window.scrollTo(0, 0));
-    assert.ok(await page.$eval('[data-downtime]', (e) => e.getBoundingClientRect().top > innerHeight), 'out of sight at the top of the Calendar View');
+    // Pass 2: the down time panel moved out of the page bottom into the "Lab hours & down time" drawer, which "Mark down…"
+    // opens on the form (with the focus on its Machine box). Closed, it is gone from the page; the link opens it again
+    // with Machine down time in view.
+    assert.equal(await page.evaluate(() => document.activeElement && document.activeElement.name), 'downMachine');
+    await closeLabSetup(page);
+    assert.equal(await page.locator('[data-downtime]').count(), 0, 'not on the Calendar View page itself');
     await page.click('[data-jump-down]');
-    await page.waitForFunction(() => document.querySelector('[data-downtime]').getBoundingClientRect().top < innerHeight / 2);
+    await page.waitForFunction(() => { const d = document.querySelector('[data-downtime]'); return d && d.getBoundingClientRect().top < innerHeight / 2; });
   },
   'L5 L7: Due date and Needed by explain themselves; the Requested by box looks like the date boxes': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });

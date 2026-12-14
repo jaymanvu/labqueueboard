@@ -1,4 +1,4 @@
-import {  } from './menus.mjs';
+import { item as itemMenu } from './menus.mjs';
 // Task List, card details (dates, description, comments, repeat) and the team member's own items.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 
@@ -135,7 +135,7 @@ export const tests = {
     await page.click('[data-confirm-new-job]');
     await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /9911 · Cover/.test(e.textContent)));
     // Change it from the panel.
-    await page.click('[data-item="l3"] [data-open-details]');
+    await itemMenu(page, 'l3', '[data-open-details]'); // pass 2: in the row's "⋯" menu
     await page.click('[data-change-job]');
     await page.fill('[data-job-edit] input[name="jobNumber"]', '3071');
     await page.click('[data-save-job]');

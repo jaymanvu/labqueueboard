@@ -5,9 +5,10 @@ import { MACHINES } from '../core/constants.js';
 import { fmtIsoDate } from '../core/format.js';
 import { labStats, csvForStats, periodRange, STAT_RANGES, CLOSE_PCT, hoursNum, pctText, shareText, spanText, axisLabelIndexes } from '../core/stats.js';
 import { historyRecords } from '../app/app.js';
+import { ico } from './icons.js';
 
-const W = 640;
-const H = 200;
+const WIDTH = 640;
+const HEIGHT = 200;
 const PAD = { l: 48, r: 12, t: 14, b: 30 };
 
 /** Nice round top for an axis: 0..max -> 1, 2, 5, 10, 20, 50 … */
@@ -23,7 +24,7 @@ const fmtAxis = (v) => (Math.abs(v) >= 10 || Number.isInteger(v) ? String(Math.r
  * A small chart in inline SVG: bars for `bars`, an optional line for `line` (null values leave a gap).
  * The picture is described in its aria-label; the same numbers are in the table below it.
  */
-function chart({ id, title, labels, bars = null, line = null, max = null, unit = '', barName = '', lineName = '', describe }) {
+function chart({ id, title, labels, bars = null, line = null, max = null, unit = '', barName = '', lineName = '', describe, w: W = WIDTH, h: H = HEIGHT }) {
   const vals = [...(bars ? bars.values : []), ...(line ? line.values.filter((v) => v !== null) : [])];
   const top = max ?? niceMax(Math.max(0, ...vals));
   const n = labels.length;
@@ -80,38 +81,51 @@ export function statsView(ctx) {
   const hoursFmt = (v) => `${hoursNum(v)} h`;
   const within = rows.map((r) => (r.withinShare === null ? null : Math.round(r.withinShare * 100)));
   const tl = s.taskList;
+  const more = Boolean(f.details);
+  const how = Boolean(f.how);
+  const field = (label, control) => html`<label class="fb-field"><span>${label}</span>${control}</label>`;
+  const kpi = (key, label, value, extra = nothing) => html`<div class="kpi" data-stat=${key}><span>${label}</span><strong>${value}</strong>${extra}</div>`;
   return html`<section class="panel stats-page" data-stats>
-    <div class="panel-head"><h2>Lab stats</h2><span class="status-note" data-stats-period>${range ? `${range.label}: finished work by the week it was finished (weeks start on Monday; the first and last week are cut to the period).` : 'Finished work by the week it was finished (weeks start on Monday). This week so far is included.'}</span></div>
-    <div class="controls">
-      <label class="field">Period<select name="statsWeeks" @change=${(e) => setPeriod(e.target.value)}>
-        ${STAT_RANGES.map((n) => html`<option value=${n} ?selected=${String(n) === periodValue}>Last ${n} weeks</option>`)}
-        <option value="this-month" ?selected=${periodValue === 'this-month'}>This month</option>
-        <option value="last-month" ?selected=${periodValue === 'last-month'}>Last month</option>
-        <option value="custom" ?selected=${periodValue === 'custom'}>Choose dates…</option></select></label>
-      ${f.period === 'custom' ? html`<label class="field">From<input type="date" name="statsFrom" .value=${f.from} @change=${(e) => { f.from = e.target.value; draw(); }}></label>
-        <label class="field">To<input type="date" name="statsTo" .value=${f.to} @change=${(e) => { f.to = e.target.value; draw(); }}></label>
-        ${range ? nothing : html`<span class="status-note" data-stats-range-note>Pick the first and last day; until then the last ${f.weeks} weeks are shown.</span>`}` : nothing}
-      <label class="field">Machine<select name="statsMachine" @change=${(e) => { f.machine = e.target.value; draw(); }}>
-        <option value="" ?selected=${!f.machine}>All machines</option>${MACHINES.map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
-      <span style="flex:1"></span>
-      <button class="btn small" data-export-stats @click=${exportCsv}>Export CSV</button>
+    <div class="screen-head"><div><h2>Lab stats</h2>
+      <p class="screen-sub" data-stats-period>${range ? `${range.label}: finished work by the week it was finished (weeks start on Monday; the first and last week are cut to the period).` : 'Finished work by the week it was finished (weeks start on Monday). This week so far is included.'}</p></div>
+      <div class="screen-acts">
+        <div class="filter-bar" role="group" aria-label="Period and machine">
+          ${field('Period', html`<select name="statsWeeks" @change=${(e) => setPeriod(e.target.value)}>
+            ${STAT_RANGES.map((n) => html`<option value=${n} ?selected=${String(n) === periodValue}>Last ${n} weeks</option>`)}
+            <option value="this-month" ?selected=${periodValue === 'this-month'}>This month</option>
+            <option value="last-month" ?selected=${periodValue === 'last-month'}>Last month</option>
+            <option value="custom" ?selected=${periodValue === 'custom'}>Choose dates…</option></select>`)}
+          ${f.period === 'custom' ? html`${field('From', html`<input type="date" name="statsFrom" .value=${f.from} @change=${(e) => { f.from = e.target.value; draw(); }}>`)}
+            ${field('To', html`<input type="date" name="statsTo" .value=${f.to} @change=${(e) => { f.to = e.target.value; draw(); }}>`)}` : nothing}
+          ${field('Machine', html`<select name="statsMachine" @change=${(e) => { f.machine = e.target.value; draw(); }}>
+            <option value="" ?selected=${!f.machine}>All machines</option>${MACHINES.map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select>`)}
+        </div>
+        <button class="btn" data-export-stats @click=${exportCsv}>${ico('download')} Export CSV</button></div>
     </div>
-    <div class="stats" data-stats-totals>
-      <div class="stat" data-stat="jobs"><span>Jobs completed</span><strong>${t.jobs}</strong></div>
-      <div class="stat" data-stat="parts"><span>Parts measured</span><strong>${t.parts}</strong></div>
-      <div class="stat" data-stat="hours"><span>Measured hours</span><strong>${hoursNum(t.hours) || '0'} h</strong></div>
-      <div class="stat" data-stat="wait"><span>Average wait, added to started</span><strong>${spanText(t.avgWaitH)}</strong></div>
-      <div class="stat" data-stat="flow"><span>Average time, added to finished</span><strong>${spanText(t.avgFlowH)}</strong></div>
-      <div class="stat" data-stat="accuracy"><span>Estimates: median difference* <small data-plus-means>(+ = took longer than estimated)</small></span><strong>${t.compared ? pctText(t.medianPct) : '—'}</strong></div>
-      <div class="stat" data-stat="within"><span>Within ±${CLOSE_PCT}% of the estimate*</span><strong>${t.compared ? shareText(t.withinShare) : '—'}</strong></div>
-      <div class="stat" data-stat="down-lab"><span>Down time in lab working hours</span><strong>${hoursNum(t.downLabHours) || '0'} h</strong></div>
-      <div class="stat" data-stat="down"><span>Down time, clock hours <small>(nights and weekends included)</small></span><strong>${hoursNum(t.downHours) || '0'} h</strong></div>
-    </div>
-    <div class="charts">
+    ${f.period === 'custom' && !range ? html`<p class="status-note" data-stats-range-note>Pick the first and last day; until then the last ${f.weeks} weeks are shown.</p>` : nothing}
+    <div class="stats-summary">
+      <div class="kpis" data-stats-totals>
+        ${kpi('jobs', 'Jobs completed', t.jobs)}
+        ${kpi('parts', 'Parts measured', t.parts)}
+        ${kpi('hours', 'Measured hours', `${hoursNum(t.hours) || '0'} h`)}
+        ${kpi('wait', 'Average wait, added to started', spanText(t.avgWaitH))}
+        ${kpi('within', html`Within ±${CLOSE_PCT}% of the estimate*`, t.compared ? shareText(t.withinShare) : '—')}
+        ${kpi('down-lab', 'Down time in lab working hours', `${hoursNum(t.downLabHours) || '0'} h`)}
+      </div>
       ${chart({
-        id: 'jobs', title: `Jobs completed per week · ${name}`, labels, bars: { values: rows.map((r) => r.jobs), cls: 'c-accent' },
+        id: 'jobs', title: `Jobs completed per week · ${name}`, labels, bars: { values: rows.map((r) => r.jobs), cls: 'c-accent' }, w: 1000, h: 250,
         describe: `Bar chart of jobs completed per week, ${name}. ${listOf(labels, rows.map((r) => r.jobs), String)}.`,
       })}
+    </div>
+    <div><button class="disclose" data-stats-details aria-expanded=${more ? 'true' : 'false'} aria-controls="stats-details" @click=${() => { f.details = !more; draw(); }}>
+      <span class="chev" aria-hidden="true">${ico('chev', 14)}</span>${more ? 'Hide details' : 'Show details'}<span class="disclose-sub">more numbers, two charts, by machine, week by week and the Task List</span></button></div>
+    <div class="stats-details" id="stats-details" ?hidden=${!more}>
+    <div class="kpis small">
+      ${kpi('flow', 'Average time, added to finished', spanText(t.avgFlowH))}
+      ${kpi('accuracy', html`Estimates: median difference* <small data-plus-means>(+ = took longer than estimated)</small>`, t.compared ? pctText(t.medianPct) : '—')}
+      ${kpi('down', html`Down time, clock hours <small>(nights and weekends included)</small>`, `${hoursNum(t.downHours) || '0'} h`)}
+    </div>
+    <div class="charts">
       ${chart({
         id: 'hours', title: `Measured hours and down time per week · ${name}`, labels, unit: ' h', barName: 'Measured', lineName: 'Down time (lab working hours)',
         bars: { values: rows.map((r) => r.hours), cls: 'c-accent', fmt: hoursFmt }, line: { values: rows.map((r) => r.downLabHours), cls: 'c-bad', fmt: hoursFmt },
@@ -143,10 +157,10 @@ export function statsView(ctx) {
     </table></div>
 
     <h3>Task List · last ${f.weeks} weeks</h3>
-    <div class="stats" data-stats-tasklist>
-      <div class="stat"><span>Items completed</span><strong>${tl.total.done}</strong></div>
-      <div class="stat"><span>Overdue when completed</span><strong>${tl.total.overdue}${tl.total.withDue ? html` <small>of ${tl.total.withDue} with a due date</small>` : nothing}</strong></div>
-      <div class="stat"><span>Average days late (overdue items)</span><strong>${tl.total.avgDaysLate === null ? '—' : `${hoursNum(tl.total.avgDaysLate)} days`}</strong></div>
+    <div class="kpis small" data-stats-tasklist>
+      <div class="kpi"><span>Items completed</span><strong>${tl.total.done}</strong></div>
+      <div class="kpi"><span>Overdue when completed</span><strong>${tl.total.overdue}${tl.total.withDue ? html` <small>of ${tl.total.withDue} with a due date</small>` : nothing}</strong></div>
+      <div class="kpi"><span>Average days late (overdue items)</span><strong>${tl.total.avgDaysLate === null ? '—' : `${hoursNum(tl.total.avgDaysLate)} days`}</strong></div>
     </div>
     <div class="table-wrap"><table class="table stats-table narrow" data-stats-tl-weeks>
       <thead><tr><th>Week starting</th><th>Items completed</th><th>With a due date</th><th>Overdue when completed</th><th>Average days late</th></tr></thead>
@@ -154,13 +168,16 @@ export function statsView(ctx) {
         <th scope="row">${w.label}</th><td>${r.done}</td><td>${r.withDue}</td><td>${r.overdue}</td><td>${r.avgDaysLate === null ? '—' : hoursNum(r.avgDaysLate)}</td></tr>`; })}</tbody>
     </table></div>
 
-    <p class="status-note stats-foot" data-stats-footnote>* Estimate accuracy compares the estimate with the time actually spent In progress.
+    </div>
+    <div class="stats-how"><button class="disclose" data-stats-how aria-expanded=${how ? 'true' : 'false'} aria-controls="stats-how" @click=${() => { f.how = !how; draw(); }}>
+      <span class="chev" aria-hidden="true">${ico('chev', 14)}</span>How these are worked out</button>
+    <p class="status-note stats-foot" id="stats-how" ?hidden=${!how} data-stats-footnote>* Estimate accuracy compares the estimate with the time actually spent In progress.
       In the median difference + means the job took longer than estimated (+10% = 10% longer) and − means it was quicker.
       Jobs marked "Left out of estimates" in History (${s.excluded} in this period) and jobs that never ran are left out of it, but they are still counted in jobs completed, parts and hours.
       Jobs flagged "Check this one — not counted" in History (time worked more than 3× the estimate, often a job left In progress) are also left out of measured hours until the admin counts them.
       Time worked counts only each machine's lab working hours (Lab hours under the Calendar View), unless the machine is set to run unattended.
       Waits and times from added to finished are clock time (nights and weekends included); jobs finished before this version of the app have no start time and are left out of the wait.
       Down time comes from the machine down time list, up to now: the chart and "lab hours" count only the lab's working hours (Lab hours under the Calendar View),
-      "clock hours" count the whole time (a breakdown over a night counts the night too).</p>
+      "clock hours" count the whole time (a breakdown over a night counts the night too).</p></div>
   </section>`;
 }

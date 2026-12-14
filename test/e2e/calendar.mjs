@@ -1,3 +1,4 @@
+import { labSetup, closeLabSetup } from './menus.mjs';
 // Calendar View: the forecast timeline, one-machine table and the lab hours (clock: Wed 2 Dec 2026, 10:42).
 const until = (page, lane) => page.locator(`[data-lane-head="${lane}"] [data-booked-until]`).textContent().then((s) => s.trim());
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
@@ -63,6 +64,7 @@ export const tests = {
     await page.click('[data-tab="calendar"]');
     assert.equal(await until(page, 'CMM'), 'Booked until Thu 3 Dec, 11:25 am');
     const atosQ = await until(page, 'Atos Q');
+    await labSetup(page); // pass 2: lab hours and schedule changes are in the "Lab hours & down time" drawer
     await page.fill('input[name="chFrom"]', '2026-12-02');
     await page.uncheck('input[name="chAll"]');
     await page.click('[data-add-change]');
@@ -98,6 +100,7 @@ export const tests = {
   'admin: changing the normal weekly hours moves the forecast': async ({ open, assert }) => {
     const page = await open({ role: 'admin', extraCmm: '6' });
     await page.click('[data-tab="calendar"]');
+    await labSetup(page);
     await page.uncheck('[data-week-open="4"]'); // Thursday off
     await page.fill('input[name="end3"]', '17:30'); // Wednesday to 17:30
     await page.click('[data-save-week]');
@@ -117,9 +120,12 @@ export const tests = {
     await page.waitForSelector('[data-calendar]');
     assert.equal(await page.locator('[data-my]').count(), 0);
     assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 2:25 pm');
-    assert.equal(await page.locator('[data-add-change], [data-save-week], [data-remove-change], [data-lab-hours] input').count(), 0);
+    await labSetup(page); // pass 2: read-only, in the "Lab hours & down time" drawer
+    await page.waitForSelector('[data-lab-hours]');
+    assert.equal(await page.locator('[data-add-change], [data-save-week], [data-remove-change], [data-lab-hours] input, [data-unattended] input').count(), 0);
     assert.equal((await page.textContent('[data-lab-hours] dd[data-week-day="1"]')).trim(), '8:00 am – 4:30 pm'); // r2 #33: 12-hour clock
     assert.equal((await page.textContent('[data-lab-hours] dd[data-week-day="6"]')).trim(), 'Off');
+    await closeLabSetup(page);
     await page.click('[data-cal-mode="Atos C"]');
     assert.deepEqual(await page.$$eval('[data-cal-row]', (els) => els.map((e) => e.dataset.calRow)), ['c1', 'c2', 'c3']);
     await page.click('[data-block="c3"]');
@@ -231,6 +237,7 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
   const page = await open({ role: 'admin', seed: 'busy' });
   await page.click('[data-tab="calendar"]');
   const before = await until(page, 'CMM');
+  await labSetup(page);
   assert.equal(await page.isDisabled('[data-save-week]'), true, 'nothing to save yet');
   assert.equal(await page.locator('[data-week-unsaved]').count(), 0);
   await page.uncheck('[data-week-open="5"]');
@@ -244,8 +251,16 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
   assert.equal(await page.locator('[data-week-unsaved]').count(), 0);
   // Changed again, then left for another tab: back on the Calendar View it shows the saved hours.
   await page.uncheck('[data-week-open="5"]');
+  // Pass 2: closing the drawer keeps the draft (still marked unsaved); leaving the Calendar View drops it.
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('[data-dialog="lab-setup"]', { state: 'detached' });
+  await labSetup(page);
+  assert.equal(await page.isChecked('[data-week-open="5"]'), false, 'kept while still on the Calendar View');
+  assert.match(await page.textContent('[data-week-unsaved]'), /Unsaved changes/);
+  await closeLabSetup(page);
   await page.click('[data-tab="history"]');
   await page.click('[data-tab="calendar"]');
+  await labSetup(page);
   assert.equal(await page.isChecked('[data-week-open="5"]'), true, 'the draft was dropped');
   assert.equal(await page.locator('[data-week-unsaved]').count(), 0);
   assert.equal(await until(page, 'CMM'), before);
@@ -258,6 +273,7 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
 tests['r2 #9: a schedule change that is already over is refused; Remove asks first'] = async ({ open, shot, assert }) => {
   const page = await open({ role: 'admin' });
   await page.click('[data-tab="calendar"]');
+  await labSetup(page);
   await page.fill('input[name="chFrom"]', '2026-10-12');
   await page.click('[data-add-change]');
   assert.equal((await page.textContent('[data-change-error]')).trim(), 'That date has passed, so it would not change anything. Check the dates.');

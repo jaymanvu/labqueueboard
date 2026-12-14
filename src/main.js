@@ -21,7 +21,7 @@ import { teamView } from './views/team.js';
 import { settingsView, backupStatus } from './views/settings.js';
 import { taskListView } from './views/taskList.js';
 import { statsView } from './views/stats.js';
-import { calendarView, leaveCalendar } from './views/calendar.js';
+import { calendarView, leaveCalendar, closeLabSetup, openLabSetup } from './views/calendar.js';
 import { createFlip } from './views/flip.js';
 import { installMenus, closeMenu } from './views/menu.js';
 import { createFocusKeeper } from './views/focus.js';
@@ -310,6 +310,8 @@ async function startBoard(probe) {
     if (ui.pcMenu) return close(() => { ui.pcMenu = false; });
     if (ui.search && ui.search.open) return close(() => closeSearch(ui));
     if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
+    // The Lab hours & down time drawer over the Calendar View (admin Calendar tab, or the team's Calendar).
+    if (ui.cal && ui.cal.setup && !c && ((role === 'admin' && ui.tab === 'calendar') || (role === 'team' && ui.teamCal))) return close(() => closeLabSetup(ui));
     if (ui.add) return close(() => { ui.add = null; });
     if (ui.addItem) return close(() => { putItemAway(ui, app.state.me.userId); });
     if (c) {
@@ -513,6 +515,7 @@ async function startBoard(probe) {
     if (n.kind === 'down' && role === 'admin') {
       if (ui.tab !== 'calendar') leaveCalendar(ui);
       ui.tab = 'calendar'; ui.card = null; ui.histCard = null;
+      openLabSetup(ui); // straight to Machine down time
     } else if (n.taskId && app.state.tasks.some((t) => t.id === n.taskId)) {
       ui.histCard = null; ui.card = { id: n.taskId };
     }

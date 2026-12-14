@@ -30,6 +30,13 @@ export function pausedSince(at, now) {
   return fmtIsoDate(at) === fmtIsoDate(now) ? fmtClock(at) : `${fmtDay(at, { weekday: true })}, ${fmtClock(at)}`;
 }
 
+/** At most one flag, as on the board: Late, then At risk, then Urgent, then Overdue / Due today. */
+function tvFlag(state, t, today, risk) {
+  if (risk) return riskChip(risk);
+  if (t.urgent) return html`<span class="chip urgent">Urgent</span>`;
+  return dueChip(state, t, today);
+}
+
 function card(state, t, est, today, now, risk) {
   const at = since(t);
   const note = t.status === 'paused' && at ? ` · Paused since ${pausedSince(new Date(at), now)}` : '';
@@ -39,7 +46,7 @@ function card(state, t, est, today, now, risk) {
   // The running time ("Over by 1 h 48 min · 15 min left") gets its own line, so the job name never wraps around it.
   const time = words ? html`<div class="tv-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left>${left.stopped || !left.over ? (left.stopped ? words : `~${words}`) : words.replace(/^over/, 'Over')}</div>` : nothing;
   return html`<div class="tv-card ${t.status}" data-card=${t.id}>
-    <div class="tv-card-top"><span class="tv-chips"><span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>${dueChip(state, t, today)}${riskChip(risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
+    <div class="tv-card-top"><span class="tv-chips"><span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>${tvFlag(state, { ...t, urgent: false }, today, risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
     <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleOf(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
     ${time}
     <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}${note}</div>
@@ -61,7 +68,7 @@ function row(state, t, i, est, today, risk) {
   return html`<div class="tv-row" data-row=${t.id} data-min=${est(t) || 0}>
     <div class="tv-pos">${i + 1}</div>
     <div class="tv-row-main">
-      <div class="tv-row-title"><span class="tv-row-name">${titleOf(state, t)}</span>${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}${dueChip(state, t, today)}${riskChip(risk)}</div>
+      <div class="tv-row-title"><span class="tv-row-name">${titleOf(state, t)}</span>${tvFlag(state, t, today, risk)}</div>
       <div class="tv-sub">${t.parts} parts · ${reasonText(t)}</div>
     </div>
     <div class="tv-row-side"><span class="tv-est">${fmtMinutes(est(t))}</span><span class="tv-sub ${t.assignee ? '' : 'tv-open'}">${nameOf(state, t.assignee)}</span></div>

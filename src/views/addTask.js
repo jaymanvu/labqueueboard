@@ -4,16 +4,39 @@ import { fmtMinutes } from '../core/format.js';
 import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText } from '../core/jobs.js';
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
-import { closeIcon } from './icons.js';
+import { closeIcon, ico } from './icons.js';
 import { activePeople, DUE_HINT, NEEDED_HINT, panelNotice, saveErrorWords } from './shared.js';
 import { historyRecords } from '../app/app.js';
 
 const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
 
+/** A "?" that shows its text on hover or keyboard focus, and is read out. */
+const hint = (text, attr) => html`<span class="q" tabindex="0" role="note" aria-label=${text} ?data-due-hint=${attr === 'due'} ?data-needed-hint=${attr === 'needed'}><span aria-hidden="true">?</span><span class="tip" role="tooltip">${text}</span></span>`;
+
+/**
+ * "More details": Due date, Needed by, Requested by and Description, folded away until wanted (open on its own when
+ * any of them has something in it). The card panel shows the same fields once the task is added.
+ */
+function moreDetails(f, set, draw) {
+  const filled = [f.dueDate && 'due date', f.neededBy && 'needed by', f.requestedBy && 'requested by', f.description && 'description'].filter(Boolean);
+  const open = f.more === undefined ? filled.length > 0 : f.more;
+  return html`<div class="more-box">
+    <button type="button" class="disclose" data-more-details aria-expanded=${open ? 'true' : 'false'} aria-controls="add-more" @click=${() => { f.more = !open; draw(); }}>
+      <span class="chev" aria-hidden="true">${ico('chev', 14)}</span>More details<span class="disclose-sub">${!open && filled.length ? `${filled.join(', ')} filled in` : 'due date, needed by, requested by, description'}</span></button>
+    <div class="more-fields" id="add-more" ?hidden=${!open}>
+      <div class="grid2">
+        <label class="big-field"><span class="lbl-row">Due date ${hint(DUE_HINT, 'due')}</span><input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
+        <label class="big-field"><span class="lbl-row">Needed by ${hint(NEEDED_HINT, 'needed')}</span><input name="neededBy" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.neededBy} @input=${set('neededBy')}></label>
+      </div>
+      <label class="big-field">Requested by<input name="requestedBy" autocomplete="off" placeholder="e.g. engineer, customer, production" .value=${f.requestedBy} @input=${set('requestedBy')}></label>
+      <label class="big-field">Description<textarea name="description" rows="3" .value=${f.description} @input=${set('description')}></textarea></label>
+    </div></div>`;
+}
+
 export function newAddForm(state) {
   return {
     machine: 'Atos Q', job: '', qty: '', unit: 'parts', reason: state.reasons[0] || OTHER_REASON, reasonOther: '',
-    assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', dueDate: '', description: '', showDesc: false,
+    assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', dueDate: '', description: '', more: undefined,
     neededBy: '', requestedBy: '',
     touched: {}, tried: false, busy: false,
   };
@@ -193,22 +216,11 @@ export function addTaskDialog(ctx) {
           ${activePeople(state).map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>
       </div>
       ${f.reason === OTHER_REASON ? html`<label class="big-field">Describe the reason<input name="reasonOther" .value=${f.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
-      <div class="grid2">
-        <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}>
-          <span class="field-hint" data-due-hint>${DUE_HINT}</span></label>
-        ${f.showDesc || f.description ? html`<div></div>` : html`<div class="big-field">Description (optional)
-          <button class="btn" type="button" data-add-desc @click=${() => { f.showDesc = true; draw(); }}>Add a description</button></div>`}
-      </div>
-      <div class="grid2">
-        <label class="big-field">Needed by (optional)<input name="neededBy" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.neededBy} @input=${set('neededBy')}>
-          <span class="field-hint" data-needed-hint>${NEEDED_HINT}</span></label>
-        <label class="big-field">Requested by (optional)<input name="requestedBy" autocomplete="off" placeholder="e.g. engineer, customer, production" .value=${f.requestedBy} @input=${set('requestedBy')}></label>
-      </div>
-      ${f.showDesc || f.description ? html`<label class="big-field">Description (optional)<textarea name="description" rows="3" .value=${f.description} @input=${set('description')}></textarea></label>` : nothing}
-      <div class="est-box">
+      ${moreDetails(f, set, draw)}
+      <div class="est-box" data-est-box>
         <div class="row"><span class="muted">Estimated time · ${d.est.source === 'history' ? 'from History' : d.est.source === 'override' ? 'set by hand' : 'from Entered times'}</span><span class="big" data-est-text>${fmtMinutes(d.est.minutes)}</span></div>
         <div class="muted" data-est-math>${d.math}</div>
-        <label class="row muted">Override for this task only<input name="override" inputmode="numeric" placeholder="min" .value=${f.override} @input=${set('override')}></label>
+        <label class="row muted est-override">Override for this task only<span class="unit-input"><input name="override" inputmode="numeric" placeholder="—" .value=${f.override} @input=${set('override')}><span aria-hidden="true">min</span></span></label>
       </div>
       <div class="form-error" role="alert" data-form-error>${f.saveError || (shown ? shown[1] : '')}</div>
       <div class="actions">

@@ -1,5 +1,6 @@
 // First-run and lock screens: data folder, how this PC is used, who you are, admin PIN.
 import { html, nothing } from 'lit-html';
+import { closeIcon } from './icons.js';
 
 const shell = (title, body) => html`<div class="setup"><div class="setup-card">
   <div class="setup-brand">Lab Queue Board</div><h1>${title}</h1>${body}</div></div>`;
@@ -104,15 +105,15 @@ export function tvExitScreen({ error, onSubmit, onCancel }) {
 export function pcPanel({ config, version, needsPin = false, onRole, onFolder, onToggle, onClose }) {
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pc-title" data-pc-menu>
-      <div class="top"><h2 id="pc-title">This PC</h2><button class="btn small" @click=${onClose}>Close</button></div>
+      <div class="top"><h2 id="pc-title">This PC</h2><button class="icon-btn" aria-label="Close" title="Close (Esc)" @click=${onClose}>${closeIcon}</button></div>
       <p class="status-note">Data folder: <strong>${config.folder || '—'}</strong> · app version ${version || '—'}</p>
       <div class="controls">
         <button class="btn" data-change-role @click=${onRole}>Change how this PC is used${needsPin ? html` <span class="muted">(needs the admin PIN)</span>` : nothing}</button>
         <button class="btn" data-change-folder @click=${onFolder}>Change data folder…</button>
       </div>
       <label class="check"><input type="checkbox" data-start-windows .checked=${Boolean(config.startWithWindows)} @change=${(e) => onToggle('startWithWindows', e.target.checked)}> Start with Windows</label>
-      ${config.role === 'admin' || config.role === 'team' ? html`<label class="check"><input type="checkbox" data-notifications .checked=${Boolean(config.notifications)} @change=${(e) => onToggle('notifications', e.target.checked)}> Show pop-up notifications</label>
-        <p class="status-note pc-hint" data-notifications-hint>For the person using this PC: work newly given to you, new comments on your cards (and cards you added), urgent work on a machine where you are running a job, ${config.role === 'admin' ? 'and, on this admin PC, any machine marked down and any job that becomes At risk or Late' : 'a machine marked down while it has your jobs, and your jobs becoming At risk or Late'}. Click one to open the card.</p>` : nothing}
+      ${config.role === 'admin' || config.role === 'team' ? html`<div class="check-row"><label class="check"><input type="checkbox" data-notifications .checked=${Boolean(config.notifications)} @change=${(e) => onToggle('notifications', e.target.checked)}> Show pop-up notifications</label>
+        <span class="q" tabindex="0" role="note" aria-label="Which pop-ups" data-notifications-hint>?<span class="tip" role="tooltip">For the person using this PC: work newly given to you, new comments on your cards (and cards you added), urgent work on a machine where you are running a job, ${config.role === 'admin' ? 'and, on this admin PC, any machine marked down and any job that becomes At risk or Late' : 'a machine marked down while it has your jobs, and your jobs becoming At risk or Late'}. Click one to open the card.</span></span></div>` : nothing}
       ${config.role === 'team' ? html`<label class="check"><input type="checkbox" data-reset-name .checked=${config.resetTeamName !== false} @change=${(e) => onToggle('resetTeamName', e.target.checked)}> Shared PC: forget who is using it after 10 minutes without use</label>` : nothing}
     </div></div>`;
 }

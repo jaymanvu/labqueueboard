@@ -1,4 +1,4 @@
-import { card, openCard, panel } from './menus.mjs';
+import { card, openCard, panel, openItem, item as itemMenu, showDone } from './menus.mjs';
 // Drag and drop (mouse and touch), the slide animation, and the new card buttons.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const ids = (page, sel, attr) => page.$$eval(sel, (els, a) => els.map((e) => e.getAttribute(a)), attr);
@@ -171,7 +171,11 @@ export const tests = {
   '#7 arrows that cannot move the card are off': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     // Redesign: Move up / Move down are in each card's "⋯" menu.
-    const off = async (sel) => { const id = sel.match(/data-task="(\w+)"/); if (id) await openCard(page, id[1]); return page.locator(sel).isDisabled(); };
+    const off = async (sel) => {
+      const id = sel.match(/data-task="(\w+)"/); if (id) await openCard(page, id[1]);
+      const it = sel.match(/data-item="(\w+)"/); if (it) await openItem(page, it[1]); // pass 2: Task List rows have a "⋯" menu too
+      return page.locator(sel).isDisabled();
+    };
     assert.equal(await off('[data-task="q1"] [data-up]'), true, 'in progress');
     assert.equal(await off('[data-task="q2"] [data-up]'), true, 'first urgent');
     assert.equal(await off('[data-task="q2"] [data-down]'), true, 'urgent stays above the rest');
@@ -188,11 +192,12 @@ export const tests = {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');
     await page.click('[data-item="l3"] [data-item-complete]');
+    await showDone(page, 'open'); // pass 2: the Done list is folded
     await page.waitForSelector('[data-tl-group="open"] [data-done-item="l3"]');
     assert.equal(await page.locator('[data-item="l3"]').count(), 0);
     await page.click('[data-done-item="l3"] [data-reopen]');
     await page.waitForSelector('[data-item="l3"]');
-    await page.click('[data-item="l3"] [data-open-details]');
+    await itemMenu(page, 'l3', '[data-open-details]'); // pass 2: in the row's "⋯" menu
     await page.waitForSelector('[data-dialog="card"]');
     await panel(page, '[data-rename]');
     await page.fill('[data-dialog="card"] input[name="title"]', 'Order new styli (M3)');

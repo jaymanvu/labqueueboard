@@ -6,6 +6,7 @@ import { csvForHistory } from '../core/backup.js';
 import { periodRange } from '../core/stats.js';
 import { historyRecords } from '../app/app.js';
 import { nameOf, doneByText } from './shared.js';
+import { ico } from './icons.js';
 
 const when = (iso) => { const d = new Date(iso); return `${fmtDay(d, { weekday: true })} ${fmtClock(d)}`; };
 
@@ -55,49 +56,54 @@ export function historyView(ctx) {
     run(ctx.saveFile({ defaultName: `queue-history-${fileTag}${fmtIsoDate(new Date())}.csv`, data: csvForHistory(rows, state.jobs, (id) => nameOf(state, id)) }));
   }
   const people = historyPeople(state);
+  // "In estimates": quiet unless something needs a look. A normal record says nothing (Counted, for screen readers);
+  // left out says so in grey; more than 3x its estimate is the one amber flag. The switch shows on hover or focus.
   const countCell = (r) => {
     if (r.machine === TASK_LIST) return html`<span class="muted">Task List item</span>`;
     const words = r.flagged && r.excluded ? 'Check this one — not counted' : r.excluded ? 'Left out of estimates' : r.flagged ? 'Counted (checked)' : 'Counted';
-    return html`<span class=${r.flagged && r.excluded ? 'check-flag' : ''} ?data-check=${Boolean(r.flagged)}
+    const cls = r.flagged && r.excluded ? 'flag risk check-flag' : r.excluded || r.flagged ? 'h-mark' : 'sr-only';
+    return html`<span class="count-cell"><span class=${cls} ?data-check=${Boolean(r.flagged)}
         title=${r.flagged ? 'Time worked is more than 3 times the estimate: was it left In progress? Count it only if the time is right.' : ''}>${words}</span>
-      <button class="btn small" data-count ?disabled=${r.actualMin == null} aria-label=${`${r.excluded ? 'Count' : 'Don’t count'} ${r.jobNumber}${r.title ? ` · ${r.title}` : ''} in job history`}
-        @click=${() => run(toggle(r))}>${r.excluded ? 'Count it' : 'Don’t count'}</button>`;
+      <button class="btn small quiet h-act" data-count ?disabled=${r.actualMin == null} aria-label=${`${r.excluded ? 'Count' : 'Don’t count'} ${r.jobNumber}${r.title ? ` · ${r.title}` : ''} in job history`}
+        title=${r.excluded ? 'Use this record for the job\'s History estimates again' : 'Leave this record out of the job\'s History estimates'}
+        @click=${() => run(toggle(r))}>${r.excluded ? 'Count it' : 'Don’t count'}</button></span>`;
   };
-  return html`<section class="panel">
-    <div class="panel-head"><h2>History</h2><span class="status-note">The last 12 months · older finished tasks are in the server-folder backup</span></div>
-    <div class="controls">
-      <label class="field">Job number<input name="hJob" autocomplete="off" placeholder="All jobs" .value=${f.job} @input=${(e) => { f.job = e.target.value; draw(); }}></label>
-      <label class="field">Machine<select name="hMachine" .value=${f.machine} @change=${(e) => { f.machine = e.target.value; draw(); }}>
-        <option value="">All queues</option>${[...MACHINES, TASK_LIST].map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select></label>
-      <label class="field">Person<select name="hWho" .value=${f.who} @change=${(e) => { f.who = e.target.value; draw(); }}>
-        <option value="">Everyone</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === f.who}>${p.label}</option>`)}</select></label>
-      <label class="field">Finished<select name="hPeriod" @change=${(e) => { f.period = e.target.value; draw(); }}>
+  const field = (label, control) => html`<label class="fb-field"><span>${label}</span>${control}</label>`;
+  return html`<section class="panel hist">
+    <div class="screen-head"><div><div class="cal-title"><h2>History</h2>
+        <span class="q" tabindex="0" role="note" aria-label="About History">?<span class="tip" role="tooltip">The last 12 months. Older finished tasks are in the server-folder backup. Click a row for its details.</span></span></div>
+      <p class="screen-sub stats-line" data-hist-summary><span class="stat-inline" data-stat><strong>${rows.length}</strong> finished</span>
+        ${machineRows ? html`<span class="dotsep" aria-hidden="true">·</span><span class="stat-inline" data-stat><strong>${(est / 60).toFixed(1)} h</strong> estimated</span>
+        <span class="dotsep" aria-hidden="true">·</span><span class="stat-inline" data-stat><strong>${(act / 60).toFixed(1)} h</strong> actual${pct === null ? '' : ` (${pct >= 0 ? '+' : ''}${pct}%)`}</span>` : nothing}</p></div>
+      <div class="screen-acts"><button class="btn" data-export @click=${exportCsv}>${ico('download')} ${range ? `Export CSV (${range.label})` : 'Export CSV'}</button></div>
+    </div>
+    <div class="filter-bar" role="group" aria-label="Filter History">
+      <label class="fb-field fb-search">${ico('search', 14)}<input name="hJob" autocomplete="off" aria-label="Job number" placeholder="Job number or title" .value=${f.job} @input=${(e) => { f.job = e.target.value; draw(); }}></label>
+      ${field('Machine', html`<select name="hMachine" .value=${f.machine} @change=${(e) => { f.machine = e.target.value; draw(); }}>
+        <option value="">All queues</option>${[...MACHINES, TASK_LIST].map((m) => html`<option value=${m} ?selected=${m === f.machine}>${m}</option>`)}</select>`)}
+      ${field('Person', html`<select name="hWho" .value=${f.who} @change=${(e) => { f.who = e.target.value; draw(); }}>
+        <option value="">Everyone</option>${people.map((p) => html`<option value=${p.id} ?selected=${p.id === f.who}>${p.label}</option>`)}</select>`)}
+      ${field('Finished', html`<select name="hPeriod" @change=${(e) => { f.period = e.target.value; draw(); }}>
         <option value="" ?selected=${!f.period}>Last 12 months</option>
         <option value="this-month" ?selected=${f.period === 'this-month'}>This month</option>
         <option value="last-month" ?selected=${f.period === 'last-month'}>Last month</option>
-        <option value="custom" ?selected=${f.period === 'custom'}>Choose dates…</option></select></label>
-      ${f.period === 'custom' ? html`<label class="field">From<input type="date" name="hFrom" .value=${f.from} @change=${(e) => { f.from = e.target.value; draw(); }}></label>
-        <label class="field">To<input type="date" name="hTo" .value=${f.to} @change=${(e) => { f.to = e.target.value; draw(); }}></label>` : nothing}
-      <span style="flex:1"></span>
-      <button class="btn small" data-export @click=${exportCsv}>${range ? `Export CSV (${range.label})` : 'Export CSV'}</button>
+        <option value="custom" ?selected=${f.period === 'custom'}>Choose dates…</option></select>`)}
+      ${f.period === 'custom' ? html`${field('From', html`<input type="date" name="hFrom" .value=${f.from} @change=${(e) => { f.from = e.target.value; draw(); }}>`)}
+        ${field('To', html`<input type="date" name="hTo" .value=${f.to} @change=${(e) => { f.to = e.target.value; draw(); }}>`)}` : nothing}
+      ${f.job || f.machine || f.who || f.period ? html`<button class="btn small quiet" data-clear-filters @click=${() => { Object.assign(f, { job: '', machine: '', who: '', period: '', from: '', to: '' }); draw(); }}>Clear</button>` : nothing}
     </div>
-    <div class="stats">
-      <div class="stat" data-stat><span>Tasks finished</span><strong>${rows.length}</strong></div>
-      ${machineRows ? html`<div class="stat" data-stat><span>Estimated</span><strong>${(est / 60).toFixed(1)} h</strong></div>
-      <div class="stat" data-stat><span>Actual</span><strong>${(act / 60).toFixed(1)} h${pct === null ? '' : ` (${pct >= 0 ? '+' : ''}${pct}%)`}</strong></div>` : nothing}
-    </div>
-    <div class="table-wrap"><table class="table">
-      <thead><tr><th>Finished</th><th>Job</th><th>Machine</th><th>Parts</th><th>Reason</th><th>Done by</th><th>Estimated</th><th>Actual</th><th>In job history</th></tr></thead>
+    <div class="table-wrap"><table class="table htable">
+      <thead><tr><th>Finished</th><th>Job</th><th>Machine</th><th class="num">Parts</th><th>Reason</th><th>Done by</th><th class="num">Estimated</th><th class="num">Actual</th><th>In estimates</th></tr></thead>
       <tbody>${rows.map((r) => {
         const d = r.actualMin != null && r.estimatedMin != null ? r.actualMin - r.estimatedMin : null;
         return html`<tr data-hrow=${r.taskId} class=${r.excluded && r.machine !== TASK_LIST ? "excluded" : ""}>
-          <td>${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
-          <td>${r.machine}</td><td>${r.machine === TASK_LIST ? '—' : r.parts}</td><td>${r.machine === TASK_LIST ? '—' : r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
+          <td class="nowrap">${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
+          <td>${r.machine}</td><td class="num">${r.machine === TASK_LIST ? '—' : r.parts}</td><td>${r.machine === TASK_LIST ? '—' : r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
           <td data-done-by>${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}</td>
           ${r.machine === TASK_LIST
             ? html`<td colspan="2" data-item-done>${itemDoneText(r)}</td>`
-            : html`<td>${fmtMinutes(r.estimatedMin)}</td>
-          <td>${fmtMinutes(r.actualMin)} ${d ? html`<span class=${d > 0 ? 'over' : 'under'}>${diffText(d)}</span>` : nothing}</td>`}
+            : html`<td class="num">${fmtMinutes(r.estimatedMin)}</td>
+          <td class="num">${fmtMinutes(r.actualMin)}${d ? html`<span class="diff ${d > 0 ? 'over' : 'under'}">${diffText(d)}</span>` : nothing}</td>`}
           <td>${countCell(r)}</td>
         </tr>`;
       })}</tbody></table>

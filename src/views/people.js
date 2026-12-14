@@ -33,14 +33,15 @@ export function peopleView(ctx) {
     p.newReason = '';
     setReasons([...reasons, r]);
   };
-  return html`<div class="two-panels">
+  const tip = (label, text) => html`<span class="q" tabindex="0" role="note" aria-label=${label}>?<span class="tip" role="tooltip">${text}</span></span>`;
+  return html`<div class="two-panels people-page">
     <section class="panel">
-      <div class="panel-head"><h2>People</h2>
-        <span class="status-note">Names for the Assign lists and the "Who are you?" picker on each PC. Adding a removed name again brings that person back.</span></div>
+      <div class="panel-head"><div class="cal-title"><h2>People</h2>${tip('About People', 'Names for the Assign lists and the "Who are you?" picker on each PC. Adding a removed name again brings that person back.')}</div>
+        <span class="status-note">${active.length} on the lists</span></div>
       <div class="list">${active.map((x) => html`<div class="list-row" data-person=${x.id}>
-        <span class="avatar" aria-hidden="true">${(x.label || '?').charAt(0).toUpperCase()}</span>
-        <span class="grow"><strong>${x.label}</strong><br><span class="status-note" data-open-count>${app.openWorkFor(x.id) ? `${app.openWorkFor(x.id)} to do` : 'nothing to do'}</span></span>
-        <button class="btn small" data-remove-person aria-label="Remove ${x.label}" @click=${() => startRemove(x)}>Remove</button>
+        <span class="av" aria-hidden="true">${(x.label || '?').charAt(0).toUpperCase()}</span>
+        <span class="grow"><strong>${x.label}</strong><span class="status-note sub" data-open-count>${app.openWorkFor(x.id) ? `${app.openWorkFor(x.id)} to do` : 'nothing to do'}</span></span>
+        <button class="btn small quiet row-act" data-remove-person aria-label="Remove ${x.label}" @click=${() => startRemove(x)}>Remove</button>
       </div>
       ${p.removing === x.id ? (() => {
         const n = app.openWorkSplit(x.id);
@@ -57,20 +58,21 @@ export function peopleView(ctx) {
           <span class="controls"><button class="btn small danger" data-confirm-remove @click=${() => remove(x)}>Remove ${x.label}</button>
             <button class="btn small" data-cancel-remove data-confirm-cancel @click=${() => { p.removing = null; draw(); }}>Cancel</button></span></div>`;
       })() : nothing}`)}</div>
-      <div class="controls"><label class="field grow">Add a person<input name="personName" placeholder="Name" .value=${live(p.name)} @input=${(e) => { p.name = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addPerson(); }}></label>
-        <button class="btn small primary" data-add-person @click=${addPerson}>Add</button></div>
+      <div class="add-row"><input name="personName" aria-label="Add a person" placeholder="Add a person: name" .value=${live(p.name)} @input=${(e) => { p.name = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addPerson(); }}>
+        <button class="btn" data-add-person @click=${addPerson}>Add</button></div>
     </section>
     <section class="panel">
-      <div class="panel-head"><h2>Reasons</h2><span class="status-note">The Reason list when adding a machine task. "Other" always stays last, with a free-text box.</span></div>
+      <div class="panel-head"><div class="cal-title"><h2>Reasons</h2>${tip('About Reasons', 'The Reason list when adding a machine task. "Other" always stays last, with a free-text box.')}</div>
+        <span class="status-note">${reasons.length + 1} reasons</span></div>
       <div class="list">${reasons.map((r, i) => html`<div class="list-row" data-reason=${r}>
         <span class="grow">${r}</span>
-        <button class="icon-btn" data-reason-up aria-label="Move ${r} up" ?disabled=${i === 0} @click=${() => { const a = [...reasons]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setReasons(a); }}>${upIcon}</button>
-        <button class="icon-btn" data-reason-down aria-label="Move ${r} down" ?disabled=${i === reasons.length - 1} @click=${() => { const a = [...reasons]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; setReasons(a); }}>${downIcon}</button>
-        <button class="btn small" data-reason-remove aria-label="Remove ${r}" @click=${() => setReasons(reasons.filter((x) => x !== r))}>Remove</button>
+        <button class="icon-btn row-act" data-reason-up aria-label="Move ${r} up" ?disabled=${i === 0} @click=${() => { const a = [...reasons]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setReasons(a); }}>${upIcon}</button>
+        <button class="icon-btn row-act" data-reason-down aria-label="Move ${r} down" ?disabled=${i === reasons.length - 1} @click=${() => { const a = [...reasons]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; setReasons(a); }}>${downIcon}</button>
+        <button class="btn small quiet row-act" data-reason-remove aria-label="Remove ${r}" @click=${() => setReasons(reasons.filter((x) => x !== r))}>Remove</button>
       </div>`)}
         <div class="list-row" data-reason-other><span class="grow muted">${OTHER_REASON} (always last)</span></div></div>
-      <div class="controls"><label class="field grow">Add reason<input name="newReason" .value=${live(p.newReason)} @input=${(e) => { p.newReason = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addReason(); }}></label>
-        <button class="btn small primary" data-add-reason @click=${addReason}>Add</button></div>
+      <div class="add-row"><input name="newReason" aria-label="Add reason" placeholder="Add a reason" .value=${live(p.newReason)} @input=${(e) => { p.newReason = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addReason(); }}>
+        <button class="btn" data-add-reason @click=${addReason}>Add</button></div>
     </section>
   </div>`;
 }

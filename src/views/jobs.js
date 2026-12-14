@@ -4,7 +4,7 @@ import { cavitiesText, normalizeJobNumber } from '../core/jobs.js';
 import { fmtMinutes } from '../core/format.js';
 import { statsFor, historySwitchEffect } from '../app/app.js';
 import { hours } from './shared.js';
-import { closeIcon, plusIcon } from './icons.js';
+import { closeIcon, ico } from './icons.js';
 
 const GROUPS = [['atos', 'Atos (Q and C)'], ['atosC', 'Atos C (own time)'], ['cmm', 'CMM']];
 
@@ -170,7 +170,7 @@ function deleteControl(ctx, job) {
       <button class="btn small danger" data-confirm-delete-job @click=${() => { ui.confirmDeleteJob = null; run(app.deleteJob(job.jobNumber)); }}>Delete job</button>
       <button class="btn small" data-confirm-cancel @click=${() => { ui.confirmDeleteJob = null; draw(); }}>Cancel</button></span>`;
   }
-  return html`<button class="btn small" data-delete-job aria-label=${`Delete job ${job.jobNumber}`} title="No tasks or history use this job yet" @click=${() => { ui.confirmDeleteJob = job.jobNumber; draw(); }}>Delete</button>`;
+  return html`<button class="btn small quiet danger-text" data-delete-job aria-label=${`Delete job ${job.jobNumber}`} title="No tasks or history use this job yet" @click=${() => { ui.confirmDeleteJob = job.jobNumber; draw(); }}>Delete</button>`;
 }
 
 /** Job library tab. */
@@ -182,14 +182,15 @@ export function jobsView(ctx) {
   const matches = (j) => !filter || filter.split(/\s+/).every((w) => j.jobNumber.toLowerCase().includes(w) || String(j.partName || '').toLowerCase().includes(w));
   const allJobs = all.filter((j) => j.jobNumber !== GENERAL_JOB);
   const jobs = allJobs.filter(matches);
-  return html`<section class="panel">
-    <div class="panel-head"><h2>Job library</h2>
-      <span class="status-note">Atos Q and Atos C share one time and history unless a job has its own Atos C time · blank setup counts as 0 · History = median of the last 10 counted tasks, used once there are 3</span></div>
-    <div class="controls">
-      <button class="btn small primary" data-add-job @click=${() => openNew(ctx)}>${plusIcon} Add job</button>
-      <label class="field">Find a job<input name="jobFilter" type="search" autocomplete="off" placeholder="Job number or part name" .value=${ui.jobFilter || ''}
-        @input=${(e) => { ui.jobFilter = e.target.value; draw(); }}></label>
-      <span class="status-note" data-jobs-how>Jobs are also added from Add task: typing a new job number there asks to add it to the library.</span>
+  return html`<section class="panel jobs-page">
+    <div class="screen-head"><div><div class="cal-title"><h2>Job library</h2>
+        <span class="q" tabindex="0" role="note" aria-label="About the Job library">?<span class="tip" role="tooltip">Atos Q and Atos C share one time and history unless a job has its own Atos C time. A blank setup counts as 0.
+          History = median of the last 10 counted tasks, used once there are 3. <span data-jobs-how>Jobs are also added from Add task: typing a new job number there asks to add it to the library.</span></span></span></div>
+      <p class="screen-sub">${allJobs.length} job${allJobs.length === 1 ? '' : 's'}${filter ? ` · ${jobs.length} shown` : ''}</p></div>
+      <div class="screen-acts">
+        <label class="fb-field fb-search">${ico('search', 14)}<input name="jobFilter" type="search" autocomplete="off" aria-label="Find a job" placeholder="Find a job: number or part name" .value=${ui.jobFilter || ''}
+          @input=${(e) => { ui.jobFilter = e.target.value; draw(); }}></label>
+        <button class="btn primary" data-add-job @click=${() => openNew(ctx)}>${ico('plus')} Add job</button></div>
     </div>
     ${allJobs.length ? nothing : html`<p class="empty" data-no-jobs>No jobs yet. Use Add job, or they're added the first time you add a task for a new job number.</p>`}
     ${allJobs.length && !jobs.length ? html`<p class="empty" data-no-job-match>No job matches “${ui.jobFilter.trim()}”.</p>` : nothing}
@@ -197,12 +198,12 @@ export function jobsView(ctx) {
     ${builtin && matches(builtin) ? html`<article class="job builtin" data-job=${builtin.jobNumber} data-builtin>
       <div class="job-head"><strong>${builtin.jobNumber} · ${builtin.partName}</strong>
         <span class="status-note">Built-in: for Task List items and odd jobs · no machine times needed</span>
-        <button class="btn small" data-edit-job @click=${() => openEditor(ctx, builtin)}>Rename</button></div>
+        <button class="btn small quiet" data-edit-job @click=${() => openEditor(ctx, builtin)}>Rename</button></div>
     </article>` : nothing}
     ${jobs.map((job) => html`<article class="job" data-job=${job.jobNumber}>
       <div class="job-head"><strong>${job.jobNumber} · ${job.partName}</strong>
         <span class="status-note ${cavitiesText(job) === 'cavities not set' ? 'not-set' : ''}" data-cavities>${cavitiesText(job)}</span>
-        <button class="btn small" data-edit-job @click=${() => openEditor(ctx, job)}>Edit</button>
+        <button class="btn small quiet" data-edit-job aria-label=${`Edit job ${job.jobNumber}`} @click=${() => openEditor(ctx, job)}>${ico('edit', 14)} Edit</button>
         ${deleteControl(ctx, job)}</div>
       ${GROUPS.filter(([k]) => k !== 'atosC' || job.atosC).map(([k, label]) => groupRow(ctx, job, k, label))}
     </article>`)}</div>
