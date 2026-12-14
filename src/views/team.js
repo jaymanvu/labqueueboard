@@ -6,8 +6,10 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, cardTags, todayIso, cardTitle, jobLine, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE, panelOpen } from './shared.js';
-import { checkIcon, plusIcon, openIcon } from './icons.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE, panelOpen, avatar, clipCount } from './shared.js';
+import { ico } from './icons.js';
+import { menuTrigger, menuList } from './menu.js';
+import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
@@ -21,14 +23,6 @@ function whereLabel(t, m, done, pos) {
   if (t.status === 'paused') return `${m} · paused`;
   if (m === TASK_LIST) return t.dueDate ? `${m} · due ${dateLabel(t.dueDate)}` : pos === 0 ? `${m} · next up` : m;
   return pos >= 0 ? `${m} · ${ordinal(pos + 1)} in line` : m;
-}
-
-/** A machine card's estimate and, while it runs, the time left ("25 min left" or "over by 1 h 2 min"). */
-function estWithLeft(t, est, now, finished, downtime, hours) {
-  const left = timeLeft(t, est(t), now, downtime, hours);
-  const words = finished ? null : leftText(left);
-  return html`<span class="est-wrap"><span class="card-est">${fmtMinutes(est(t))}</span>
-    ${words ? html`<span class="run-left ${left.stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(left.stopped)} data-left title=${LEFT_TITLE}>${words}</span>` : nothing}</span>`;
 }
 
 /**
@@ -45,7 +39,30 @@ function machineDownNote(state, f, t, now) {
   return planned ? html`<div class="my-down planned" data-my-down-planned>${t.machine}: ${plannedText(planned, now)}, before this job is expected to finish</div>` : nothing;
 }
 
-/** Team member page: who's using this PC, my tasks (machine + Task List), then the whole board. */
+/** Which part of My tasks a card goes in: "now" (running or paused), "attention" (overdue, due today, Late, At risk) or "next". */
+function sectionOf(t, today, risks) {
+  if (t.machine !== TASK_LIST && (t.status === 'in_progress' || t.status === 'paused')) return 'now';
+  const ds = dueState(t, today, null);
+  if (ds === 'overdue' || ds === 'today' || risks.get(t.id)) return 'attention';
+  return 'next';
+}
+
+/** Up next shows this many rows, then "Show all N". */
+const NEXT_SHOWN = 6;
+
+/** The one flag on a My tasks row: Late > At risk > Overdue > Due today (with the date). */
+function myFlag(state, t, risk, today) {
+  if (risk) return riskChip(risk);
+  const ds = dueState(t, today, state.completions);
+  if (ds === 'overdue') return html`<span class="flag late" data-due-tag="overdue">Overdue${t.dueDate ? ` · ${dateLabel(t.dueDate)}` : ''}</span>`;
+  if (ds === 'today') return html`<span class="flag due" data-due-tag="today">Due today</span>`;
+  return nothing;
+}
+
+/** "New" (a comment or newly assigned since you last opened it): a small dot, named for screen readers. */
+const newDot = (on) => (on ? html`<span class="newdot" data-unread title="New comment or newly assigned to you since you last opened it"><span class="sr-only">New</span></span>` : nothing);
+
+/** Team member page: who's using this PC, My tasks (Running now, Needs attention, Up next, Done today) or the whole board. */
 export function teamView(ctx, { previewAs = null } = {}) {
   const { app, ui, run, draw } = ctx;
   const state = app.state;
@@ -70,96 +87,167 @@ export function teamView(ctx, { previewAs = null } = {}) {
   // Overdue and due-today first; otherwise the queue order above. Finished cards go after the open ones
   // ("Done today"), except a card tapped since this person was picked, which keeps its place (splitDone).
   mine = dueFirst(mine, today, (x) => x.t);
-  const groups = splitDone(mine, { isDone: (x) => x.done.done, idOf: (x) => x.t.id, placed: preview ? {} : ui.placed });
-  const place = (id, group) => { ui.placed = { ...(ui.placed || {}), [id]: group }; };
+  const placed = preview ? {} : (ui.placed || {});
+  const groups = splitDone(mine, { isDone: (x) => x.done.done, idOf: (x) => x.t.id, placed });
+  // A card tapped since the name was picked stays in the part of the list it was tapped in.
+  const secOf = (x) => (placed[x.t.id] && ui.placedSec && ui.placedSec[x.t.id]) || sectionOf(x.t, today, risks);
+  const place = (id, group, sec) => { ui.placed = { ...(ui.placed || {}), [id]: group }; ui.placedSec = { ...(ui.placedSec || {}), [id]: sec }; };
   const me_ = state.people.find((p) => p.id === me);
-  const myCard = ({ t, done, where }, group) => html`<article class="my-card" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${cardTitle(state, t)}, ${where}`}>
-          <div class="card-top"><span class="status-note"><strong>${where}</strong></span>
-            <span class="chips"><span class="chip ${done.done ? 'done' : t.status}">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}</span></div>
-          <div class="card-top"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${cardTitle(state, t)}</button>
-            ${t.machine === TASK_LIST ? nothing : estWithLeft(t, est, now, done.done, state.downtime, state.hours)}</div>
-          ${t.machine === TASK_LIST ? html`<div class="card-job">${jobLine(state, t)}</div>` : nothing}
-          <div class="card-sub">${t.machine === TASK_LIST ? (t.description || '').split('\n')[0] : `${t.parts} parts · ${reasonText(t)}`}</div>
-          ${t.machine !== TASK_LIST && !done.done && t.status === 'in_progress' ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
-          ${done.done || t.machine === TASK_LIST ? nothing : machineDownNote(state, f, t, now)}
-          <div class="tags">${cardTags(state, t, { unread: !preview && app.isUnread(t.id) })}</div>
-          ${done.done
-            ? html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
-                ${done.by === me && !preview ? html`<button class="link-btn" data-undo aria-label=${`Undo: ${cardTitle(state, t)} complete`} @click=${() => { place(t.id, group); run(app.undoOwn(t.id)); }}>Undo</button>` : nothing}</div>`
-            : preview ? nothing : completeActions(t, where, group)}
-        </article>`;
   const open = (t) => { ui.card = { id: t.id }; draw(); };
-  // One tap completes running work and Task List items. A machine job still waiting in line hasn't been
-  // started, so its button is smaller and asks first, naming the job: near-identical cards are easy to mix up.
-  const completeActions = (t, where, group) => {
-    const complete = () => { ui.confirmComplete = null; place(t.id, group); run(app.completeOwn(t.id)); };
+  const view = ui.teamView === 'board' ? 'board' : 'mine';
+  const nOpen = mine.filter((x) => !x.done.done).length;
+
+  // ---- one card or row ----
+  const completed = (t, done, sec, group) => html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
+    ${done.by === me && !preview ? html`<button class="link-btn" data-undo aria-label=${`Undo: ${cardTitle(state, t)} complete`} @click=${() => { place(t.id, group, sec); run(app.undoOwn(t.id)); }}>Undo</button>` : nothing}</div>`;
+  const details = (t, label = false) => html`<button class=${label ? 'tb' : 'go'} data-open-details aria-label=${`Details of ${cardTitle(state, t)}`} @click=${() => open(t)}>${label ? html`Details ${ico('right', 16)}` : html`<span class="sr-only">Details</span>${ico('right', 20)}`}</button>`;
+  const nowCard = ({ t, done, where }, group, sec) => {
     const name = cardTitle(state, t);
-    const details = html`<button class="btn" data-open-details aria-label=${`Details of ${name}`} @click=${() => open(t)}>${openIcon} Details</button>`;
-    if (t.machine === TASK_LIST || t.status !== 'waiting') {
-      return html`<div class="my-actions"><button class="btn complete" data-complete aria-label=${`Mark ${name} complete`} @click=${complete}>${checkIcon} Mark complete</button>${details}</div>`;
-    }
-    if (ui.confirmComplete === t.id) {
-      return html`<div class="confirm complete-confirm" role="alertdialog" aria-label=${`Mark ${name} complete?`} data-confirm-id=${`complete-${t.id}`} data-return-to="data-complete-waiting" data-complete-confirm>
-        <span>Mark <strong>${cardTitle(state, t)}</strong> (${where}) complete? It hasn't been started.</span>
-        <span class="my-actions"><button class="btn small complete-sm" data-complete-yes @click=${complete}>${checkIcon} Yes, mark complete</button>
-          <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
-    }
-    return html`<div class="my-actions waiting-actions">${details}
-      <button class="btn small" data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${checkIcon} Mark complete…</button></div>`;
+    const left = timeLeft(t, est(t), now, state.downtime, state.hours);
+    const words = done.done ? null : leftText(left);
+    const running = t.status === 'in_progress';
+    const stopped = running && left && left.stopped;
+    const head = done.done ? where : running ? `Running now on ${t.machine}` : `Paused on ${t.machine}`;
+    const subParts = [`${t.parts} parts`, reasonText(t), t.neededBy ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean).join(' · ');
+    return html`<article class="tcard ${done.done ? 'finished' : running ? (stopped ? 'stopped' : 'run') : 'paused'}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
+      <div class="tc-where"><span class="dot ${done.done ? 'done' : stopped ? 'late' : running ? 'run' : 'hollow'}" aria-hidden="true"></span><span class="status-note"><strong>${head}</strong></span>
+        <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}${newDot(!preview && app.isUnread(t.id) && !done.done)}</div>
+      <div class="t1"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${name}</button>
+        ${words ? html`<span class="left run-left ${stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(stopped)} data-left title=${LEFT_TITLE}>${words}</span>`
+          : !running && !done.done ? html`<span class="left muted-left">${fmtMinutes(est(t))}</span>` : nothing}</div>
+      <div class="sub card-sub">${subParts}${clipCount(t)}</div>
+      ${!done.done && running ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
+      ${done.done ? nothing : machineDownNote(state, f, t, now)}
+      ${done.done ? completed(t, done, sec, group)
+        : preview ? nothing
+          : html`<div class="tact"><button class="tb primary complete" data-complete aria-label=${`Mark ${name} complete`} @click=${() => { ui.confirmComplete = null; place(t.id, group, sec); run(app.completeOwn(t.id)); }}>${ico('check', 18)} Mark complete</button>${details(t, true)}</div>`}
+    </article>`;
   };
-  const calButton = html`<button class="btn small" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
-    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? 'Back to my tasks' : 'Calendar View'}</button>`;
-  return html`<div class="page">${connectionBanner(state, ui)}
-    <div class="page-in">
-      <header class="top ${preview ? '' : 'team-head'}" ?data-team-head=${!preview}><h1>Metrology queue</h1>
-        ${preview
-          ? html`<span class="controls"><label class="field">Previewing the team view as
-              <select data-preview-person .value=${me || ''} @change=${(e) => { ui.previewPerson = e.target.value; draw(); }}>
-                <option value="" ?selected=${!me}>Choose a person</option>
-                ${state.people.filter((p) => p.active !== false).map((p) => html`<option value=${p.id} ?selected=${p.id === me}>${p.label}</option>`)}
-              </select></label>
-              ${calButton}
-              <button class="btn small" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></span>`
-          : html`<span class="controls">
-              ${searchBox(ctx)}
-              <button class="btn who-bar ${me ? '' : 'primary'}" data-who-switch @click=${ctx.whoSwitch}>${me_ ? html`Using this PC: <strong>${me_.label}</strong> · Switch` : 'Who are you?'}</button>
-              ${calButton}
-              <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button></span>`}</header>
-      ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
-      ${ui.teamCal ? calendarView(ctx, { me }) : html`<section class="panel">
-        <div class="panel-head"><h2>My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
-          ${!preview && me ? html`<button class="btn small" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${plusIcon} Add to my Task List</button>` : nothing}</div>
-        ${!me ? html`<p class="empty">Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
-        <div class="my-list">${groups.open.map((x) => myCard(x, 'open'))}</div>
-        ${me && mine.length && !groups.open.length ? html`<p class="empty" data-all-done>Nothing left to do right now.</p>` : nothing}
-        ${groups.done.length ? html`<h3 class="done-head" data-done-head>Done today (${groups.done.length})</h3>
-          <div class="my-list" data-done-group>${groups.done.map((x) => myCard(x, 'done'))}</div>` : nothing}
-      </section>
-      <section class="panel" data-board>
-        <div class="panel-head"><h2>Whole board</h2></div>
-        <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
-          const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
-          return html`<div class="col mini" data-col=${m}>
-            <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
-              : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now, state.downtime, state.hours))} of work`
-              : q.length ? hoursLeft(queueMinutes(q, est, now, state.downtime, state.hours))
-              : html`<strong data-free>Free</strong>`}</span></div>
-            ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
-            ${m === TASK_LIST ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
-            ${q.map((t) => {
-              const isMine = Boolean(me) && t.assignee === me;
-              const overdue = dueState(t, today, state.completions) === 'overdue';
-              const waitPos = q.filter((x) => x.status === 'waiting').indexOf(t) + 1;
-              const status = m === TASK_LIST ? statusLabel(t) : t.status === 'waiting' ? `Waiting · ${ordinal(waitPos)} in line` : STATUS_LABEL[t.status];
-              return html`<div class="mini-row ${isMine ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMine}>
-              <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${status}${t.urgent ? ' · urgent' : ''}${overdue ? html` · <span class="overdue-text" data-row-overdue>overdue</span>` : nothing}</span> ${riskChip(risks.get(t.id))}${t.status === 'in_progress' ? progressBar(t, { words: false }) : nothing}</span>
-              <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`;
-            })}
-            ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
-          </div>`;
-        })}</div>
-      </section>`}
-    </div>
+  const row = ({ t, done, where }, group, sec) => {
+    const name = cardTitle(state, t);
+    const item = t.machine === TASK_LIST;
+    const risk = done.done ? null : risks.get(t.id);
+    const extra = item
+      ? [t.repeat ? `repeats ${repeatLabel(t.repeat)}` : null].filter(Boolean)
+      : [`${t.parts} parts`, reasonText(t), t.neededBy ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean);
+    // One tap completes Task List items (and anything not waiting in a machine's line); a waiting machine job is
+    // completed from its panel, which asks first.
+    const oneTap = item || t.status !== 'waiting';
+    return html`<article class="trow ${done.done ? 'finished' : ''}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
+      <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${name}</button>${newDot(!preview && app.isUnread(t.id) && !done.done)}</div>
+        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t)}</div>
+        <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span></div>
+      <div class="rside">${done.done ? nothing : myFlag(state, t, risk, today)}
+        ${!item && !done.done ? html`<span class="muted">${fmtMinutes(est(t))}</span>` : nothing}
+        ${done.done ? completed(t, done, sec, group)
+          : preview || !oneTap ? nothing
+            : html`<button class="tb complete-row" data-complete aria-label=${`Mark ${name} complete`} @click=${() => { ui.confirmComplete = null; place(t.id, group, sec); run(app.completeOwn(t.id)); }}>${ico('check', 18)} Mark complete</button>`}
+        ${details(t)}</div>
+    </article>`;
+  };
+
+  // ---- the sections ----
+  const bySec = { now: [], attention: [], next: [] };
+  for (const x of groups.open) bySec[secOf(x)].push(x);
+  /** Machines down (or with planned down time before my job is expected to finish) for the rows of a section: said once, in its header. */
+  const downNotes = (list) => {
+    const out = [];
+    const seen = new Set();
+    for (const { t, done } of list) {
+      if (done.done || t.machine === TASK_LIST) continue;
+      const fm = f.machines[t.machine];
+      if (!fm) continue;
+      if (fm.down && !seen.has(`d${t.machine}`)) {
+        seen.add(`d${t.machine}`);
+        out.push(html`<span class="gnote t-late" data-my-down><span class="dot late" aria-hidden="true"></span>${t.machine} ${downText(fm.down, now).replace(/^Down/, 'down')}</span>`);
+      } else if (!fm.down && !seen.has(`p${t.machine}`)) {
+        const block = fm.blocks.find((b) => b.id === t.id);
+        const end = block && (block.end || block.start);
+        const planned = downAhead(state.downtime, t.machine, now).find((e) => !end || Date.parse(e.from) < end.getTime());
+        if (planned) {
+          seen.add(`p${t.machine}`);
+          out.push(html`<span class="gnote t-risk" data-my-down-planned>${t.machine}: ${plannedText(planned, now)}, before this job is expected to finish</span>`);
+        }
+      }
+    }
+    return out;
+  };
+  const showAll = Boolean(ui.nextAll);
+  const nextShown = showAll || bySec.next.length <= NEXT_SHOWN + 1 ? bySec.next : bySec.next.slice(0, NEXT_SHOWN);
+  const group = (key, title, list, rows, more = nothing) => (list.length ? html`<section class="group" data-my-section=${key} aria-label=${title}>
+      <div class="gh"><h3>${title}</h3><span class="notes">${downNotes(list)}</span></div>
+      <div class="my-rows">${rows}</div>${more}</section>` : nothing);
+
+  const calButton = html`<button class="tb" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
+    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? html`${ico('right', 18)} Back to my tasks` : html`${ico('cal', 18)} Calendar`}</button>`;
+  const meMenu = me_
+    ? html`<span class="menu-host">${menuTrigger(ctx, 'me', {
+        cls: 'tb me', attr: 'data-me-menu', label: `Using this PC: ${me_.label}. Switch person or this PC`,
+        content: html`${avatar(state, me)}<span class="me-name"><span class="sr-only">Using this PC: </span>${me_.label}</span>${ico('chev', 16)}`,
+      })}${menuList(ctx, 'me', [
+        { info: html`Using this PC: <strong>${me_.label}</strong>`, icon: ico('user', 14) },
+        'sep',
+        { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },
+        { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
+      ], { cls: 'me-menu', label: 'This PC' })}</span>`
+    : html`<button class="tb primary who-bar" data-who-switch @click=${ctx.whoSwitch}>${ico('user', 18)} Who are you?</button>
+      <button class="tb" data-open-pc aria-label="This PC" title="This PC" @click=${ctx.openPcMenu}>${ico('pc', 18)}</button>`;
+
+  const myTasks = html`<h2 class="sr-only">My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
+    ${!me ? html`<p class="empty" data-need-name>Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
+    ${bySec.now.map((x) => nowCard(x, 'open', 'now'))}
+    ${group('attention', 'Needs attention', bySec.attention, bySec.attention.map((x) => row(x, 'open', 'attention')))}
+    ${group('next', `Up next · ${bySec.next.length}`, bySec.next, nextShown.map((x) => row(x, 'open', 'next')),
+      nextShown.length < bySec.next.length || showAll && bySec.next.length > NEXT_SHOWN + 1
+        ? html`<button class="trow show-all" data-next-all aria-expanded=${showAll ? 'true' : 'false'} @click=${() => { ui.nextAll = !showAll; draw(); }}>${showAll ? 'Show fewer' : `Show all ${bySec.next.length}`} ${ico('chev', 16)}</button>` : nothing)}
+    ${me && mine.length && !groups.open.length ? html`<p class="empty" data-all-done>Nothing left to do right now.</p>` : nothing}
+    ${groups.done.length ? html`<section class="group done-group"><div class="gh"><h3 class="done-head" data-done-head>Done today (${groups.done.length})</h3></div>
+      <div class="my-rows" data-done-group>${groups.done.map((x) => row(x, 'done', 'done'))}</div></section>` : nothing}`;
+
+  const wholeBoard = html`<section class="panel whole" data-board>
+    <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
+      const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
+      return html`<div class="col mini" data-col=${m}>
+        <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
+          : f.machines[m].down && f.machines[m].unknown ? html`<strong class="down-word">Finish unknown</strong> · ${hours(queueMinutes(q, est, now, state.downtime, state.hours))} of work`
+          : q.length ? hoursLeft(queueMinutes(q, est, now, state.downtime, state.hours))
+          : html`<strong data-free>Free</strong>`}</span></div>
+        ${m === TASK_LIST ? nothing : downLine(f.machines[m].down, now, 'down-word mini-down')}
+        ${m === TASK_LIST ? nothing : downSoon(state.downtime, m, now).map((e) => html`<div class="down-ahead mini-down" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
+        ${q.map((t) => {
+          const isMine = Boolean(me) && t.assignee === me;
+          const overdue = dueState(t, today, state.completions) === 'overdue';
+          const waitPos = q.filter((x) => x.status === 'waiting').indexOf(t) + 1;
+          const status = m === TASK_LIST ? statusLabel(t) : t.status === 'waiting' ? `Waiting · ${ordinal(waitPos)} in line` : STATUS_LABEL[t.status];
+          return html`<div class="mini-row ${isMine ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMine}>
+          <span><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button> <span class="status-note">· ${status}${t.urgent ? ' · urgent' : ''}${overdue ? html` · <span class="overdue-text" data-row-overdue>overdue</span>` : nothing}</span> ${riskChip(risks.get(t.id))}${t.status === 'in_progress' ? progressBar(t, { words: false }) : nothing}</span>
+          <span class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</span></div>`;
+        })}
+        ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
+      </div>`;
+    })}</div>
+  </section>`;
+
+  return html`<div class="page team-page">${connectionBanner(state, ui)}
+    <header class="hdr thdr top ${preview ? 'preview-head' : 'team-head'}" ?data-team-head=${!preview}><div class="brand">Metrology queue</div>
+      ${preview
+        ? html`<span class="controls"><label class="field">Previewing the team view as
+            <select data-preview-person .value=${me || ''} @change=${(e) => { ui.previewPerson = e.target.value; draw(); }}>
+              <option value="" ?selected=${!me}>Choose a person</option>
+              ${state.people.filter((p) => p.active !== false).map((p) => html`<option value=${p.id} ?selected=${p.id === me}>${p.label}</option>`)}
+            </select></label></span>
+            <span class="thdr-right">${calButton}
+            <button class="tb" data-exit-preview @click=${() => { location.hash = ''; }}>Back to admin</button></span>`
+        : html`<span class="controls">${searchBox(ctx, { placeholder: 'Search' })}</span>
+            <span class="thdr-right">${calButton}${meMenu}</span>`}</header>
+    ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
+    ${ui.teamCal ? html`<div class="wrap">${calendarView(ctx, { me })}</div>` : html`<div class="wrap">
+      <div class="bar2"><div class="seg two team-switch" role="group" aria-label="Show">
+          <button data-team-view="mine" aria-pressed=${view === 'mine' ? 'true' : 'false'} @click=${() => { ui.teamView = 'mine'; draw(); }}>My tasks${me ? ` · ${nOpen}` : ''}</button>
+          <button data-team-view="board" aria-pressed=${view === 'board' ? 'true' : 'false'} @click=${() => { ui.teamView = 'board'; draw(); }}>Whole board</button></div>
+        ${!preview && me ? html`<button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>` : nothing}</div>
+      ${view === 'board' ? wholeBoard : html`<div class="mine" data-my-tasks>${myTasks}</div>`}
+    </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}

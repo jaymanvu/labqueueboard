@@ -2,44 +2,82 @@ import { html, nothing } from 'lit-html';
 import { connectionBanner } from './banner.js';
 import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
-import { plusIcon } from './icons.js';
-import { nameOf, panelOpen } from './shared.js';
+import { ico } from './icons.js';
+import { nameOf, panelOpen, avatar } from './shared.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { leaveCalendar } from './calendar.js';
+import { menuTrigger, menuList } from './menu.js';
 
-export const ADMIN_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar View'], ['jobs', 'Job library'], ['history', 'History'], ['stats', 'Stats'], ['people', 'People & reasons'], ['settings', 'Settings']];
+/** The five tabs in the header; Job library, People & reasons and Settings are in the "<name> ▾" menu. */
+export const TOP_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar'], ['history', 'History'], ['stats', 'Stats']];
+export const MENU_TABS = [['jobs', 'Job library', 'book'], ['people', 'People & reasons', 'users'], ['settings', 'Settings', 'cog']];
+export const ADMIN_TABS = [...TOP_TABS, ...MENU_TABS.map(([k, label]) => [k, label])];
 
 /** The person the Task List is filtered to ('' for Everyone or Unassigned): a new item starts assigned to them. */
 const filteredPerson = (ui) => (ui.tl && ui.tl.person && ui.tl.person !== 'open' ? ui.tl.person : '');
+
+/** Go to a tab (leaving the Calendar View drops what wasn't saved there). */
+function goTab(ctx, k) {
+  const { ui, draw } = ctx;
+  if (k !== ui.tab) leaveCalendar(ui);
+  ui.tab = k;
+  draw();
+}
+
+/**
+ * "<name> ▾": backup status, Lab setup (Job library, People & reasons, Settings), Preview (TV, Team), Switch person,
+ * This PC and Lock. A failed backup puts a red dot on the button, so it is never hidden in the menu.
+ */
+function adminMenu(ctx) {
+  const { app, ui } = ctx;
+  const state = app.state;
+  const me = state.me.userId;
+  const bad = Boolean(ctx.backup && ctx.backup.bad);
+  const trigger = me
+    ? menuTrigger(ctx, 'me', {
+      cls: `me${bad ? ' warn' : ''}`, attr: 'data-me-menu', label: `You: ${nameOf(state, me)}. Lab setup, preview, this PC and lock${bad ? ' — the backup needs attention' : ''}`,
+      content: html`${avatar(state, me)}<span class="me-name"><span class="sr-only">You: </span>${nameOf(state, me)}</span>${bad ? html`<span class="warn-dot" aria-hidden="true"></span>` : nothing}${ico('chev', 14)}`,
+    })
+    : html`<button class="btn primary" data-who-switch @click=${ctx.whoSwitch}>Choose your name</button>`;
+  const items = [
+    ctx.backup ? { info: ctx.backup.text, backup: true, icon: ico(bad ? 'cloudBad' : 'cloud', 14) } : null,
+    ctx.backup ? 'sep' : null,
+    { heading: 'Lab setup' },
+    ...MENU_TABS.map(([k, label, icon]) => ({ label, icon: ico(icon), attr: 'data-tab', value: k, checked: ui.tab === k, onSelect: () => goTab(ctx, k) })),
+    'sep',
+    { heading: 'Preview' },
+    { label: 'TV screen', icon: ico('tv'), attr: 'data-preview', value: 'tv', onSelect: () => { location.hash = 'tv'; } },
+    { label: 'Team view', icon: ico('users'), attr: 'data-preview', value: 'team', onSelect: () => { location.hash = 'team'; } },
+    'sep',
+    { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: nameOf(state, me), onSelect: () => ctx.whoSwitch() },
+    { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
+    { label: 'Lock', icon: ico('lock'), attr: 'data-lock', sub: 'PIN to reopen', onSelect: () => ctx.lock() },
+  ];
+  return html`<div class="menu-host">${trigger}${me ? menuList(ctx, 'me', items, { cls: 'me-menu', label: 'Lab setup and this PC' }) : nothing}</div>`;
+}
 
 /** Admin page: header, tabs, the chosen tab and the Add task dialog. */
 export function adminView(ctx) {
   const { app, ui, draw, tabs = {} } = ctx;
   const state = app.state;
   const body = ui.tab === 'board' ? boardView(ctx) : tabs[ui.tab] ? tabs[ui.tab](ctx) : nothing;
-  return html`<div class="page">${connectionBanner(state, ui)}
+  const menuTab = MENU_TABS.find(([k]) => k === ui.tab);
+  return html`<div class="page app-page ${ui.tab === 'board' ? 'on-board' : ''}">${connectionBanner(state, ui)}
+    <header class="hdr top" data-admin-head>
+      <div class="brand">Metrology queue</div>
+      <nav class="tabs" aria-label="Admin sections">
+        ${TOP_TABS.map(([k, label]) => html`<button class="tab" data-tab=${k} aria-pressed=${ui.tab === k ? 'true' : 'false'} aria-current=${ui.tab === k ? 'page' : nothing} @click=${() => goTab(ctx, k)}>${label}</button>`)}
+        ${menuTab ? html`<span class="tab on extra" aria-current="page" data-menu-tab=${menuTab[0]}>${menuTab[1]}</span>` : nothing}
+      </nav>
+      <div class="hdr-right">
+        ${searchBox(ctx, { placeholder: 'Search jobs, parts, people' })}
+        <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = openItemForm(ui, state, filteredPerson(ui)); } else { ui.add = newAddForm(state); } draw(); }}>${ico('plus')} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
+        ${adminMenu(ctx)}
+      </div>
+    </header>
     <div class="page-in">
-      <header class="top">
-        <div class="top-left"><h1>Metrology queue</h1><span class="role-chip">Admin</span>
-          <nav class="tabs" aria-label="Admin sections">
-            ${ADMIN_TABS.map(([k, label]) => html`<button data-tab=${k} aria-pressed=${ui.tab === k ? 'true' : 'false'} @click=${() => { if (k !== ui.tab) leaveCalendar(ui); ui.tab = k; draw(); }}>${label}</button>`)}
-          </nav></div>
-        <div class="top-right">
-          ${searchBox(ctx)}
-          <span class="status-note ${ctx.backup && ctx.backup.bad ? 'bad' : ''}" data-backup>${ctx.backup ? ctx.backup.text : ''}</span>
-          ${state.me.userId
-            ? html`<button class="btn small" data-who-switch title="Your name is recorded on the changes you make. Click to change it." @click=${ctx.whoSwitch}>You: <strong>${nameOf(state, state.me.userId)}</strong></button>`
-            : html`<button class="btn small primary" data-who-switch @click=${ctx.whoSwitch}>Choose your name</button>`}
-          <span class="status-note">Preview:</span>
-          <button class="btn small" data-preview="tv" @click=${() => { location.hash = 'tv'; }}>TV</button>
-          <button class="btn small" data-preview="team" @click=${() => { location.hash = 'team'; }}>Team</button>
-          <button class="btn small" data-open-pc @click=${ctx.openPcMenu}>This PC</button>
-          <button class="btn small" data-lock @click=${ctx.lock}>Lock</button>
-          <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = openItemForm(ui, state, filteredPerson(ui)); } else { ui.add = newAddForm(state); } draw(); }}>${plusIcon} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
-        </div>
-      </header>
       ${ui.foldError ? html`<div class="toast" role="alert" data-fold-error>Couldn't move finished tasks into history (${ui.foldError}). They stay on the board, and this is tried again every 5 minutes.</div>` : nothing}
       ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${body}

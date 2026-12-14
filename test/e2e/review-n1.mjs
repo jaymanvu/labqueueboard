@@ -1,3 +1,4 @@
+import { openCol, openMe, wholeBoard } from './menus.mjs';
 // User review n1 (lab lead + technician on a 1024 px tablet + TV): search order and placement, Mark down from the
 // column header, date hints, local-only links, Stats labels, all parts done, the TV's Late jobs and bigger text,
 // down machines on My tasks, the calendar's At risk / Yours marks, and Mark complete on waiting cards.
@@ -38,21 +39,24 @@ export const tests = {
     const r = await page.$eval('[data-search-results]', (e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right }; });
     assert.ok(r.left >= 15 && r.right <= 1024 - 15, JSON.stringify(r));
     await shot(page, 'review-n1-search-1024');
-    // Wide screens: where they were, lined up with the box (admin: its left edge; team: its right edge).
+    // Wide screens: lined up with the box (admin: its right edge; team: its left edge).
     const wide = await open({ role: 'admin' });
     await wide.fill('input[name="quickSearch"]', '3071');
     await wide.waitForSelector('[data-search-results]');
     const edges = (p) => p.evaluate(() => [document.querySelector('[data-quick-search]').getBoundingClientRect(), document.querySelector('[data-search-results]').getBoundingClientRect()].map((b) => [b.left, b.right]));
     const [abox, apanel] = await edges(wide);
-    assert.ok(Math.abs(abox[0] - apanel[0]) < 1, `${abox} ${apanel}`);
+    // Redesign: the admin's search box sits on the right of the header, so its results line up with its right edge.
+    assert.ok(Math.abs(abox[1] - apanel[1]) < 1, `${abox} ${apanel}`);
     const teamWide = await open({ role: 'team' });
     await teamWide.fill('input[name="quickSearch"]', '3071');
     await teamWide.waitForSelector('[data-search-results]');
     const [tbox, tpanel] = await edges(teamWide);
-    assert.ok(Math.abs(tbox[1] - tpanel[1]) < 1, `${tbox} ${tpanel}`);
+    // Redesign: the team header's search box sits on the left, by the title, so its results line up with its left edge.
+    assert.ok(Math.abs(tbox[0] - tpanel[0]) < 1, `${tbox} ${tpanel}`);
   },
   'L2: "Mark down…" sits in each column header; the Calendar View has a link to the down time panel': async ({ open, assert }) => {
     const page = await open({ role: 'admin', seed: 'busy' });
+    await openCol(page, 'CMM'); // Redesign: in the column header's "⋯" menu
     assert.equal(await page.locator('[data-col="CMM"] .col-head [data-mark-down="CMM"]').count(), 1, 'in the header, next to the hours');
     const y = await page.$eval('[data-mark-down="CMM"]', (e) => e.getBoundingClientRect().top);
     assert.ok(y < 300, `near the top of the board (${y})`);
@@ -159,8 +163,11 @@ export const tests = {
   'T4 T6 T7: My tasks says when my machine is down; the whole board shows Finish unknown and planned down time': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team', who: 'sam' });
     await downScenario(page);
-    await page.waitForSelector('[data-my="m3"] [data-my-down]', { timeout: 10000 });
-    assert.equal(await text(page, '[data-my="m3"] [data-my-down]'), 'CMM down — Breakdown, back time not known');
+    // Redesign: said once, in the header of the section of My tasks that holds the job.
+    const section = '[data-my-section]:has([data-my="m3"])';
+    await page.waitForSelector(`${section} [data-my-down]`, { timeout: 10000 });
+    assert.equal(await text(page, `${section} [data-my-down]`), 'CMM down — Breakdown, back time not known');
+    await wholeBoard(page);
     assert.match(await text(page, '[data-board] [data-col="CMM"] [data-hours]'), /^Finish unknown · .* of work$/);
     assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-planned-down="dp1"]'), /^Planned down — Maintenance, Thu 3 Dec/);
     await shot(page, 'review-n1-team-down');
@@ -186,22 +193,29 @@ export const tests = {
     assert.equal(late.bar, 'rgb(31, 95, 209)', 'Yours: blue bar');
     assert.equal(risk.bar, 'rgb(31, 95, 209)');
   },
+  // Redesign: a waiting job's Mark complete… is in its card panel (the My tasks row opens it); it is still smaller and asks first.
   'T10: a waiting machine card has a smaller Mark complete that asks first, naming the job; running work and Task List items stay one tap': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' });
     const h = (sel) => page.$eval(sel, (e) => e.getBoundingClientRect().height);
-    assert.ok(await h('[data-my="q3"] [data-complete]') < await h('[data-my="q1"] [data-complete]'), 'smaller on the waiting card');
+    const running = await h('[data-my="q1"] [data-complete]');
     assert.equal(await page.locator('[data-my="q1"] [data-complete-waiting], [data-my="l1"] [data-complete-waiting]').count(), 0);
-    await page.click('[data-my="q3"] [data-complete]');
-    assert.equal(await text(page, '[data-my="q3"] [data-complete-confirm] > span'), 'Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn\'t been started.');
+    assert.equal(await page.locator('[data-my="q3"] [data-complete]').count(), 0, 'not on the waiting row');
+    await page.click('[data-my="q3"] [data-open-details]');
+    const btn = '[data-dialog="card"] [data-complete]';
+    assert.ok(await h(btn) < running, 'smaller than on the running job');
+    await page.click(btn);
+    assert.equal(await text(page, '[data-dialog="card"] [data-complete-confirm] > span'), 'Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn\'t been started.');
     const before = await doc(page, 'completions/alex');
     assert.ok(!(before && before.tasks && before.tasks.q3), 'nothing saved yet');
     await shot(page, 'review-n1-complete-confirm');
-    await page.click('[data-my="q3"] [data-complete-no]');
-    await page.waitForSelector('[data-my="q3"] [data-complete-confirm]', { state: 'detached' });
-    await page.click('[data-my="q3"] [data-complete]');
-    await page.click('[data-my="q3"] [data-complete-yes]');
-    await page.waitForSelector('[data-my="q3"] >> text=Completed at');
+    await page.click('[data-dialog="card"] [data-complete-no]');
+    await page.waitForSelector('[data-dialog="card"] [data-complete-confirm]', { state: 'detached' });
+    await page.click(btn);
+    await page.click('[data-dialog="card"] [data-complete-yes]');
+    await page.waitForSelector('[data-dialog="card"] [data-detail-undo]');
     assert.ok((await doc(page, 'completions/alex')).tasks.q3);
+    await page.click('[data-close-card]');
+    await page.waitForSelector('[data-my="q3"] >> text=Completed at');
     // In progress: one tap, as before.
     await page.click('[data-my="q1"] [data-complete]');
     await page.waitForSelector('[data-my="q1"] >> text=Completed at');
@@ -211,10 +225,12 @@ export const tests = {
     const cdp = await page.context().newCDPSession(page);
     await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     await page.waitForFunction(() => matchMedia('(pointer: coarse)').matches);
-    for (const sel of ['[data-my="q1"] [data-parts-plus]', '[data-calendar-view]', '[data-open-pc]']) {
+    await openMe(page); // Redesign: This PC… is in the "Alex ▾" menu
+    for (const sel of ['[data-my="q1"] [data-parts-plus]', '[data-calendar-view]', '[data-me-menu]', '[data-open-pc]']) {
       const box = await page.$eval(sel, (e) => e.getBoundingClientRect().height);
       assert.ok(box >= 48, `${sel}: ${box}px`);
     }
+    await page.keyboard.press('Escape');
     await page.click('[data-calendar-view]');
     await page.click('[data-cal-zoom="weeks"]');
     // Just left of the first block (the running job at the now line): empty lane, 8 px from the block.

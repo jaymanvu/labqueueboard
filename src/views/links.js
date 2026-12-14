@@ -5,7 +5,8 @@ import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { linkList, linkName, cleanLinkPath, linkProblemText, isLocalOnlyPath } from '../core/links.js';
 import { nameOf, shortDate } from './shared.js';
-import { clipIcon, folderIcon, plusIcon } from './icons.js';
+import { ico } from './icons.js';
+import { menuTrigger, menuList } from './menu.js';
 
 /** Plain words for a failed Open / Show in folder. */
 export function linkErrorText(r) {
@@ -62,26 +63,33 @@ export function filesSection(ctx, { holder, panel: c, canEdit = false, onAdd = n
       },
     );
   };
-  return html`<section class="detail-block" data-files>
-    <div class="panel-head"><h3>Files</h3>
-      ${canEdit && !form ? html`<button class="btn small" data-link-new @click=${() => { c.linkAdd = { path: '', label: '', error: null, busy: false }; draw(); }}>${plusIcon} Add a link</button>` : nothing}</div>
-    ${links.length ? html`<ul class="links">${links.map((l) => html`<li class="link-row" data-link=${l.id}>
-        <span class="link-icon">${looksLikeFolder(l.path) ? folderIcon : clipIcon}</span>
+  const linkMenu = (l) => {
+    const id = `link:${l.id}`;
+    return html`<span class="menu-host">${menuTrigger(ctx, id, { cls: 'ib', attr: 'data-link-menu', value: l.id, label: `${linkName(l)}: more`, content: ico('kebab', 18) })}
+      ${menuList(ctx, id, [
+        { label: 'Show in folder', icon: ico('folder'), attr: 'data-link-show', onSelect: () => act(l, 'show') },
+        canEdit ? 'sep' : null,
+        canEdit ? { label: 'Remove link…', icon: ico('trash'), attr: 'data-link-remove', danger: true, onSelect: () => { c.confirmRemoveLink = l.id; draw(); } } : null,
+      ], { cls: 'link-menu', label: `${linkName(l)}: more` })}</span>`;
+  };
+  return html`<section class="block detail-block" data-files>
+    <div class="bh panel-head"><h3>Files</h3>
+      ${canEdit && !form ? html`<button class="link small-link right" data-link-new @click=${() => { c.linkAdd = { path: '', label: '', error: null, busy: false }; draw(); }}>${ico('plus', 14)} Add link</button>` : nothing}</div>
+    ${links.length ? html`<ul class="links">${links.map((l) => html`<li class="link-row file" data-link=${l.id}>
+        <span class="link-icon fi">${ico(looksLikeFolder(l.path) ? 'folder' : 'file')}</span>
         <div class="link-text"><strong data-link-name>${linkName(l)}</strong>
-          <span class="link-path" data-link-path>${l.path}</span>
-          ${l.addedBy ? html`<span class="status-note">Added by ${nameOf(state, l.addedBy)}${l.addedAt ? ` · ${shortDate(l.addedAt)}` : ''}</span>` : nothing}</div>
+          <span class="link-path fpath" data-link-path>${l.path}</span>
+          ${l.addedBy ? html`<span class="status-note link-by">Added by ${nameOf(state, l.addedBy)}${l.addedAt ? ` · ${shortDate(l.addedAt)}` : ''}</span>` : nothing}</div>
         <div class="link-actions">
-          <button class="btn small" data-link-open @click=${() => act(l, 'open')}>Open</button>
-          <button class="btn small" data-link-show @click=${() => act(l, 'show')}>Show in folder</button>
-          ${canEdit ? (c.confirmRemoveLink === l.id
-            ? html`<span class="confirm" role="alertdialog" aria-label="Remove this link?" data-confirm-id=${`remove-link-${l.id}`} data-return-to="data-link-remove" data-link-remove-confirm>Remove this link? The file itself is not touched.
-                <button class="btn small danger" data-link-remove-yes @click=${() => { c.confirmRemoveLink = null; ctx.run(onRemove(l.id)); }}>Remove link</button>
-                <button class="btn small" data-link-remove-no data-confirm-cancel @click=${() => { c.confirmRemoveLink = null; draw(); }}>Cancel</button></span>`
-            : html`<button class="link-btn" data-link-remove @click=${() => { c.confirmRemoveLink = l.id; draw(); }}>Remove</button>`) : nothing}
+          <button class="btn small ghost" data-link-open @click=${() => act(l, 'open')}>Open</button>
+          ${linkMenu(l)}
         </div>
+        ${canEdit && c.confirmRemoveLink === l.id ? html`<span class="confirm link-msg" role="alertdialog" aria-label="Remove this link?" data-confirm-id=${`remove-link-${l.id}`} data-return-to="data-link-menu" data-link-remove-confirm>Remove this link? The file itself is not touched.
+                <button class="btn small danger" data-link-remove-yes @click=${() => { c.confirmRemoveLink = null; ctx.run(onRemove(l.id)); }}>Remove link</button>
+                <button class="btn small" data-link-remove-no data-confirm-cancel @click=${() => { c.confirmRemoveLink = null; draw(); }}>Cancel</button></span>` : nothing}
         ${c.linkMsg && c.linkMsg.id === l.id ? html`<p class="form-error link-msg" role="alert" data-link-error>${c.linkMsg.text}</p>` : nothing}
       </li>`)}</ul>`
-      : form ? nothing : html`<p class="empty" data-no-links>No files linked.${canEdit ? ' Add the GOM report, CAD or inspection sheet so everyone can open it from here.' : ''}</p>`}
+      : form ? nothing : html`<p class="empty ph" data-no-links>No files linked.${canEdit ? ' Add the GOM report, CAD or inspection sheet so everyone can open it from here.' : ''}</p>`}
     ${form ? html`<div class="link-add" data-link-add>
         <label class="big-field">Path to the file or folder
           <input name="linkPath" autocomplete="off" spellcheck="false" placeholder="S:\\Jobs\\2238\\GOM report.pdf  or  \\\\server\\share\\folder" .value=${live(form.path)}

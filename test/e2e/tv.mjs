@@ -1,3 +1,4 @@
+import { me } from './menus.mjs';
 export const tests = {
   'three columns with backlog hours, urgent tag and no controls': async ({ open, shot, assert }) => {
     const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
@@ -129,7 +130,7 @@ tests['#24 Ctrl+Shift+Q: a dark TV-sized PIN prompt about leaving TV mode, with 
 };
 tests['#25 admin Preview: TV shows the TV\'s 16:9 board scaled to fit, with Back to admin above it'] = async ({ open, shot, assert }) => {
   const page = await open({ role: 'admin' }, { width: 1440, height: 900 });
-  await page.click('[data-preview="tv"]');
+  await me(page, '[data-preview="tv"]');
   await page.waitForSelector('[data-tv-preview] [data-col]');
   const tv = await page.locator('[data-tv-preview] .tv').boundingBox();
   const back = await page.locator('[data-exit-preview]').boundingBox();

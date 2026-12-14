@@ -69,6 +69,12 @@ function find(d, root) {
     const head = scope.querySelector('h2, h3');
     if (head) { if (!head.hasAttribute('tabindex')) head.setAttribute('tabindex', '-1'); return head; }
   }
+  // A confirm inside a dialog with no card around it (the card panel): its button is found in that dialog.
+  if (d.returnTo && !d.returnTo.startsWith('[')) {
+    const where = d.inDialog ? topDialog(root) : root;
+    const back = where && where.querySelector(`[${d.returnTo}]`);
+    if (usable(back)) return back;
+  }
   return null;
 }
 

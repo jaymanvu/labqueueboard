@@ -1,3 +1,4 @@
+import { card, details, me, moveTo } from './menus.mjs';
 // Browser checks for the deferred minor findings (#9, #11, #12, #16, #17).
 const job = (page, id) => page.evaluate((i) => window.__fake.doc(`jobs/${i}`), id);
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
@@ -10,7 +11,7 @@ export const tests = {
   },
   '#11 saving the job editor keeps a switch made meanwhile, and a cleared setup is saved as blank': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     await page.click('[data-job="2238"] [data-edit-job]');
     await page.evaluate(() => window.__fake.write('update', 'jobs/2238', { estimateFrom: { cmm: 'history' } }));
     await page.fill('[data-dialog="job"] input[name="cmmSetup"]', '');
@@ -39,13 +40,13 @@ export const tests = {
     const page = await open({ role: 'admin' });
     await page.evaluate(() => window.__fake.setPresent(false));
     await page.waitForSelector('[data-banner]', { timeout: 10000 });
-    await page.click('[data-task="q4"] [data-urgent]');
+    await card(page, 'q4', '[data-urgent]'); // Redesign: Mark urgent is in the card's "⋯" menu
     await page.waitForSelector('[data-toast]');
     assert.match(await page.textContent('[data-toast]'), /data folder can't be reached/);
   },
   '#16 moving a task to a machine with no time asks for it first': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.selectOption('[data-task="q4"] select[data-machine]', 'CMM');
+    await moveTo(page, 'q4', 'CMM'); // Redesign: Move to machine… is in the card's "⋯" menu
     await page.waitForSelector('[data-task="q4"] [data-move-time]');
     // r2 #6 (changed): the card waits in the column it is going to, marked as not moved yet, with the cursor in the time box.
     assert.equal(await page.locator('[data-col="CMM"] [data-task="q4"][data-pending]').count(), 1, 'shown where it is going');
@@ -62,20 +63,24 @@ export const tests = {
   },
   '#16 cancelling the move leaves the task where it was': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.selectOption('[data-task="q4"] select[data-machine]', 'CMM');
+    // Redesign: the Machine drop-down is in the card panel; asking for the time closes the panel and asks on the board.
+    await details(page, 'q4');
+    await page.selectOption('[data-dialog="card"] select[data-machine]', 'CMM');
+    await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
     await page.click('[data-task="q4"] [data-cancel-move]');
     assert.equal(await page.locator('[data-task="q4"] [data-move-time]').count(), 0);
     assert.equal(await page.locator('[data-col="Atos Q"] [data-task="q4"]').count(), 1, 'back in its own column');
     assert.equal(await page.locator('[data-col="CMM"] [data-task="q4"]').count(), 0);
-    assert.equal(await page.inputValue('[data-task="q4"] select[data-machine]'), 'Atos Q');
+    await details(page, 'q4');
+    assert.equal(await page.inputValue('[data-dialog="card"] select[data-machine]'), 'Atos Q', 'the drop-down shows what is saved');
   },
   '#17 admin can preview the TV and a team member\'s view': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', taskList: '0' });
-    await page.click('[data-preview="tv"]');
+    await me(page, '[data-preview="tv"]');
     await page.waitForSelector('.tv');
     await page.click('[data-exit-preview]');
     await page.waitForSelector('[data-tab="board"]');
-    await page.click('[data-preview="team"]');
+    await me(page, '[data-preview="team"]');
     await page.selectOption('[data-preview-person]', 'alex');
     const mine = await page.$$eval('[data-my]', (els) => els.map((e) => e.dataset.my));
     assert.deepEqual(mine, ['q1', 'q3']);

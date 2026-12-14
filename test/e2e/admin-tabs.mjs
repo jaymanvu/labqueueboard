@@ -1,10 +1,11 @@
+import { details, me } from './menus.mjs';
 const est = (page, id) => page.locator(`[data-task="${id}"] [data-est]`).textContent().then((s) => s.trim());
 
 export const tests = {
   'job library: history figures and the Entered / History switch': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     assert.equal(await est(page, 'm2'), '1 h 8 min');
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     const cmm2238 = page.locator('[data-job="2238"] [data-group="cmm"]');
     // n2 L4: measured against each task's own estimate, as on the Stats page (was "+18% vs entered").
     assert.equal((await cmm2238.locator('[data-hist]').textContent()).trim(), '+18% vs their estimates · 4 tasks');
@@ -20,7 +21,7 @@ export const tests = {
   },
   'history: filters, Don\'t count and the fallback to Entered': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     await page.click('[data-job="2238"] [data-group="cmm"] [data-from="history"]');
     await page.click('[data-tab="history"]');
     await page.fill('input[name="hJob"]', '2238');
@@ -43,7 +44,7 @@ export const tests = {
   'edit a job: own Atos C time and parts per shot': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     assert.equal(await est(page, 'c3'), '12 min');
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     await page.click('[data-job="2238"] [data-edit-job]');
     await page.waitForSelector('[data-dialog="job"]');
     assert.equal(await page.locator('[data-dialog="job"] input[name="atosCTpp"]').count(), 0);
@@ -65,7 +66,7 @@ export const tests = {
   },
   'people: add by name, and removing someone with open work asks where it goes': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="people"]');
+    await me(page, '[data-tab="people"]');
     await page.fill('input[name="personName"]', 'Kim');
     await page.click('[data-add-person]');
     await page.waitForSelector('[data-person] >> text=Kim');
@@ -77,13 +78,14 @@ export const tests = {
     await shot(page, 'admin-people');
     assert.equal((await page.evaluate(() => window.__fake.doc('tasks/m3'))).assignee, 'jordan');
     await page.click('[data-tab="board"]');
-    const opts = await page.$$eval('[data-task="q4"] select[data-assign] option', (o) => o.map((x) => x.textContent.trim()));
+    await details(page, 'q4'); // Redesign: the Assigned drop-down is in the card panel
+    const opts = await page.$$eval('[data-dialog="card"] select[data-assign] option', (o) => o.map((x) => x.textContent.trim()));
     assert.ok(opts.includes('Kim'));
     assert.ok(!opts.includes('Sam'));
   },
   'reasons: add, move up, remove; Other stays last': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="people"]');
+    await me(page, '[data-tab="people"]');
     await page.fill('input[name="newReason"]', 'Gauge R&R');
     await page.click('[data-add-reason]');
     await page.click('[data-reason="Gauge R&R"] [data-reason-up]');

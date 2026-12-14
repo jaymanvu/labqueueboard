@@ -1,3 +1,4 @@
+import { me, openCol, details, wholeBoard, myTasks } from './menus.mjs';
 // v1.2: machine down time, Needed by / At risk, and parts-done progress (clock: Wed 2 Dec 2026, 10:42 am).
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const write = (page, p, data) => page.evaluate(([x, d]) => window.__fake.write('update', x, d), [p, data]);
@@ -6,6 +7,7 @@ const text = (page, sel) => page.textContent(sel).then((s) => s.replace(/\s+/g, 
 export const tests = {
   'admin: mark the CMM down from the board, see it on board, TV and calendar, then end it': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
+    await openCol(page, 'CMM'); // Redesign: Mark down now… is in the column's "⋯" menu
     await page.click('[data-mark-down="CMM"]');
     await page.waitForSelector('[data-down-form]');
     assert.equal(await page.inputValue('select[name="downMachine"]'), 'CMM');
@@ -26,10 +28,12 @@ export const tests = {
     await page.click('[data-tab="board"]');
     assert.match(await text(page, '[data-down="CMM"]'), /^Down — Calibration, back 2:00 pm · Annual calibration/);
     assert.equal(await page.locator('[data-col="CMM"][data-machine-down]').count(), 1);
-    assert.equal(await page.locator('[data-mark-down="CMM"]').count(), 0);
+    await openCol(page, 'CMM');
+    assert.equal(await page.locator('[data-mark-down="CMM"]').count(), 0, 'not offered while it is down');
+    await page.keyboard.press('Escape');
     await shot(page, 'features-down-board');
     // TV preview.
-    await page.click('[data-preview="tv"]');
+    await me(page, '[data-preview="tv"]');
     await page.waitForSelector('[data-tv-preview] [data-col="CMM"] .tv-down');
     assert.match(await text(page, '[data-tv-preview] [data-col="CMM"] .tv-down'), /Down — Calibration, back 2:00 pm/);
     await shot(page, 'features-down-tv');
@@ -81,6 +85,7 @@ export const tests = {
     const page = await open({ role: 'team' });
     const list = [{ id: 'd1', machine: 'Atos C', from: new Date(2026, 11, 2, 9).toISOString(), to: null, reason: 'Calibration', note: '', by: 'lead' }];
     await page.evaluate((l) => window.__fake.write('set', 'settings/downtime', { list: l }), list);
+    await wholeBoard(page);
     await page.waitForSelector('[data-board] [data-col="Atos C"] [data-down-state]', { timeout: 10000 });
     assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-down-state]'), /Down — Calibration, back time not known/);
     await page.click('[data-calendar-view]');
@@ -103,8 +108,11 @@ export const tests = {
     const added = await page.evaluate(() => [...document.querySelectorAll('[data-col="Atos C"] [data-task]')].map((e) => e.dataset.task).pop());
     const t = await doc(page, `tasks/${added}`);
     assert.deepEqual([t.neededBy, t.requestedBy], ['2026-12-04', 'Production']);
-    assert.match(await text(page, `[data-task="${added}"] [data-needed-by]`), /Needed by 4 Dec/);
     assert.equal(await page.locator(`[data-task="${added}"] [data-risk]`).count(), 0, 'in time: no chip');
+    // Redesign: the Needed by date itself is in the card panel (rows show at most one flag).
+    await details(page, added);
+    assert.match(await text(page, '[data-dialog="card"] .dd.date:has(input[name="neededBy"])'), /^Fri 4 Dec · on track, expected /);
+    await page.click('[data-close-card]');
     // m4 was needed yesterday (Late); x29 is far down a long CMM queue but needed tomorrow (At risk).
     await write(page, 'tasks/m4', { neededBy: '2026-12-01' });
     await write(page, 'tasks/x29', { neededBy: '2026-12-03', requestedBy: 'Customer' });
@@ -113,7 +121,7 @@ export const tests = {
     assert.equal(await text(page, '[data-task="x29"] [data-risk]'), 'At risk');
     await shot(page, 'features-risk-board');
     // Card panel: the longer words; the admin can change the date there.
-    await page.click('[data-task="x29"] [data-open-details]');
+    await details(page, 'x29');
     assert.match(await text(page, '[data-risk-line]'), /^At risk · expected \w{3} \d+ Dec, needed Thu 3 Dec$/);
     assert.equal(await page.inputValue('[data-dialog="card"] input[name="requestedBy"]'), 'Customer');
     await page.fill('[data-dialog="card"] input[name="neededBy"]', '2027-03-01');
@@ -133,7 +141,7 @@ export const tests = {
     assert.match(await text(page, '[data-cal-row="x29"] [data-needed-cell]'), /Needed by Thu 3 Dec · for Customer/);
     await shot(page, 'features-risk-calendar');
     // TV.
-    await page.click('[data-preview="tv"]');
+    await me(page, '[data-preview="tv"]');
     await page.waitForSelector('[data-tv-preview] [data-row="m4"] [data-risk="late"]');
   },
   'a team member sees Needed by but cannot change it': async ({ open, assert }) => {
@@ -165,26 +173,34 @@ export const tests = {
     await shot(page, 'features-progress-team');
     // Someone else's running job: no buttons, in the list or in its panel.
     assert.equal(await page.locator('[data-my="m1"]').count(), 0);
+    await wholeBoard(page);
     await page.click('[data-board] [data-row="m1"] .card-open');
     assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 0);
     await page.click('[data-close-card]');
     // The whole board shows the bar on the running row.
     assert.equal(await page.locator('[data-board] [data-row="q1"] [data-progress="6/8"]').count(), 1);
+    await myTasks(page);
     // Calendar: the block carries the progress.
     await page.click('[data-calendar-view]');
     assert.equal(await page.locator('[data-lane="Atos Q"] [data-block="q1"] [data-block-progress]').count(), 1);
   },
   'parts done: the admin sets it on any running card; the TV shows the bar': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    const box = '[data-task="m1"] [data-progress-edit]';
+    // Redesign: the board card shows the bar; −/+ and the number are in the card panel.
+    await details(page, 'm1');
+    const box = '[data-dialog="card"] [data-progress-edit]';
     await page.click(`${box} [data-parts-plus]`);
     await page.waitForSelector(`${box}[data-progress="1/2"]`);
     assert.equal((await doc(page, 'tasks/m1')).partsDoneBy, 'lead');
+    await page.click('[data-close-card]');
+    await page.waitForSelector('[data-task="m1"] [data-progress="1/2"]');
     // Not on a waiting card.
-    assert.equal(await page.locator('[data-task="m2"] [data-progress-edit]').count(), 0);
+    await details(page, 'm2');
+    assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 0);
+    await page.click('[data-close-card]');
     // CMM: m1 has half its 70 min left (35), then 68 + 95 + 60: 258 min.
     assert.match(await text(page, '[data-col="CMM"] [data-hours]'), /4 h 18 min left/);
-    await page.click('[data-preview="tv"]');
+    await me(page, '[data-preview="tv"]');
     await page.waitForSelector('[data-tv-preview] [data-card="m1"] [data-progress="1/2"]');
     await shot(page, 'features-progress-tv');
   },

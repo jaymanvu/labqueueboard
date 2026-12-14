@@ -40,7 +40,8 @@ await step('admin PC: first run sets folder, role, PIN and name', async () => {
   await a.win.waitForSelector('input[name="newName"]');
   await a.win.fill('input[name="newName"]', 'Lead');
   await a.win.click('[data-add-me]');
-  await a.win.waitForSelector('[data-tab="people"]');
+  await a.win.waitForSelector('[data-me-menu]');
+  await a.win.click('[data-me-menu]'); // People & reasons is in the "<name> ▾" menu
   await a.win.click('[data-tab="people"]');
   await a.win.fill('input[name="personName"]', 'Alex');
   await a.win.click('[data-add-person]');
@@ -76,6 +77,7 @@ await step('pop-up notifications: off until switched on in This PC; then a new i
   const off = await b.win.evaluate(() => window.lab.notify.show({ id: 'x', title: 'Test', body: '' }));
   assert.equal(off.shown, false);
   assert.equal(off.code, 'off');
+  await b.win.click('[data-me-menu]'); // This PC… is in the "<name> ▾" menu
   await b.win.click('[data-open-pc]');
   await b.win.check('[data-notifications]');
   await b.win.click('[data-pc-menu] .top button');

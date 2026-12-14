@@ -1,3 +1,4 @@
+import { wholeBoard } from './menus.mjs';
 // File links in the card panel: add by pasting or Browse, Open / Show in folder through window.lab
 // (the fake records the calls), "File not found", bad paths refused, remove, the paperclip count, who may
 // add, and links kept in History.
@@ -5,7 +6,7 @@ const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const calls = (page) => page.evaluate(() => window.__fake.links.calls);
 const linksOf = async (page, id) => Object.values((await doc(page, `tasks/${id}`)).links || {}).filter(Boolean);
 const openBoardCard = async (page, id) => {
-  await page.click(`[data-task="${id}"] [data-open-details]`);
+  await page.click(`[data-task="${id}"] [data-open-card]`);
   await page.waitForSelector('[data-dialog="card"] [data-files]');
 };
 const GOM = 'S:\\Jobs\\2238\\GOM report 2238.pdf';
@@ -47,6 +48,7 @@ export const tests = {
     await page.click('[data-link-cancel]');
     // Open and Show in folder go to the app with the stored path.
     await page.click('[data-link]:nth-child(1) [data-link-open]');
+    await page.click('[data-link]:nth-child(2) [data-link-menu]'); // Redesign: Show in folder is in the file's "⋯" menu
     await page.click('[data-link]:nth-child(2) [data-link-show]');
     await page.waitForFunction(() => window.__fake.links.calls.length >= 3);
     assert.deepEqual(await calls(page), [['pick', 'folder'], ['open', GOM], ['show', CAD]]);
@@ -62,10 +64,12 @@ export const tests = {
     assert.match(await page.textContent('[data-task="q1"] [data-link-count]'), /2/);
     // Remove asks first; Cancel keeps it.
     await openBoardCard(page, 'q1');
+    await page.click('[data-link]:nth-child(2) [data-link-menu]'); // Redesign: Remove link… is in the file's "⋯" menu
     await page.click('[data-link]:nth-child(2) [data-link-remove]');
     await page.waitForSelector('[data-link-remove-confirm]');
     await page.click('[data-link-remove-no]');
     assert.equal(await page.$('[data-link-remove-confirm]'), null);
+    await page.click('[data-link]:nth-child(2) [data-link-menu]');
     await page.click('[data-link]:nth-child(2) [data-link-remove]');
     await page.click('[data-link-remove-yes]');
     await page.waitForFunction(() => document.querySelectorAll('[data-link]').length === 1);
@@ -102,10 +106,14 @@ export const tests = {
     assert.match(await page.textContent('[data-my="q1"] [data-link-count]'), /1/);
     // m1 is Priya's: no Add or Remove, but Open works.
     await page.evaluate(() => window.__fake.write('update', 'tasks/m1', { links: { x1: { path: 'S:\\Jobs\\3071\\CAD.step', label: '', addedBy: 'lead', addedAt: '2026-12-02T08:00:00Z' } } }));
+    await wholeBoard(page);
     await page.click('[data-row="m1"] .card-open');
     await page.waitForSelector('[data-dialog="card"] [data-link]');
     assert.equal(await page.$('[data-link-new]'), null);
-    assert.equal(await page.$('[data-link-remove]'), null);
+    await page.click('[data-link-menu]');
+    await page.waitForSelector('[data-link-show]');
+    assert.equal(await page.$('[data-link-remove]'), null, 'no Remove in the file menu either');
+    await page.keyboard.press('Escape');
     await page.click('[data-link-open]');
     await page.waitForFunction(() => window.__fake.links.calls.some((c) => c[0] === 'open'));
     assert.deepEqual((await calls(page)).at(-1), ['open', 'S:\\Jobs\\3071\\CAD.step']);
@@ -123,6 +131,7 @@ export const tests = {
     await page.click('[data-hrow="q1"] [data-open-history]');
     await page.waitForSelector('[data-dialog="history-card"] [data-link]');
     assert.equal(await page.$('[data-dialog="history-card"] [data-link-new]'), null, 'read-only in History');
+    await page.click('[data-dialog="history-card"] [data-link-menu]');
     await page.click('[data-dialog="history-card"] [data-link-show]');
     await page.waitForFunction(() => window.__fake.links.calls.some((c) => c[0] === 'show'));
     assert.deepEqual((await calls(page)).at(-1), ['show', GOM]);

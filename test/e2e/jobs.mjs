@@ -1,3 +1,4 @@
+import { details, me, panel, wholeBoard } from './menus.mjs';
 // Round-2 review fixes around jobs and dialogs: jobs first used on the Task List, the job number box,
 // "Did you mean …?", the new-job confirm, 0000 off the machines, the Job library, credit for work the
 // lead marks done, Add task due date/description, the detail panel, comment delete, "Unassigned" and
@@ -26,7 +27,7 @@ export const tests = {
     const job = await doc(page, 'jobs/5550');
     assert.equal(job.cavities, null, 'not guessed as 1');
     assert.equal(job.partsPerShot, null);
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     assert.equal((await page.textContent('[data-job="5550"] [data-cavities]')).trim(), 'cavities not set');
     assert.equal((await page.textContent('[data-job="2238"] [data-cavities]')).trim(), '4 cavities · 4 parts per shot');
     // Add task for it: the missing-time box also asks for cavities, and shots wait for them.
@@ -142,7 +143,7 @@ export const tests = {
     assert.equal(await page.evaluate(() => window.__fake.count('tasks')), before);
     // A new lab: only 0000, shown as built-in with no red, and the "No jobs yet" hint.
     page = await open({ role: 'admin', seed: 'empty', person: 'lead' });
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     await page.waitForSelector('[data-job="0000"][data-builtin]');
     assert.match(await page.textContent('[data-no-jobs]'), /No jobs yet/);
     assert.match(await page.textContent('[data-job="0000"]'), /Built-in: for Task List items and odd jobs/);
@@ -162,15 +163,15 @@ export const tests = {
     await page.click('[data-submit-item]');
     await page.click('[data-confirm-new-job]');
     await page.waitForSelector(item, { state: 'detached' });
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     assert.equal(await page.locator('[data-job="9191"] [data-delete-job]').count(), 0, 'still used by the item');
     assert.equal(await page.locator('[data-job="2238"] [data-delete-job]').count(), 0);
     await page.click('[data-tab="tasklist"]');
     const id = await itemId(page, 'Typo job');
     await page.click(`[data-item="${id}"] [data-open-details]`);
-    await page.click('[data-delete-item]');
+    await panel(page, '[data-delete-item]');
     await page.click('[data-confirm-delete-item]');
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     await page.click('[data-job="9191"] [data-delete-job]');
     assert.match(await page.textContent('[data-delete-job-confirm]'), /Delete job 9191 from the Job library\?/);
     await page.click('[data-confirm-delete-job]');
@@ -179,7 +180,9 @@ export const tests = {
   },
   'r2 #5: work the lead marks done is credited to the assignee, "marked done by Lead", in Done rows and History': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.selectOption('[data-task="q3"] select[data-status]', 'done');
+    await details(page, 'q3'); // Redesign: the Status drop-down is in the card panel
+    await page.selectOption('[data-dialog="card"] select[data-status]', 'done');
+    await page.click('[data-close-card]');
     await page.waitForSelector('[data-done-task="q3"]');
     assert.match(await page.textContent('[data-done-task="q3"]'), /3071 · Housing · Alex · marked done by Lead/);
     await page.click('[data-tab="tasklist"]');
@@ -225,7 +228,10 @@ export const tests = {
     const t = await doc(page, `tasks/${id}`);
     assert.equal(t.dueDate, '2026-12-04');
     assert.equal(t.description, 'Customer deadline Friday.');
-    assert.match(await page.textContent(`[data-task="${id}"] [data-due]`), /Due 4 Dec/);
+    // Redesign: the due date is in the card panel (rows show at most one flag).
+    await details(page, id);
+    assert.match(await page.textContent('[data-dialog="card"] .dd.date:has(input[name="dueDate"])'), /Fri 4 Dec/);
+    assert.match(await page.textContent('[data-dialog="card"] [data-desc]'), /Customer deadline Friday\./);
   },
   'r2 #11 #28 #29: the panel shows assignee and status once, "Unassigned" and "To do"; the due box is full height': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
@@ -249,7 +255,7 @@ export const tests = {
     await page.click('[data-close-card]');
     // A machine task keeps the text rows (there are no controls for them in its panel).
     await page.click('[data-tab="board"]');
-    await page.click('[data-task="q2"] [data-open-details]');
+    await details(page, 'q2');
     assert.equal((await page.textContent('[data-assignee-text]')).trim(), 'Unassigned');
     assert.equal((await page.textContent('[data-status-text]')).trim(), 'Waiting');
   },
@@ -259,6 +265,7 @@ export const tests = {
     await page.click('[data-my="l1"] [data-open-details]');
     assert.equal((await page.textContent('[data-status-text]')).trim(), 'To do');
     await page.click('[data-close-card]');
+    await wholeBoard(page);
     await page.click('[data-row="l3"] .card-open');
     assert.equal((await page.textContent('[data-assignee-text]')).trim(), 'Unassigned');
   },
@@ -306,7 +313,7 @@ export const tests = {
     await page.fill('input[name="newName"]', 'Robin');
     await page.press('input[name="newName"]', 'Enter');
     await page.waitForSelector('[data-tab="board"]');
-    assert.match(await page.textContent('[data-who-switch]'), /Robin/);
+    assert.match(await page.textContent('[data-me-menu]'), /Robin/);
     page = await open({ folder: 'none', role: 'none', seed: 'empty' });
     await page.click('[data-pick-folder]');
     await page.click('[data-role="team"]');

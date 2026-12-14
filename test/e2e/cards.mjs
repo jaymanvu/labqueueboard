@@ -1,3 +1,4 @@
+import {  } from './menus.mjs';
 // Task List, card details (dates, description, comments, repeat) and the team member's own items.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 
@@ -47,9 +48,12 @@ export const tests = {
     await page.waitForSelector('[data-dialog="card"]');
     await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Customer wants this by Thursday.');
     await page.click('[data-add-comment]');
+    // Redesign: the comment count is in the panel's Comments heading (board rows stay one line).
+    await page.waitForSelector('[data-dialog="card"] [data-panel-comment-count]');
+    assert.equal((await page.textContent('[data-dialog="card"] [data-panel-comment-count]')).trim(), '1');
     await page.click('[data-close-card]');
-    await page.waitForSelector('[data-task="m2"] [data-comment-count]');
-    assert.match(await page.textContent('[data-task="m2"] [data-comment-count]'), /1 comment/);
+    await page.click('[data-task="m2"] [data-open-card]');
+    assert.match(await page.textContent('[data-dialog="card"] .comment'), /Customer wants this by Thursday\./);
   },
   'two people edit a description at once: both versions are kept to choose from': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
@@ -70,7 +74,8 @@ export const tests = {
   },
   'team member: due date set by the admin is read-only; their own item they can change': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' });
-    const mine = await page.$$eval('[data-my]', (els) => els.map((e) => e.dataset.my));
+    // Redesign: below the running job, Needs attention lists the overdue and due-today items first.
+    const mine = await page.$$eval('[data-my-section="attention"] [data-my]', (els) => els.map((e) => e.dataset.my));
     assert.deepEqual(mine.slice(0, 2), ['l1', 'l2'], 'overdue and due-today first');
     await shot(page, 'team-tasklist');
     await page.click('[data-my="l1"] [data-open-card]');

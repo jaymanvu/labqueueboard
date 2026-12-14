@@ -38,6 +38,11 @@ export function openDownForm(ui, machine) {
   v.focusDown = true;
 }
 
+/** Open the Calendar View on one machine (its taller lane and table). */
+export function showMachine(ui, machine) {
+  (ui.cal ||= newCal()).mode = machine;
+}
+
 /**
  * Leaving the Calendar View drops what wasn't saved there (a weekly-hours draft, an open Remove question),
  * so a draft never comes back later looking as if it were saved.

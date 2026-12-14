@@ -1,3 +1,4 @@
+import { me, openCard, details } from './menus.mjs';
 // User review n3 (edge cases and accessibility; the lab lead over a month): time worked in lab hours, "Runs
 // unattended" and the History check flag, keyboard focus in dialogs and on cards, confirms that are dialogs, saves
 // that fail while the data folder is away, the History CSV and periods, people who left, split reassignment,
@@ -71,10 +72,14 @@ export const tests = {
   },
   'E2 E9: Move down with the keyboard keeps the focus on the same card; buttons name the job; Delete asks in a dialog that Esc cancels': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
+    // Redesign: the Status drop-down is in the card panel; Move up / Move down / Delete are in the card's "⋯" menu.
+    await details(page, 'q3');
+    assert.equal(await page.getAttribute('[data-dialog="card"] select[data-status]', 'aria-label'), '3071 · Housing: status');
+    await page.keyboard.press('Escape');
+    assert.match(await page.getAttribute('[data-task="q3"]', 'aria-label'), /^3071 · Housing, Waiting$/);
+    await openCard(page, 'q3');
     assert.equal(await page.getAttribute('[data-task="q3"] [data-down]', 'aria-label'), 'Move 3071 · Housing down');
     assert.equal(await page.getAttribute('[data-task="q3"] [data-delete]', 'aria-label'), 'Delete 3071 · Housing');
-    assert.equal(await page.getAttribute('[data-task="q3"] select[data-status]', 'aria-label'), '3071 · Housing: status');
-    assert.match(await page.getAttribute('[data-task="q3"]', 'aria-label'), /^3071 · Housing, Waiting$/);
     const order = () => page.$$eval('[data-col="Atos Q"] [data-task]', (els) => els.map((e) => e.dataset.task));
     assert.deepEqual(await order(), ['q1', 'q2', 'q3', 'q4']);
     await page.focus('[data-task="q3"] [data-down]');
@@ -109,31 +114,38 @@ export const tests = {
     f = await focused(page);
     assert.equal(f.card, 'q4');
   },
+  // Redesign: a waiting job's "Mark complete…" is in its card panel (My tasks rows open it); it still asks first.
   'E9: on a team PC the waiting job\'s "Mark complete…" asks in a dialog; Esc cancels it': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
-    assert.equal(await page.getAttribute('[data-my="q3"] [data-complete-waiting]', 'aria-label'), 'Mark 3071 · Housing complete…');
-    await page.focus('[data-my="q3"] [data-complete-waiting]');
+    await page.click('[data-my="q3"] [data-open-details]');
+    const btn = '[data-dialog="card"] [data-complete-waiting]';
+    assert.equal(await page.getAttribute(btn, 'aria-label'), 'Mark 3071 · Housing complete…');
+    await page.focus(btn);
     await page.keyboard.press('Enter');
-    await page.waitForSelector('[data-my="q3"] [role="alertdialog"]');
+    await page.waitForSelector('[data-dialog="card"] [role="alertdialog"]');
     assert.equal((await focused(page)).inConfirm, true);
     await page.keyboard.press('Escape');
-    await page.waitForSelector('[data-my="q3"] [role="alertdialog"]', { state: 'detached' });
+    await page.waitForSelector('[data-dialog="card"] [role="alertdialog"]', { state: 'detached' });
+    assert.equal(await page.locator('[data-dialog="card"]').count(), 1, 'Esc cancelled the question, not the panel');
     const f = await focused(page);
-    assert.equal(f.card, 'q3');
+    assert.equal(f.inDialog, true);
     assert.ok(f.attrs.includes('data-complete-waiting'));
   },
   'E4: a change made while the data folder is away goes back to what is saved, with the reason': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     await page.evaluate(() => window.__fake.setPresent(false));
     await page.waitForSelector('[data-banner]', { timeout: 10000 });
-    await page.selectOption('[data-task="q4"] select[data-status]', 'in_progress');
-    await page.waitForSelector('[data-toast]');
-    assert.match(await text(page, '[data-toast]'), /data folder can't be reached\. Nothing was changed/);
-    assert.equal(await page.inputValue('[data-task="q4"] select[data-status]'), 'waiting', 'the drop-down shows what is saved');
+    // Redesign: the Status drop-down is in the card panel, which shows the message itself.
+    await details(page, 'q4');
+    const sel = '[data-dialog="card"] select[data-status]';
+    await page.selectOption(sel, 'in_progress');
+    await page.waitForSelector('[data-panel-toast]');
+    assert.match(await text(page, '[data-panel-toast]'), /data folder can't be reached\. Nothing was changed/);
+    assert.equal(await page.inputValue(sel), 'waiting', 'the drop-down shows what is saved');
     await page.evaluate(() => window.__fake.setPresent(true));
     await page.waitForSelector('[data-banner]', { state: 'detached', timeout: 15000 });
     assert.equal((await doc(page, 'tasks/q4')).status, 'waiting');
-    assert.equal(await page.inputValue('[data-task="q4"] select[data-status]'), 'waiting');
+    assert.equal(await page.inputValue(sel), 'waiting');
     await shot(page, 'review-n3-select-back');
   },
   'E5: inside the card panel the folder being away and a failed save are said above the panel': async ({ open, shot, assert }) => {
@@ -168,10 +180,11 @@ export const tests = {
   },
   'E10: arrow keys on a closed Status drop-down don\'t save until Enter': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.focus('[data-task="q4"] select[data-status]');
+    await details(page, 'q4'); // Redesign: the Status drop-down is in the card panel
+    await page.focus('[data-dialog="card"] select[data-status]');
     await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(300);
-    const shown = await page.inputValue('[data-task="q4"] select[data-status]');
+    const shown = await page.inputValue('[data-dialog="card"] select[data-status]');
     assert.equal((await doc(page, 'tasks/q4')).status, 'waiting', 'not saved yet');
     await page.keyboard.press('Enter');
     await page.waitForFunction(async (v) => (await window.__fake.doc('tasks/q4')).status === v, shown, { timeout: 10000 });
@@ -203,7 +216,7 @@ export const tests = {
   },
   'L6: removing someone asks separately where machine jobs and Task List items go': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="people"]');
+    await me(page, '[data-tab="people"]');
     await page.click('[data-person="alex"] [data-remove-person]');
     await page.waitForSelector('[data-remove-confirm]');
     assert.match(await text(page, '[data-reassign-jobs]'), /Their 2 unfinished machine jobs go to/);
@@ -217,7 +230,7 @@ export const tests = {
   },
   'L5: the restore confirm says what happens to lab hours, down time and people': async ({ open, assert }) => {
     const page = await open({ role: 'admin', backup: '1' });
-    await page.click('[data-tab="settings"]');
+    await me(page, '[data-tab="settings"]');
     await page.click('[data-restore="board-2026-12-01.json"]');
     const t = await text(page, '[data-restore-changes]');
     assert.match(t, /Lab hours: kept as they are now \(the backup has none\)/);
@@ -237,12 +250,20 @@ export const tests = {
   },
   'E7 E8: a long name doesn\'t widen the card; high contrast keeps the now line, down time and the progress bar': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
+    // Redesign: the running card shows the assignee's name (the drop-down is in the panel), and its bar once parts are recorded.
+    await write(page, 'tasks/q1', { partsDone: 2 });
+    await page.waitForSelector('[data-task="q1"] .progress-bar', { timeout: 10000 });
     const before = await page.$eval('[data-task="q1"]', (e) => e.getBoundingClientRect().width);
     await write(page, 'people/alex', { label: 'Maximilian-Alexander Featherstonehaugh-Worthington' });
-    await page.waitForFunction(() => /Featherstonehaugh/.test(document.querySelector('[data-task="q1"] select[data-assign]').textContent), null, { timeout: 10000 });
+    await page.waitForFunction(() => /Featherstonehaugh/.test(document.querySelector('[data-task="q1"] .who').textContent), null, { timeout: 10000 });
     const after = await page.$eval('[data-task="q1"]', (e) => e.getBoundingClientRect().width);
     assert.ok(Math.abs(after - before) < 2, `card width ${before} → ${after}`);
-    assert.ok(await page.$eval('[data-task="q1"] select[data-assign]', (e) => e.getBoundingClientRect().width) <= 191);
+    assert.ok(await page.$eval('[data-task="q1"] .who', (e) => e.getBoundingClientRect().width) <= 191);
+    await details(page, 'q1');
+    const card = await page.$eval('[data-dialog="card"]', (e) => e.getBoundingClientRect().width);
+    assert.ok(await page.$eval('[data-dialog="card"] [data-assignee-text]', (e) => e.getBoundingClientRect().right) <= (await page.$eval('[data-dialog="card"]', (e) => e.getBoundingClientRect().right)), 'the name stays inside the panel');
+    assert.ok(card <= 541);
+    await page.keyboard.press('Escape');
     await page.emulateMedia({ forcedColors: 'active' });
     assert.equal(await page.$eval('[data-task="q1"] .progress-bar', (e) => getComputedStyle(e).forcedColorAdjust), 'none');
     await page.click('[data-tab="calendar"]');

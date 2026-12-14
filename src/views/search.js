@@ -118,7 +118,7 @@ export function closeSearch(ui) {
 }
 
 /** The search box and, while something is typed, its results under it. */
-export function searchBox(ctx) {
+export function searchBox(ctx, { placeholder = 'Search job, part, person…' } = {}) {
   const { app, ui, draw } = ctx;
   const s = (ui.search ||= { q: '', open: false, sel: 0 });
   const groups = s.open && s.q.trim() ? searchGroups(app.state, s.q) : null;
@@ -146,7 +146,7 @@ export function searchBox(ctx) {
   }}>
     <span class="qs-icon">${searchIcon}</span>
     <input type="search" name="quickSearch" autocomplete="off" spellcheck="false" aria-label="Search the board, Task List and History"
-      placeholder="Search job, part, person…" role="combobox" aria-autocomplete="list" aria-expanded=${groups ? 'true' : 'false'} aria-controls="qs-results"
+      placeholder=${placeholder} role="combobox" aria-autocomplete="list" aria-expanded=${groups ? 'true' : 'false'} aria-controls="qs-results"
       .value=${live(s.q)}
       @input=${(e) => { s.q = e.target.value; s.open = true; s.sel = 0; draw(); }}
       @focus=${(e) => {
@@ -155,7 +155,7 @@ export function searchBox(ctx) {
         if (!s.open) { s.open = true; draw(); }
       }}
       @keydown=${onKey}>
-    <kbd class="qs-key" title="Press Ctrl+K or / to search">Ctrl K</kbd>
+    <kbd class="qs-key" title="Press Ctrl+K or / to search">Ctrl&nbsp;K</kbd>
     ${groups ? html`<div class="qs-results" id="qs-results" role="listbox" aria-label="Search results" data-search-results>
       ${groups.length ? groups.map((g) => html`<div class="qs-group" data-result-group=${g.key}>
         <div class="label">${g.title}</div>

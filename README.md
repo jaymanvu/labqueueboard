@@ -14,15 +14,15 @@ data lives only in the data folder and its backups — never in git.
 
 | Role | For | Notes |
 |---|---|---|
-| **Admin** | The lab lead (and anyone else trusted with the PIN) | Board, Task List, Calendar View, Job library, History, Stats, People & reasons, Settings. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
-| **Team member** | Lab PCs used by the team | My tasks (machine + Task List) with **Mark complete**, comments, adding your own Task List items, the whole board. A **"Who are you?"** switch at the top says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards; on a machine job still waiting in line it is a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A card on a machine that is down says so in red ("CMM down — Breakdown, back time not known"), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. On shared PCs the header with "Using this PC: <name>" stays at the top while scrolling, My tasks says whose tasks they are, and the card panel says "Using this PC: Alex · Not you? Switch" (and "Commenting as Alex" by Add comment, "Recorded as Alex" by parts done); switching from the panel keeps that card open for the person who is really there. A half-written comment is kept per person and card, and the Add item form per person: closing (×, Esc) keeps it for them, Cancel throws it away, and a tap beside the panel or form does nothing while something is typed (a link being added in the panel's Files counts too). A parts-done number typed without Enter is saved after a short pause (and before the name resets); Enter saves it and keeps the cursor in the box. On the whole board a machine with nothing queued says **Free**. |
+| **Admin** | The lab lead (and anyone else trusted with the PIN) | Five tabs in the header (Board, Task List, Calendar, History, Stats), one search box and **Add task**; the **"<name> ▾"** menu holds the backup status, Job library, People & reasons, Settings, Preview (TV screen, Team view), Switch person…, This PC… and Lock. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
+| **Team member** | Lab PCs used by the team | A header with Search, **Calendar** and **"<name> ▾"** (Switch person…, This PC…), then a **My tasks / Whole board** switch. My tasks shows **Running now** (the person's running or paused jobs: time left, parts done with − / +, **Mark complete**, Details), **Needs attention** (overdue, due today, At risk, Late) and **Up next** ("Show all N" after six), each row opening the card panel; comments, adding your own Task List items (**Add to my list**). With no name chosen a **"Who are you?"** button says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards; a machine job still waiting in line is completed from its card panel, with a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A machine that is down is said once, in red, in the header of the My tasks section that holds the person's jobs on it ("CMM down — Breakdown, back time not known"; on the running card itself for a running job), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. On shared PCs the header with "Using this PC: <name>" stays at the top while scrolling, My tasks says whose tasks they are, and the card panel says "Using this PC: Alex · Not you? Switch" (and "Commenting as Alex" by Add comment, "Recorded as Alex" by parts done); switching from the panel keeps that card open for the person who is really there. A half-written comment is kept per person and card, and the Add item form per person: closing (×, Esc) keeps it for them, Cancel throws it away, and a tap beside the panel or form does nothing while something is typed (a link being added in the panel's Files counts too). A parts-done number typed without Enter is saved after a short pause (and before the name resets); Enter saves it and keeps the cursor in the box. On the whole board a machine with nothing queued says **Free**. |
 | **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. A paused card says since when ("Paused since 9:15 am", with the day when it was paused before today: "Paused since Mon 7 Dec, 9:15 am"). Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today and Late / At risk jobs ("+18 more · 29.3 h · 1 late"); the header names the overdue jobs and the jobs Late for their Needed by date (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). A machine down with no back time shows **Finish unknown** as its big figure and the hours of work waiting for it on the line below; planned down time in the next 5 days shows under the machine (also while it is down now). The time in "Booked until" never wraps away from its am / pm. The running card puts its time left on its own line, and Booked until, "+N more" and parts done ("3/8", with a thick bar) are large enough to read on a 1366 px TV. |
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
 ## Calendar View and lab hours
 
-**Calendar View** (a tab for the admin, a button in the team view's header; not on the TV) forecasts how
+**Calendar View** (the **Calendar** tab for the admin, a **Calendar** button in the team view's header; not on the TV) forecasts how
 far out the queued work reaches. Each machine's live queue is laid end to end from now, in queue order
 (In progress, Paused, then Waiting with urgent first), using the same estimates as the board; an In
 progress task only needs what is left (estimate minus time already worked, never below 0; once it runs past
@@ -69,14 +69,14 @@ Dates use one short month name everywhere ("21 Sep", never "Sept"; `fmtDay` in `
 
 The admin can mark a machine **Down now** (reason Maintenance / Calibration / Breakdown / Other, a note, and
 an optional "back at" time) or add **planned down time** ahead (from – to). This is in the **Machine down
-time** panel under the Calendar View (a link at the top of the Calendar View jumps to it); **Mark down…** in each
-board column's header, next to its hours, opens it for that machine.
+time** panel under the Calendar View (a link at the top of the Calendar View jumps to it). Each board column's **"⋯"** menu has
+**Mark down now…**, **Plan down time…** and **Open in Calendar** for that machine.
 
 - The board column, the team view's whole board and the TV say so plainly: **"Down — Calibration, back
   2:00 pm"** (or "back time not known"), and so do the person's own cards in My tasks. Planned down time shows under
   the column heading (on the TV and the team's whole board when it starts in the next 5 days). With no back time the
-  team's whole board and the TV read **Finish unknown** instead of "h left", and the calendar lane says "… of work". **Back up — end
-  down time** on the board column (or in the panel) ends it now; the panel can also set or change the back
+  team's whole board and the TV read **Finish unknown** instead of "h left", and the calendar lane says "… of work". **End down
+  time** on the column's red strip (or in the panel) ends it now; the panel can also set or change the back
   time, and **Remove** takes off down time entered by mistake (it asks first).
 - The forecast skips down time for that machine: work stops at its start and carries on when the machine
   is back. Down with no back time counts as down until the admin ends it, so that machine reads **"Finish
@@ -103,16 +103,16 @@ else sees them. Using the Calendar View forecast, a task whose expected finish i
 on the Needed by day counts as in time; a task on a machine that is down with no back time is At risk. The
 chip shows on board cards, TV rows and cards, My tasks, the whole board, the card panel (with "expected Tue
 8 Dec, needed Mon 7 Dec"), quick search results, the one-machine table and as an outline on calendar blocks
-(amber = at risk, red = late). Each admin board column with flagged jobs has a **"2 at risk · 1 late"** button in its
-header that shows only those cards (**Show all** brings the rest back), and quick search finds them by typing
+(amber = at risk, red = late). Each admin board column with flagged jobs says **"1 late · 2 at risk"** (red and amber) on its count line; clicking it, or
+**Show only late / at risk** in the column's "⋯" menu, shows only those cards (**Show all** brings the rest back), and quick search finds them by typing
 "at risk" or "late". One pure helper (`src/core/risk.js`) decides it for every screen. Needed by is separate from
-the due date (which still gives Overdue / Due today); a line under each box in Add task and the card panel says
-which is which.
+the due date (which still gives Overdue / Due today); a line under each box in Add task, and a **"?"** by each in the card panel
+(shown on hover or keyboard focus), says which is which.
 
 ## Parts done on running jobs
 
-On an **In progress** machine task the person running it (its assignee) or the admin can tap **+1 / −1** or
-type the number in "**N of M parts done**" (on the board card, in My tasks and in the card panel). Team
+On an **In progress** machine task the person running it (its assignee) or the admin can tap **− / +** or
+type the number in "**N of M parts done**" (in the card panel, and on the Running now card in My tasks). Team
 members can only do this on their own running tasks. A progress bar shows on board cards, My tasks, the
 whole board, the TV's running card and the calendar block.
 
@@ -172,7 +172,7 @@ item: the app does not read or copy it. Older versions of the app ignore the lin
 ## Pop-up notifications
 
 Each admin or team PC can show Windows pop-up notifications for **the person signed in on it**. They are off
-until switched on in **This PC → Show pop-up notifications** (stored in that PC's own settings, not in the
+until switched on in **"<name> ▾" → This PC… → Show pop-up notifications** (stored in that PC's own settings, not in the
 data folder); the TV never shows them. When on, the PC tells you about:
 
 - a machine task or Task List item **newly assigned to you** by someone else;
@@ -272,14 +272,36 @@ Due, Needed by and Requested by boxes go back to the saved value too. Nothing is
 banner has gone. A repeating Task List item whose next item didn't get saved when it was completed gets it from the
 housekeeping every PC runs (and before it is moved into History), so a series never ends by accident.
 
+## Board, card panel and menus (1.2 layout)
+
+- **Board columns** are quiet: the machine, its hours left, one count line ("1 running · 21 waiting", with the coloured
+  "1 late · 2 at risk" filter) and a "⋯" menu. A **Now** section holds the running and paused cards (a coloured left edge:
+  blue running, grey paused, red stopped while the machine is down; time left and a progress bar once parts are recorded).
+  **Waiting** jobs are one line each: place in line, job · part, parts · reason (and a paperclip count when files are linked),
+  at most one flag (Late, then At risk, then Urgent, then Overdue / Due today), the time, and the assignee's initial. Blue
+  only means running; red is late or down; amber is at risk. Primary buttons are near-black.
+- **A card's "⋯" menu** (shown on hover or keyboard focus; always on touch screens): Open details, Start (Pause / Resume /
+  Mark complete on running work), Assign to…, Mark urgent, Move up, Move down, Move to top, Move to machine…, Delete… (it
+  asks first, in the menu). Move up / Move down keep the menu open to press again; **Alt+↑ / Alt+↓** on a card does the same.
+  Drag and drop still works (a grip shows on hover).
+- **The card panel** is a drawer on the right: where the card is, its title, a status block (time left, how it was worked
+  out, parts done with − / +, **Mark complete** and Pause / Start / Resume), then its fields — Status, Assigned to, Machine,
+  Needed by, Requested by, Due, Urgent (the admin clicks one to change it in place; everyone else sees text) — then
+  Description, Files (each with Open and a "⋯" for Show in folder and Remove link…), Activity and Comments. Its "⋯" holds
+  Rename… and Delete…. History records open in the same kind of drawer, read-only.
+
 ## Keyboard and screen readers
+
+- Menus ("⋯", "<name> ▾") open with Enter, Space or ↓ (↑ opens on the last item), put the focus on their first item, move
+  with ↑ / ↓ / Home / End, close with Esc (the focus goes back to the button) or Tab, and close on a click outside. Their
+  buttons say what they are for ("3071 · Housing: actions").
 
 - Dialogs (card panel, Add task, Add item, …) put the focus in themselves when they open (Add task on the job
   number, the card panel on its title), keep Tab inside, and give the focus back to the button that opened them.
 - After Move up / Move down, a status change, Delete or Cancel the focus stays on the same control of the same card
   (or the nearest one: Move up when Move down is now off, the card now in a deleted card's place).
-- Buttons and drop-downs say which job they are for ("Move 3071 · Housing down", "3071 · Housing: status"); cards and
-  board columns are named. Inline confirms (Delete, Remove, Mark complete…) are alert dialogs: the focus goes to their
+- Buttons, menu items and drop-downs say which job they are for ("Move 3071 · Housing down", "3071 · Housing: status"); cards and
+  board columns are named. The "?" hints in the card panel can be reached with Tab and read out. Inline confirms (Delete, Remove, Mark complete…) are alert dialogs: the focus goes to their
   first button and Esc cancels.
 - On a closed drop-down that saves straight away (Assigned, Status, Machine), the arrow keys only move the choice;
   it is saved on Enter or on leaving the box (Esc puts it back).

@@ -1,3 +1,4 @@
+import { me } from './menus.mjs';
 // Pop-up notifications (This PC → Show pop-up notifications): what another PC does shows up as a pop-up for
 // the person signed in here; nothing on load or after a reload; a click opens the card.
 const notes = (page) => page.evaluate(() => window.__fake.notes.map((n) => n.title));
@@ -11,13 +12,13 @@ const waitNotes = (page, n) => page.waitForFunction((k) => window.__fake.notes.l
 export const tests = {
   'This PC: the switch is off by default, on admin and team PCs only, and saved for this PC': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
-    await page.click('[data-open-pc]');
+    await me(page, '[data-open-pc]');
     assert.equal(await page.isChecked('[data-notifications]'), false);
     assert.match(await page.textContent('[data-notifications-hint]'), /new comments on your cards/);
     await page.check('[data-notifications]');
     assert.equal((await page.evaluate(() => window.lab.config.get())).notifications, true);
     const admin = await open({ role: 'admin' });
-    await admin.click('[data-open-pc]');
+    await me(admin, '[data-open-pc]');
     assert.match(await admin.textContent('[data-notifications-hint]'), /machine marked down/);
     const tv = await open({ role: 'tv' });
     assert.equal(await tv.locator('[data-notifications]').count(), 0);
@@ -63,7 +64,7 @@ export const tests = {
     assert.equal(all[0].title, '3 new comments on your cards');
     assert.equal(all[0].body, '2238 · Gear, 3071 · Housing, Calibrate height gauge');
     // Switched off on this PC: nothing more.
-    await page.click('[data-open-pc]');
+    await me(page, '[data-open-pc]');
     await page.uncheck('[data-notifications]');
     await page.keyboard.press('Escape');
     await comment(page, 'b4', 'q1');

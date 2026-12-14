@@ -1,9 +1,10 @@
+import { card, openCard, panel } from './menus.mjs';
 // Drag and drop (mouse and touch), the slide animation, and the new card buttons.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const ids = (page, sel, attr) => page.$$eval(sel, (els, a) => els.map((e) => e.getAttribute(a)), attr);
 const col = (page, m) => ids(page, `[data-col="${m}"] [data-drag]`, 'data-drag');
 // Waiting, not urgent (urgent work always stays above the rest, so tests that reorder use these).
-const plain = (page, m) => page.$$eval(`[data-col="${m}"] [data-drag][data-status="waiting"]`, (els) => els.filter((e) => !e.querySelector('.chip.urgent')).map((e) => e.dataset.drag));
+const plain = (page, m) => page.$$eval(`[data-col="${m}"] [data-drag][data-status="waiting"]`, (els) => els.filter((e) => e.dataset.urgent !== 'true').map((e) => e.dataset.drag));
 const tl = (page, who) => ids(page, `[data-tl-group="${who}"] [data-drag]`, 'data-drag');
 
 /** Drag a card by its middle with the mouse and let go `where` ('above' or 'below') another element. */
@@ -28,7 +29,7 @@ export const tests = {
     const last = w[w.length - 1];
     await mouseDrag(page, `[data-task="${last}"] .card-sub`, `[data-task="${w[0]}"]`, 'above');
     await page.waitForFunction(([m, l]) => {
-      const list = [...document.querySelectorAll(`[data-col="${m}"] [data-drag][data-status="waiting"]`)].filter((e) => !e.querySelector('.chip.urgent')).map((e) => e.dataset.drag);
+      const list = [...document.querySelectorAll(`[data-col="${m}"] [data-drag][data-status="waiting"]`)].filter((e) => e.dataset.urgent !== 'true').map((e) => e.dataset.drag);
       return list[0] === l;
     }, ['Atos Q', last]);
     assert.equal(await page.locator('.drag-ghost').count(), 0, 'the dragged copy is gone');
@@ -58,12 +59,13 @@ export const tests = {
     assert.equal((await doc(page, 'tasks/q4')).machine, 'CMM');
   },
   'r2 #6: dropped low on the screen, the time prompt is brought into view with the cursor in it': async ({ open, shot, assert }) => {
-    const page = await open({ role: 'admin' }, { width: 1440, height: 900 });
+    // Redesign: the board's one-line rows are short, so a shorter window puts q4 low on the screen.
+    const page = await open({ role: 'admin' }, { width: 1440, height: 600 });
     // Put q4 near the bottom of the window, as in the report.
     await page.evaluate(() => { const r = document.querySelector('[data-task="q4"]').getBoundingClientRect(); window.scrollBy(0, r.bottom - window.innerHeight + 90); });
     const a = await page.locator('[data-task="q4"] .card-sub').boundingBox();
     const col = await page.locator('[data-col="CMM"]').boundingBox();
-    assert.ok(a.y > 600, `q4 is low on the screen (${a.y})`);
+    assert.ok(a.y > 600 * 0.75, `q4 is low on the screen (${a.y} of 600)`);
     await page.mouse.move(a.x + a.width / 2, a.y + 6);
     await page.mouse.down();
     await page.mouse.move(a.x + a.width / 2 + 4, a.y + 12, { steps: 2 });
@@ -131,7 +133,7 @@ export const tests = {
   'the arrow buttons slide the cards instead of jumping': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     const waiting = await plain(page, 'Atos Q');
-    await page.click(`[data-task="${waiting[1]}"] [data-up]`);
+    await card(page, waiting[1], '[data-up]'); // Redesign: in the card's "⋯" menu
     // Right after the click the moved card is still on its way (it has a transform), then it settles.
     const moving = await page.evaluate((id) => document.querySelector(`[data-task="${id}"]`).style.transform, waiting[1]);
     assert.ok(moving === '' || /translate/.test(moving));
@@ -168,7 +170,8 @@ export const tests = {
   },
   '#7 arrows that cannot move the card are off': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    const off = (sel) => page.locator(sel).isDisabled();
+    // Redesign: Move up / Move down are in each card's "⋯" menu.
+    const off = async (sel) => { const id = sel.match(/data-task="(\w+)"/); if (id) await openCard(page, id[1]); return page.locator(sel).isDisabled(); };
     assert.equal(await off('[data-task="q1"] [data-up]'), true, 'in progress');
     assert.equal(await off('[data-task="q2"] [data-up]'), true, 'first urgent');
     assert.equal(await off('[data-task="q2"] [data-down]'), true, 'urgent stays above the rest');
@@ -191,7 +194,7 @@ export const tests = {
     await page.waitForSelector('[data-item="l3"]');
     await page.click('[data-item="l3"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"]');
-    await page.click('[data-rename]');
+    await panel(page, '[data-rename]');
     await page.fill('[data-dialog="card"] input[name="title"]', 'Order new styli (M3)');
     await page.click('[data-save-title]');
     await page.waitForFunction(() => /M3/.test(document.querySelector('#card-title')?.textContent || ''));
@@ -204,10 +207,13 @@ export const tests = {
     const page = await open({ role: 'team' });
     await page.click('[data-my="l1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"]');
-    assert.equal(await page.locator('[data-rename]').count(), 0, 'item from the lead: no rename');
+    assert.equal(await page.locator('[data-dialog="card"] [data-panel-menu]').count(), 0, 'item from the lead: no rename (nothing in a "⋯" menu)');
+    assert.equal(await page.locator('[data-rename]').count(), 0);
     await page.click('[data-close-card]');
     await page.click('[data-my="l2"] [data-open-details]');
-    await page.waitForSelector('[data-rename]');
+    await panel(page, '[data-rename]');
+    await page.waitForSelector('[data-dialog="card"] input[name="title"]');
+    await page.keyboard.press('Escape');
     await page.click('[data-detail-complete]');
     await page.waitForSelector('[data-detail-undo]');
     assert.ok((await doc(page, 'completions/alex')).tasks.l2);

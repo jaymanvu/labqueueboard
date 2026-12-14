@@ -1,3 +1,4 @@
+import { me } from './menus.mjs';
 // User review n2 (lab lead / new admin, and a shared tablet + the TV over a day): At risk / Late counts and the
 // search words, the down machine's header, the Job library's accuracy and switch, Add job, Stats down time in lab
 // hours, friendly backup dates and this PC's copies, the shots line, reasons down, the name on shared tablets,
@@ -17,7 +18,7 @@ export const tests = {
     await write(page, 'tasks/b-CMM-10', { neededBy: '2026-12-03' });
     await write(page, 'tasks/b-CMM-2', { neededBy: '2026-12-01' });
     await page.waitForSelector('[data-risk-filter="CMM"]', { timeout: 10000 });
-    assert.equal(await text(page, '[data-risk-filter="CMM"]'), '1 at risk · 1 late');
+    assert.equal(await text(page, '[data-risk-filter="CMM"]'), '1 late · 1 at risk'); // redesign: Late first, in red; At risk in amber
     assert.equal(await page.locator('[data-risk-filter="Atos Q"]').count(), 0, 'nothing flagged there: no button');
     const all = await page.locator('[data-col="CMM"] [data-task]').count();
     await page.click('[data-risk-filter="CMM"]');
@@ -40,7 +41,7 @@ export const tests = {
   },
   'L3 L4 L6: the Job library says what the History switch would do, offers the history time, and has Add job and a filter': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="jobs"]');
+    await me(page, '[data-tab="jobs"]');
     const cmm = page.locator('[data-job="2238"] [data-group="cmm"]');
     assert.equal(await cmm.locator('[data-hist]').getAttribute('title'), 'Median difference between the time each of the last tasks took and the estimate it had (+ = took longer), the same measure as on the Stats page');
     assert.equal((await cmm.locator('[data-switch-effect]').textContent()).replace(/\s+/g, ' ').trim().split(' Update')[0],
@@ -87,7 +88,7 @@ export const tests = {
   },
   'L7 L8 L9: restore lists friendly dates and this PC\'s copies; the shots line; reasons move down too': async ({ open, assert }) => {
     const page = await open({ role: 'admin', backup: '1', localBackups: '1' });
-    await page.click('[data-tab="settings"]');
+    await me(page, '[data-tab="settings"]');
     await page.waitForSelector('[data-restore="board-2026-12-01.json"]');
     const label = (name) => page.$eval(`[data-restore="${name}"]`, (b) => b.closest('.list-row').querySelector('[data-backup-label]').textContent.trim());
     assert.equal(await label('board-2026-12-01.json'), 'Tue 1 Dec 2026 · daily copy', 'no file time known');
@@ -109,7 +110,7 @@ export const tests = {
     assert.equal(await text(page, '[data-parts-line]'), '= 2 shots at 16 per shot');
     await page.click('[data-cancel]');
     // L9
-    await page.click('[data-tab="people"]');
+    await me(page, '[data-tab="people"]');
     assert.equal(await page.locator('[data-reason="Re-check"] [data-reason-down]').isDisabled(), true);
     await page.click('[data-reason="First article"] [data-reason-down]');
     await page.waitForFunction(() => document.querySelector('[data-reason]').dataset.reason === 'Tool change');
@@ -122,7 +123,7 @@ export const tests = {
     await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
     const head = await page.$eval('[data-team-head]', (e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; });
     assert.ok(Math.abs(head.top) < 2 && head.bottom > 20, JSON.stringify(head));
-    assert.match(await text(page, '[data-who-switch]'), /Using this PC: Alex/);
+    assert.match(await text(page, '[data-me-menu]'), /Using this PC: Alex/);
     await shot(page, 'review-n2-team-scrolled');
     await page.evaluate(() => window.scrollTo(0, 0));
     // T1
@@ -143,7 +144,7 @@ export const tests = {
     assert.match(await page.textContent('[data-dialog="card"] .comment:last-child .comment-head'), /^Sam/);
     // Alex comes back: his unsent words are still his.
     await page.keyboard.press('Escape');
-    await page.click('[data-who-switch]');
+    await me(page, '[data-who-switch]');
     await page.click('[data-who="alex"]');
     await page.click('[data-my="q3"] [data-open-details]');
     assert.equal(await page.inputValue('[data-dialog="card"] textarea[name="comment"]'), 'Alex: fixture is on the bench');

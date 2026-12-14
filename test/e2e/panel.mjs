@@ -1,3 +1,4 @@
+import { details, me, openMe, panel, wholeBoard } from './menus.mjs';
 // Card detail panel and dialogs: due-date saving, repeat editing, delete/remove confirms, cleared
 // text boxes, Esc, restore, labels and counts, and keeping drafts when a name is needed first.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
@@ -99,23 +100,25 @@ export const tests = {
   '#2 Delete in the panel asks first, names the comments, and sits away from Urgent': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
     await openItem(page, 'l1');
+    // Redesign: Delete is behind the panel's "⋯" menu, not next to the Urgent switch.
+    assert.equal(await page.locator('[data-delete-item]').count(), 0);
     const urgent = await page.locator('[data-dialog="card"] .urgent-btn').boundingBox();
-    const del = await page.locator('[data-delete-item]').boundingBox();
-    assert.ok(del.x - (urgent.x + urgent.width) > 40, `Delete is ${del.x - (urgent.x + urgent.width)} px from Urgent`);
-    await page.click('[data-delete-item]');
+    const more = await page.locator('[data-dialog="card"] [data-panel-menu]').boundingBox();
+    assert.ok(more.x - (urgent.x + urgent.width) > 40, `the menu is ${more.x - (urgent.x + urgent.width)} px from Urgent`);
+    await panel(page, '[data-delete-item]');
     assert.match(await page.textContent('[data-delete-confirm]'), /Delete this item and its 1 comment\?/);
     assert.ok(await doc(page, 'tasks/l1'), 'not deleted yet');
     await shot(page, 'panel-delete-confirm');
     await page.click('[data-cancel-delete-item]');
     assert.equal(await page.locator('[data-delete-confirm]').count(), 0);
-    await page.click('[data-delete-item]');
+    await panel(page, '[data-delete-item]');
     await page.click('[data-confirm-delete-item]');
     await page.waitForFunction(async () => (await window.__fake.doc('tasks/l1')) === null);
     assert.equal(await page.locator('[data-dialog="card"]').count(), 0);
   },
   '#3 Remove person always asks; removing yourself asks for your name; adding the name again brings them back': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="people"]');
+    await me(page, '[data-tab="people"]');
     const order = await page.$$eval('[data-person]', (els) => els.map((e) => e.querySelector('strong').textContent));
     assert.deepEqual(order, ['Alex', 'Jordan', 'Lead', 'Priya', 'Sam'], 'by name');
     await page.click('[data-person="lead"] [data-remove-person]');
@@ -128,7 +131,7 @@ export const tests = {
     await page.waitForSelector('[data-who="alex"]');
     assert.equal(await page.locator('[data-who="lead"]').count(), 0);
     await page.click('[data-who="alex"]');
-    await page.waitForFunction(() => /You: Alex/.test(document.querySelector('[data-who-switch]')?.textContent || ''));
+    await page.waitForFunction(() => /You: Alex/.test(document.querySelector('[data-me-menu]')?.textContent || ''));
     assert.equal((await doc(page, 'people/lead')).active, false);
     await page.fill('input[name="personName"]', 'lead');
     await page.click('[data-add-person]');
@@ -149,7 +152,7 @@ export const tests = {
     const texts = await page.$$eval('[data-dialog="card"] .comment p', (els) => els.map((e) => e.textContent));
     assert.deepEqual(texts, ['Fixture is ready.', 'Starting after lunch.'], 'no repeated text');
     await page.click('[data-close-card]');
-    await page.click('[data-tab="people"]');
+    await me(page, '[data-tab="people"]');
     await page.fill('input[name="personName"]', 'Casey');
     await page.click('[data-add-person]');
     await page.waitForSelector('[data-person] >> text=Casey');
@@ -167,11 +170,11 @@ export const tests = {
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-dialog="item"]').count(), 0, 'Add Task List item');
     await page.click('[data-item="l1"] [data-open-card]');
-    await page.click('[data-rename]');
+    await panel(page, '[data-rename]');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-dialog="card"] input[name="title"]').count(), 0, 'rename cancelled');
     assert.equal(await page.locator('[data-dialog="card"]').count(), 1, 'panel still open');
-    await page.click('[data-delete-item]');
+    await panel(page, '[data-delete-item]');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-delete-confirm]').count(), 0);
     await page.keyboard.press('Escape');
@@ -182,21 +185,21 @@ export const tests = {
     await page.evaluate(() => document.activeElement && document.activeElement.blur());
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-dialog="add"]').count(), 0, 'Add task, focus outside the dialog');
-    await page.click('[data-open-pc]');
+    await me(page, '[data-open-pc]');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-pc-menu]').count(), 0, 'This PC');
-    await page.click('[data-who-switch]');
+    await me(page, '[data-who-switch]');
     await page.waitForSelector('[data-who="alex"]');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('[data-who="alex"]').count(), 0, 'name picker');
     // The PIN lock can't be closed with Esc.
-    await page.click('[data-lock]');
+    await me(page, '[data-lock]');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('input[name="pin"]').count(), 1);
   },
   '#9 restore shows what changes, saves a copy of the board first and keeps the backup status': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', backup: '1' });
-    await page.click('[data-tab="settings"]');
+    await me(page, '[data-tab="settings"]');
     await page.click('[data-restore="board-2026-12-01.json"]');
     const counts = await page.textContent('[data-restore-counts]');
     assert.match(counts, /backup holds 1 machine task, 0 Task List items, 2 people, 0 comments/);
@@ -210,18 +213,22 @@ export const tests = {
     const saved = JSON.parse(await page.evaluate((k) => window.__fake.fs.readText(k), copies[0]));
     assert.equal(saved.tasks.length, 14, 'the board as it was');
     await page.waitForSelector('[data-restore*="before-restore"]');
-    assert.doesNotMatch(await page.textContent('[data-backup]'), /First backup/);
-    assert.match(await page.textContent('[data-backup]'), /Backup today/);
+    await openMe(page); // Redesign: the backup status is at the top of the "<name> ▾" menu
+    assert.doesNotMatch(await page.textContent('[data-menu="me"] [data-backup]'), /First backup/);
+    assert.match(await page.textContent('[data-menu="me"] [data-backup]'), /Backup today/);
   },
   '#10 labels: queue counts, Assigned on machine cards, "1 to do", "You:" switch': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     assert.equal((await page.textContent('[data-col="Atos C"] [data-counts]')).trim(), '1 running · 1 paused · 1 waiting');
     assert.equal((await page.textContent('[data-col="CMM"] [data-counts]')).trim(), '1 running · 3 waiting');
-    assert.match(await page.textContent('[data-task="q1"] [data-assigned-tag]'), /Assigned 2 Dec/);
-    assert.match(await page.textContent('[data-who-switch]'), /You: Lead/);
-    const names = await page.$$eval('[data-task="q1"] select[data-assign] option', (els) => els.map((e) => e.textContent.trim()));
+    assert.match(await page.textContent('[data-me-menu]'), /You: Lead/);
+    // Redesign: when it was assigned, and the Assigned drop-down, are in the card panel.
+    await details(page, 'q1');
+    assert.match(await page.textContent('[data-dialog="card"] [data-assigned-date]'), /2 Dec by Lead/);
+    const names = await page.$$eval('[data-dialog="card"] select[data-assign] option', (els) => els.map((e) => e.textContent.trim()));
     assert.deepEqual(names, ['Unassigned', 'Alex', 'Jordan', 'Lead', 'Priya', 'Sam'], 'r2 #28: "Unassigned", not "Open"');
-    await page.click('[data-tab="people"]');
+    await page.click('[data-close-card]');
+    await me(page, '[data-tab="people"]');
     assert.match(await page.textContent('[data-person="sam"] [data-open-count]'), /^1 to do$/);
     assert.match(await page.textContent('[data-person="alex"] [data-open-count]'), /^4 to do$/);
   },
@@ -247,6 +254,7 @@ export const tests = {
   },
   '#32 with no name chosen, the panel offers "Choose who you are" and returns to the card with the draft': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team', who: '' });
+    await wholeBoard(page);
     await page.click('[data-row="l3"] .card-open');
     await page.waitForSelector('[data-dialog="card"] [data-choose-who]');
     await shot(page, 'panel-choose-who');
@@ -261,5 +269,75 @@ export const tests = {
       return (await s.count('comments'));
     });
     assert.equal(comments, 2);
+  },
+
+  // ---- Redesign: the card panel is a drawer on the right ----
+  'drawer: on the right, status with time left and parts, Mark complete / Pause, fields changed in place, "?" hints, ⋯ menu': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-task="q1"] [data-open-card]');
+    await page.waitForSelector('[data-dialog="card"]');
+    const box = await page.$eval('[data-dialog="card"]', (e) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: r.top, bottom: r.bottom }; });
+    const vw = await page.evaluate(() => [innerWidth, innerHeight]);
+    assert.ok(Math.abs(box.right - vw[0]) < 1 && box.top === 0 && Math.abs(box.bottom - vw[1]) < 1, `a drawer on the right: ${JSON.stringify(box)}`);
+    assert.ok(box.right - box.left <= 541, 'about 540 px wide');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'card-title', 'the title has the focus');
+    assert.equal((await page.textContent('[data-panel-where]')).trim(), 'Atos Q · running now');
+    assert.match(await page.textContent('[data-status-block]'), /Running since 8:30 am/);
+    assert.match(await page.textContent('[data-status-block]'), /over by 1 h 48 min/);
+    assert.equal(await page.locator('[data-status-block] [data-progress-edit] [data-parts-plus]').count(), 1);
+    assert.equal(await page.$eval('[data-detail-complete]', (e) => getComputedStyle(e).backgroundColor), 'rgb(27, 33, 48)', 'near-black primary');
+    // "?" instead of a line of text: the hint shows on hover or keyboard focus.
+    assert.equal(await page.isVisible('[data-needed-hint] .tip'), false);
+    await page.focus('[data-needed-hint]');
+    assert.equal(await page.isVisible('[data-needed-hint] .tip'), true);
+    assert.match(await page.getAttribute('[data-needed-hint]', 'aria-label'), /At risk/);
+    await shot(page, 'redesign-drawer');
+    // Fields change in place: Requested by (Enter saves), Assigned to, Urgent.
+    await page.fill('[data-dialog="card"] input[name="requestedBy"]', 'Engineering');
+    await page.press('[data-dialog="card"] input[name="requestedBy"]', 'Enter');
+    await page.waitForFunction(async () => (await window.__fake.doc('tasks/q1')).requestedBy === 'Engineering');
+    await page.selectOption('[data-dialog="card"] select[data-assign]', 'sam');
+    await page.waitForFunction(() => document.querySelector('[data-dialog="card"] [data-assignee-text]').textContent.trim() === 'Sam');
+    await page.click('[data-panel-urgent]');
+    await page.waitForFunction(async () => (await window.__fake.doc('tasks/q1')).urgent === true);
+    assert.equal(await page.getAttribute('[data-panel-urgent]', 'aria-checked'), 'true');
+    // Description: click to write it.
+    await page.click('[data-dialog="card"] [data-edit-desc]');
+    await page.fill('[data-dialog="card"] textarea[name="description"]', 'Bores first.');
+    await page.click('[data-save-desc]');
+    await page.waitForFunction(async () => (await window.__fake.doc('tasks/q1')).description === 'Bores first.');
+    // Pause, then the button says Resume.
+    await page.click('[data-detail-status="paused"]');
+    await page.waitForSelector('[data-detail-status="in_progress"]');
+    assert.equal((await doc(page, 'tasks/q1')).status, 'paused');
+    // ⋯: Delete… asks inside the panel; Esc cancels just that and the focus goes back to ⋯.
+    await panel(page, '[data-panel-delete]');
+    await page.waitForSelector('[data-dialog="card"] [data-delete-confirm]');
+    assert.match(await page.textContent('[data-delete-confirm]'), /Delete this task\?/);
+    assert.equal(await page.evaluate(() => Boolean(document.activeElement.closest('[role="alertdialog"]'))), true);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-delete-confirm]', { state: 'detached' });
+    assert.equal(await page.locator('[data-dialog="card"]').count(), 1);
+    assert.equal(await page.evaluate(() => 'panelMenu' in document.activeElement.dataset), true);
+    assert.ok(await doc(page, 'tasks/q1'), 'nothing deleted');
+    // Esc closes the drawer and gives the focus back to the card.
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
+    assert.equal(await page.evaluate(() => document.activeElement.closest('[data-task]')?.dataset.task), 'q1');
+  },
+  'drawer: a team member sees the fields as text, who things are saved as, and no ⋯ on someone else\'s card': async ({ open, assert }) => {
+    const page = await open({ role: 'team' });
+    await page.click('[data-my="q1"] [data-open-details]');
+    await page.waitForSelector('[data-dialog="card"]');
+    assert.equal(await page.locator('[data-dialog="card"] select').count(), 0, 'no drop-downs for the team');
+    assert.equal((await page.textContent('[data-dialog="card"] [data-assignee-text]')).trim(), 'Alex');
+    assert.match(await page.textContent('[data-panel-progress] [data-as-who]'), /Recorded as Alex/);
+    assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 1);
+    await page.click('[data-close-card]');
+    await page.click('[data-team-view="board"]');
+    await page.click('[data-board] [data-row="m1"] .card-open');
+    await page.waitForSelector('[data-dialog="card"]');
+    assert.equal(await page.locator('[data-dialog="card"] [data-panel-menu]').count(), 0);
+    assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 0);
   },
 };

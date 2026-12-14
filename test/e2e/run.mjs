@@ -46,7 +46,7 @@ for (const name of specs) {
       if (role === 'team' && who !== '') {
         await page.click('[data-who-switch]');
         await page.click(`[data-who="${who || 'alex'}"]`);
-        await page.waitForSelector('[data-board]');
+        await page.waitForSelector('[data-my-tasks]'); // My tasks (the whole board is behind the My tasks / Whole board switch)
       }
       return page;
     };

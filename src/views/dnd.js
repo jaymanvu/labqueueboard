@@ -16,7 +16,7 @@ const TOUCH_SLOP_PX = 8;
 const EDGE_PX = 70;
 const NEAR_ZONE_PX = 90;
 // Press here and a drag can't start (the title opens the card, so it may start a drag; the click after a drag is dropped).
-const NO_DRAG = 'button:not(.card-open), select, input, textarea, a, label, [contenteditable]';
+const NO_DRAG = 'button:not(.card-open), select, input, textarea, a, label, [contenteditable], [data-menu]';
 
 // Where a card sits in a queue's shown order: In progress, Paused, Waiting urgent, Waiting.
 const ORDER = { in_progress: 0, paused: 1 };

@@ -23,6 +23,7 @@ import { taskListView } from './views/taskList.js';
 import { statsView } from './views/stats.js';
 import { calendarView, leaveCalendar } from './views/calendar.js';
 import { createFlip } from './views/flip.js';
+import { installMenus, closeMenu } from './views/menu.js';
 import { createFocusKeeper } from './views/focus.js';
 import { installDragDrop } from './views/dnd.js';
 import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel, tvExitScreen } from './views/setup.js';
@@ -186,9 +187,9 @@ async function startBoard(probe) {
     },
     saveBeforeRestore: () => saveBeforeRestore({ app, fs: lab.fs }),
     readBackup: (name) => lab.fs.readText(`backups/${name}`),
-    openPcMenu: () => { ui.pcMenu = true; draw(); },
-    lock: () => { ui.locked = true; draw(); },
-    whoSwitch: () => { ui.who = true; draw(); },
+    openPcMenu: () => { ui.menu = null; ui.pcMenu = true; draw(); },
+    lock: () => { ui.menu = null; ui.locked = true; draw(); },
+    whoSwitch: () => { ui.menu = null; ui.who = true; draw(); },
     // After a name is picked: back to the top, where "Using this PC: <name>" and My tasks are. What the
     // last person had open when their name timed out comes back only if the same person picks their name.
     whoPicked: () => {
@@ -208,6 +209,7 @@ async function startBoard(probe) {
       if (fromCard && now && app.state.tasks.some((t) => t.id === fromCard)) ui.card = { id: fromCard };
       putAway = null;
       ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
+      ui.teamView = 'mine'; // back to My tasks for the person who just picked their name
       draw(); window.scrollTo(0, 0);
     },
     changePin: (oldPin, newPin) => app.changeAdminPin(oldPin, newPin),
@@ -252,7 +254,7 @@ async function startBoard(probe) {
     // can't send it under their own name.
     const open = Boolean(ui.card || ui.addItem);
     putAway = open ? { who: before, card: ui.card, addItem: ui.addItem } : null;
-    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {};
+    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {}; ui.menu = null; ui.teamView = 'mine';
     if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; }
     ui.toast = open ? 'No one used this PC for 10 minutes, so the name was cleared and what was open was closed. Choose who you are to carry on.' : null;
     window.scrollTo(0, 0);
@@ -296,6 +298,11 @@ async function startBoard(probe) {
     };
     if (ui.tvExit) return close(() => { ui.tvExit = false; ui.pinError = null; armTvExitTimer(); });
     if (role === 'admin' && (ui.locked || !app.hasAdminPin())) return undefined; // the PIN screen can't be dismissed
+    // An inline confirm ("Delete this task?") has the focus: Esc cancels just that (views/focus.js), nothing else.
+    const a = document.activeElement;
+    if (a && a.closest && a.closest('[role="alertdialog"]')) return undefined;
+    // An open "⋯" or "<name> ▾" menu closes first, and the focus goes back to its button.
+    if (ui.menu && !ui.who && !ui.pcMenu) { e.preventDefault(); closeMenu(ctx, { back: true }); return undefined; }
     if (ui.who) {
       if (role === 'admin' && !session.current()) return undefined; // the admin must pick a name
       return close(() => { ui.who = false; ui.switchFromCard = null; });
@@ -431,6 +438,8 @@ async function startBoard(probe) {
     return nothing;
   }
 
+  // "⋯" and "<name> ▾" menus close on a press outside them.
+  installMenus(root, ctx);
   // Cards slide to their new place whenever the order changes (arrows, dragging, or another PC).
   const flip = createFlip(root);
   // Keyboard focus survives redraws: into dialogs and back out, and on the same control of the same card (n3 E1 E2 E9).

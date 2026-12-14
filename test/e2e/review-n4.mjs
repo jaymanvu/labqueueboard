@@ -1,3 +1,4 @@
+import { wholeBoard } from './menus.mjs';
 // User review n4 (final round): the card panel while the data folder is away, the link form and a tap beside the
 // panel, the quick search giving the focus back, the parts-done box keeping it, and an empty queue on the team board.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
@@ -65,6 +66,7 @@ export const tests = {
   },
   'T6: an empty machine on the team\'s whole board says Free, not "0 min left"': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team', seed: 'empty', who: '' });
+    await wholeBoard(page); // Redesign: behind the My tasks / Whole board switch
     await page.waitForSelector('[data-col="Atos Q"] [data-hours]');
     for (const m of ['Atos Q', 'Atos C', 'CMM']) {
       assert.equal(await text(page, `[data-col="${m}"] [data-hours]`), 'Free');

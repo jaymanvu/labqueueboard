@@ -226,11 +226,11 @@ export function progressControls(ctx, t, { onComplete = null } = {}) {
   return _html`<div class="progress edit" data-progress-edit=${t.id} data-progress=${`${done}/${of}`}>
     <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${of} aria-valuenow=${done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
     <span class="progress-set">
-      <button class="btn small" data-parts-minus aria-label=${`One part fewer done on ${titleOf(state, t)}`} ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−1</button>
+      <button class="btn small" data-parts-minus aria-label=${`One part fewer done on ${titleOf(state, t)}`} ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−</button>
       <input name="partsDone" type="number" inputmode="numeric" min="0" max=${of} aria-label=${`Parts done on ${titleOf(state, t)}`} .value=${partsDrafts.has(t.id) ? String(done) : _live(String(done))}
         @input=${typed} @change=${set} @keydown=${partsEnter}>
       <span class="progress-words">of ${of} parts done</span>
-      <button class="btn small" data-parts-plus aria-label=${`One more part done on ${titleOf(state, t)}`} ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+1</button>
+      <button class="btn small" data-parts-plus aria-label=${`One more part done on ${titleOf(state, t)}`} ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+</button>
     </span>${of > 0 && done >= of ? allPartsDone(of, onComplete) : _nothing}</div>`;
 }
 
@@ -284,3 +284,17 @@ export function panelNotice(ctx, { toast = true } = {}) {
 
 /** True while a panel or form that shows its own save errors is open (the header toast is then not repeated). */
 export const panelOpen = (ui) => Boolean(ui.card || ui.add || ui.addItem);
+
+/** A person's initial in a small circle (a dashed empty circle for Unassigned), with their name for screen readers. */
+export function avatar(state, userId, { size = 'sm', label = true } = {}) {
+  if (!userId) return _html`<span class="av ${size} none" title=${OPEN_LABEL}>${label ? _html`<span class="sr-only">${OPEN_LABEL}</span>` : _nothing}</span>`;
+  const name = nameOf(state, userId);
+  return _html`<span class="av ${size}" title=${name} aria-hidden="true">${(name || '?').trim().charAt(0).toUpperCase()}</span>`;
+}
+
+/** A small paperclip and the number of file links on a card (nothing without links). */
+export function clipCount(t) {
+  const n = _linkList(t).length;
+  if (!n) return _nothing;
+  return _html`<span class="clip" data-link-count title=${`${n} file link${n === 1 ? '' : 's'}`} aria-label=${`${n} file link${n === 1 ? '' : 's'}`}>${_clipIcon}${n}</span>`;
+}
