@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER, LEAD_STARTS } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { repeatLabel } from '../core/repeat.js';
@@ -158,11 +158,10 @@ export function teamView(ctx, { previewAs = null } = {}) {
       ${note ? html`<div class="over-quiet" data-over-note>${note}</div>` : nothing}
       ${!done.done && running ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
       ${done.done ? nothing : machineDownNote(state, f, t, now)}
-      ${!done.done && !running && !preview ? html`<p class="lead-note" data-lead-starts>${LEAD_STARTS}</p>` : nothing}
       ${done.done ? completed(t, done, sec, group)
         : preview ? nothing
           // On a paused job Mark complete is not the big button: the job is on hold, finishing it is not the next step (C2B1).
-          : html`<div class="tact"><button class="tb ${running ? 'primary' : ''} complete" data-complete aria-label=${`Mark ${name} complete`} @click=${() => { ui.confirmComplete = null; place(t.id, group, sec); run(app.completeOwn(t.id)); }}>${ico('check', 18)} Mark complete</button>${details(t, true)}</div>`}
+          : html`<div class="tact">${running ? nothing : html`<button class="tb primary" data-my-resume aria-label=${`Resume ${name}`} @click=${() => run(app.setOwnStatus(t.id, 'in_progress'))}>${ico('play', 18)} Resume</button>`}<button class="tb ${running ? 'primary' : ''} complete" data-complete aria-label=${`Mark ${name} complete`} @click=${() => { ui.confirmComplete = null; place(t.id, group, sec); run(app.completeOwn(t.id)); }}>${ico('check', 18)} Mark complete</button>${running ? html`<button class="tb" data-my-pause aria-label=${`Pause ${name}`} @click=${() => run(app.setOwnStatus(t.id, 'paused'))}>${ico('pause', 18)} Pause</button>` : nothing}${details(t, true)}</div>`}
     </article>`;
   };
   const row = ({ t, done, where }, group, sec) => {

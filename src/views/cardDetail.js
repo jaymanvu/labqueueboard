@@ -9,7 +9,7 @@ import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
 import { timeLeft, progressOf } from '../core/estimate.js';
 import { estimateFn } from '../app/app.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning, LEAD_STARTS } from './shared.js';
+import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { ico } from './icons.js';
 import { canEditLinks } from '../core/links.js';
@@ -264,22 +264,37 @@ export function cardDetail(ctx) {
       } else actions = startFirst ? html`${statusBtn}${completeBtn}` : html`${completeBtn}${statusBtn}`;
     } else if (app.role === 'team' && mine) {
       const where = whereText(state, t, done);
+      // A team member starts, pauses and resumes their own machine jobs, like the admin: Start asks first when the machine
+      // is already running something or the job isn't first in line, naming both (as for the admin, C2A2).
+      const warn = !isItem && t.status === 'waiting' ? startWarning(state, t) : null;
+      const startConfirm = html`<div class="confirm start-confirm" role="alertdialog" aria-label=${`Start ${name}?`} data-confirm-id=${`start-${t.id}`} data-return-to="data-detail-status" data-start-confirm>
+          <span>Start <strong>${name}</strong> now? ${warn}</span>
+          <span class="my-actions"><button class="btn small primary" data-start-yes @click=${() => { c.confirmStart = false; run(app.setOwnStatus(t.id, 'in_progress')); }}>${ico('play')} Start anyway</button>
+            <button class="btn small" data-start-no data-confirm-cancel @click=${() => { c.confirmStart = false; draw(); }}>Cancel</button></span></div>`;
       if (!isItem && t.status === 'waiting') {
-        actions = ui.confirmComplete === t.id
-          ? html`<div class="confirm complete-confirm" role="alertdialog" aria-label=${`Mark ${name} complete?`} data-confirm-id=${`complete-${t.id}`} data-return-to="data-complete-waiting" data-complete-confirm>
+        const startBtn = html`<button class="btn ${warn ? 'ghost' : 'primary'}" data-detail-status="in_progress" ?data-start-asks=${Boolean(warn)}
+          @click=${() => { if (warn) { c.confirmStart = true; draw(); } else run(app.setOwnStatus(t.id, 'in_progress')); }}>${ico('play')} Start${warn ? '…' : ''}</button>`;
+        if (warn && c.confirmStart) actions = startConfirm;
+        else if (ui.confirmComplete === t.id) {
+          actions = html`<div class="confirm complete-confirm" role="alertdialog" aria-label=${`Mark ${name} complete?`} data-confirm-id=${`complete-${t.id}`} data-return-to="data-complete-waiting" data-complete-confirm>
               <span>Mark <strong>${name}</strong> (${where}) complete? It hasn't been started.</span>
               <span class="my-actions"><button class="btn small complete-sm" data-complete-yes @click=${() => { ui.confirmComplete = null; run(app.completeOwn(t.id)); }}>${ico('check')} Yes, mark complete</button>
-                <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`
-          : html`<button class="btn small ghost" data-detail-complete data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${ico('check')} Mark complete…</button>`;
+                <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
+        } else {
+          actions = html`${startBtn}<button class="btn small ghost" data-detail-complete data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${ico('check')} Mark complete…</button>`;
+        }
+      } else if (!isItem && t.status === 'paused') {
+        // Paused: Resume is what comes next; finishing it is the quiet button (C2B1).
+        actions = html`<button class="btn primary" data-detail-status="in_progress" @click=${() => run(app.setOwnStatus(t.id, 'in_progress'))}>${ico('play')} Resume</button>
+          <button class="btn ghost" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
+      } else if (!isItem && t.status === 'in_progress') {
+        actions = html`<button class="btn primary" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>
+          <button class="btn ghost" data-detail-status="paused" @click=${() => run(app.setOwnStatus(t.id, 'paused'))}>${ico('pause')} Pause</button>`;
       } else {
-        // Paused: finishing it is not the next step, so Mark complete is not the big button (C2B1).
-        actions = html`<button class="btn ${t.status === 'paused' && !isItem ? 'ghost' : 'primary'}" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
+        actions = html`<button class="btn primary" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
       }
     }
-    // A team member can't start or pause a machine job (the admin does): say so plainly on waiting and paused work (C2B1).
-    const leadNote = app.role === 'team' && !isItem && !done.done && (t.status === 'waiting' || t.status === 'paused')
-      ? html`<p class="lead-note" data-lead-starts>${LEAD_STARTS}</p>` : nothing;
-    return html`<div class="block status-block" data-status-block>${line}${progress}${leadNote}
+    return html`<div class="block status-block" data-status-block>${line}${progress}
       ${actions === nothing ? nothing : html`<div class="detail-actions actions-row">${actions}</div>`}</div>`;
   };
 

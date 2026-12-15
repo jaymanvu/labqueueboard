@@ -359,8 +359,3 @@ export function startWarning(state, t) {
 }
 import { orderQueue as _orderQueue } from '../core/tasks.js';
 
-/**
- * Start and Pause stay with the admin (the lab lead) for now: a team member's waiting or paused machine job says so in one
- * plain line instead of offering nothing (C2B1). One constant, so it is easy to change if the team gets Start / Pause.
- */
-export const LEAD_STARTS = 'The lab lead starts and pauses jobs.';

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createApp } from '../../src/app/app.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { timeLeft, rateReady, queueMinutes } from '../../src/core/estimate.js';
-import { leftText, leftWords, pausedText, bigOver, overNote, leftTitle, hours, startWarning, LEAD_STARTS } from '../../src/views/shared.js';
+import { leftText, leftWords, pausedText, bigOver, overNote, leftTitle, hours, startWarning } from '../../src/views/shared.js';
 import { setupSteps } from '../../src/views/board.js';
 
 const at = (h, m = 0) => new Date(2026, 11, 2, h, m).toISOString(); // Wed 2 Dec 2026, local time
@@ -140,7 +140,27 @@ test('C2A3: "These hours are right" is remembered in settings', async () => {
   assert.equal(admin.state.settings.labHoursOk, true);
 });
 
-test('C2B1: one plain line says who starts and pauses jobs', () => {
-  assert.equal(LEAD_STARTS, 'The lab lead starts and pauses jobs.');
+// C2B1, changed by the owner after round 2: technicians start, pause and resume their own machine jobs (the "lab lead
+// starts and pauses jobs" line is gone). Only their own jobs, only the three steps, and the log says who.
+test('C2B1: a team member starts, pauses and resumes their own machine job; not someone else\'s, not a Task List item', async () => {
+  const { admin, team } = await setup();
+  const id = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'Re-check', assignee: 'alex' });
+  await settle();
+  await team.setOwnStatus(id, 'in_progress');
+  await settle();
+  let t = team.state.tasks.find((x) => x.id === id);
+  assert.equal(t.status, 'in_progress');
+  assert.equal(t.statusLog.at(-1).by, 'alex', 'the log records who started it');
+  await team.setOwnStatus(id, 'paused');
+  await settle();
+  assert.equal(team.state.tasks.find((x) => x.id === id).status, 'paused');
+  await team.setOwnStatus(id, 'in_progress');
+  await settle();
+  assert.equal(team.state.tasks.find((x) => x.id === id).status, 'in_progress');
+  await assert.rejects(team.setOwnStatus(id, 'done'), /not-allowed/, 'completing goes through completeOwn');
+  await assert.rejects(team.setOwnStatus(id, 'waiting'), /not-allowed/);
+  const other = await admin.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 8, reason: 'Re-check' });
+  await settle();
+  await assert.rejects(team.setOwnStatus(other, 'in_progress'), /not-yours/);
   assert.equal(leftWords({ minutes: 24, over: 0 }), '24 min left');
 });

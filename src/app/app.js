@@ -760,6 +760,21 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (nextId) await app.markSeen(nextId);
       }
     },
+    /**
+     * Start, Pause or Resume your own machine job (team members; the admin uses setStatus). Only these three steps:
+     * waiting → running, running → paused, paused → running. The status log records who did it.
+     */
+    async setOwnStatus(id, status) {
+      requirePerson();
+      const t = task(id);
+      if (t.assignee !== me.userId) throw err('not-yours');
+      if (isTaskList(t)) throw err('not-allowed');
+      if (isDone(t, state.completions).done) throw err('not-allowed');
+      const ok = (t.status === 'waiting' && status === 'in_progress') || (t.status === 'in_progress' && status === 'paused')
+        || (t.status === 'paused' && status === 'in_progress');
+      if (!ok) throw err('not-allowed');
+      await store.updateDoc(`tasks/${id}`, { status, statusLog: [...(t.statusLog || []), logEntry(status)] });
+    },
     async undoOwn(id) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');

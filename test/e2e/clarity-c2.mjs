@@ -144,24 +144,51 @@ export const tests = {
     await page.waitForSelector('[data-tab="tasklist"][aria-pressed="true"]');
     assert.doesNotMatch(await text(page, 'body'), /\b0 overdue/);
   },
-  'C2B1: a technician\'s waiting or paused job says the lab lead starts it; Mark complete is not the big button on paused work': async ({ open, shot, assert }) => {
+  // C2B1, changed by the owner after round 2: technicians start, pause and resume their own machine jobs. Paused work's
+  // big button is Resume (Mark complete stays quiet); Start asks first on a busy machine; completing a job that hasn't
+  // been started still asks first (shared-tablet safety).
+  'C2B1: a technician resumes, pauses and starts their own jobs; Start asks first on a busy machine': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team', who: 'jordan' }, { width: 1024, height: 768 });
-    assert.equal(await text(page, '[data-my="c2"] [data-lead-starts]'), 'The lab lead starts and pauses jobs.');
+    assert.equal(await page.locator('[data-lead-starts]').count(), 0, 'no "lab lead starts" line any more');
+    assert.match(await page.getAttribute('[data-my="c2"] [data-my-resume]', 'class'), /primary/, 'paused: Resume is the big button');
     assert.doesNotMatch(await page.getAttribute('[data-my="c2"] [data-complete]', 'class'), /primary/);
-    assert.match(await page.getAttribute('[data-my="c1"] [data-complete]', 'class'), /primary/, 'running work keeps it');
-    await page.click('[data-my="c2"] [data-open-details]');
-    assert.equal(await text(page, '[data-dialog="card"] [data-lead-starts]'), 'The lab lead starts and pauses jobs.');
-    assert.match(await page.getAttribute('[data-dialog="card"] [data-detail-complete]', 'class'), /ghost/);
-    assert.equal(await page.locator('[data-dialog="card"] [data-detail-status]').count(), 0, 'no Start / Pause for the team (unchanged)');
+    assert.match(await page.getAttribute('[data-my="c1"] [data-complete]', 'class'), /primary/, 'running work keeps Mark complete');
+    const pause = await page.locator('[data-my="c1"] [data-my-pause]').boundingBox();
+    assert.ok(pause.height >= 48, 'Pause is a full-size touch target');
     await shot(page, 'clarity-c2-team-paused');
+    // Pause the running one, resume the paused one, from My tasks.
+    await page.click('[data-my="c1"] [data-my-pause]');
+    await page.waitForSelector('[data-my="c1"] [data-my-resume]', { timeout: 10000 });
+    assert.equal((await doc(page, 'tasks/c1')).status, 'paused');
+    assert.equal((await doc(page, 'tasks/c1')).statusLog.at(-1).by, 'jordan');
+    await page.click('[data-my="c2"] [data-my-resume]');
+    await page.waitForSelector('[data-my="c2"] [data-my-pause]', { timeout: 10000 });
+    assert.equal((await doc(page, 'tasks/c2')).status, 'in_progress');
+    // The panel offers the same: Resume first on paused work.
+    await page.click('[data-my="c1"] [data-open-details]');
+    assert.match(await text(page, '[data-dialog="card"] [data-detail-status="in_progress"]'), /Resume/);
+    assert.match(await page.getAttribute('[data-dialog="card"] [data-detail-complete]', 'class'), /ghost/);
     await page.click('[data-close-card]');
-    // A waiting job's panel says the same; completing it still asks first (shared-tablet safety).
+    // A waiting job on a machine that is running something: Start is quiet and asks first, naming the running job.
     await write(page, 'update', 'tasks/c3', { assignee: 'jordan' });
     await page.waitForSelector('[data-my="c3"]', { timeout: 10000 });
     await page.click('[data-my="c3"] [data-open-details]');
-    assert.equal(await text(page, '[data-dialog="card"] [data-lead-starts]'), 'The lab lead starts and pauses jobs.');
+    const start = '[data-dialog="card"] [data-detail-status="in_progress"]';
+    assert.match(await page.getAttribute(start, 'class'), /ghost/);
+    await page.click(start);
+    await page.waitForSelector('[data-start-confirm]');
+    assert.match(await text(page, '[data-start-confirm]'), /Atos C is already running 1513 · Lever \(Jordan\)/);
+    await page.click('[data-start-no]');
+    assert.equal((await doc(page, 'tasks/c3')).status, 'waiting', 'Cancel starts nothing');
+    // Completing it still asks first.
     await page.click('[data-dialog="card"] [data-complete-waiting]');
     await page.waitForSelector('[data-complete-confirm]');
+    await page.click('[data-complete-no]');
+    await page.click(start);
+    await page.click('[data-start-yes]');
+    let st;
+    for (let i = 0; i < 50 && st !== 'in_progress'; i++) { st = (await doc(page, 'tasks/c3')).status; if (st !== 'in_progress') await page.waitForTimeout(200); }
+    assert.equal(st, 'in_progress', 'Start anyway starts it');
   },
   'C2B4: My tasks says once that a running job is stopped by its machine being down': async ({ open, assert }) => {
     const page = await open({ role: 'team', who: 'priya' }, { width: 1024, height: 768 });
