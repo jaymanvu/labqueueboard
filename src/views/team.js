@@ -232,7 +232,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },
         { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
       ], { cls: 'me-menu', label: 'This PC' })}</span>
-      <button class="tb switch-now" data-switch-now aria-label=${`Not ${me_.label}? Switch person`} @click=${() => ctx.whoSwitch()}>Not you? Switch</button>`
+      <button class="tb switch-now" data-switch-now aria-label=${`Not ${me_.label}? Switch person`} @click=${() => ctx.whoSwitch()}><span class="sw-long">Not you? </span>Switch</button>`
     : html`<button class="tb primary who-bar" data-who-switch @click=${ctx.whoSwitch}>${ico('user', 18)} Who are you?</button>
       <button class="tb" data-open-pc aria-label="This PC" title="This PC" @click=${ctx.openPcMenu}>${ico('pc', 18)}</button>`;
 
