@@ -110,6 +110,15 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const logEntry = (status) => ({ status, at: iso(), by: me.userId });
   const isAdmin = () => role === 'admin';
   const requirePerson = () => { if (!me.userId) throw err('no-person'); };
+  /**
+   * Marking a machine job complete with fewer parts done recorded than it has: set parts done to the full count, keeping
+   * the number it had (partsDoneWas, 'none' when nothing was recorded) so Undo / Reopen can put it back (C2B12). {} when nothing changes.
+   */
+  const allPartsPatch = (t) => {
+    if (isTaskList(t) || !Number.isInteger(t.parts) || t.parts <= 0 || (t.partsDone || 0) >= t.parts) return {};
+    return { partsDone: t.parts, partsDoneWas: t.partsDone ?? 'none', partsDoneAt: iso(), partsDoneBy: me.userId };
+  };
+  const partsBackPatch = (t) => (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null });
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
   /** Ranks are per machine queue, or per person on the Task List. */
   const queueTasks = (t) => (isTaskList(t) ? state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee) : state.tasks);
@@ -236,8 +245,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (wasDone) await removeUntouchedNext(t);
       }
       const patch = { status, statusLog: [...(t.statusLog || []), logEntry(status)] };
-      if (status === 'done') Object.assign(patch, { doneAt: iso(), doneBy: me.userId });
-      else Object.assign(patch, { doneAt: null, doneBy: null });
+      if (status === 'done') Object.assign(patch, { doneAt: iso(), doneBy: me.userId }, allPartsPatch(t));
+      else Object.assign(patch, { doneAt: null, doneBy: null }, partsBackPatch(t));
       await store.updateDoc(`tasks/${id}`, patch);
       if (status === 'done' && t.repeat) await app.createNextRepeat(id);
     },
@@ -339,7 +348,11 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const wasDone = isDone(t, state.completions).done;
       await removeCompletion(t);
       if (t.status === 'done') await app.setStatus(id, 'waiting');
-      else if (wasDone) await removeUntouchedNext(t);
+      else if (wasDone) {
+        const back = partsBackPatch(t);
+        if (Object.keys(back).length) await store.updateDoc(`tasks/${id}`, back);
+        await removeUntouchedNext(t);
+      }
     },
     async deleteTask(id) {
       adminOnly();
@@ -482,6 +495,11 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc('settings/downtime', { list: doc.list.filter((x) => x.id !== id) });
     },
 
+    /** "These hours are right" on a new lab's set-up list: the default lab hours are kept, and that is remembered (C2A3). */
+    async confirmLabHours() {
+      adminOnly();
+      await app.saveSettings({ labHoursOk: true, labHoursOkAt: iso(), labHoursOkBy: me.userId });
+    },
     async saveSettings(patch) {
       if (await store.getDoc('settings/app')) await store.updateDoc('settings/app', patch);
       else await store.setDoc('settings/app', patch);
@@ -726,6 +744,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       requirePerson();
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
+      // Finished with fewer parts recorded than the job has: the job is done, so all its parts are (C2B12; Undo puts the number back).
+      const parts = allPartsPatch(t);
+      if (Object.keys(parts).length) await store.updateDoc(`tasks/${id}`, parts);
       const entry = { tasks: { [id]: iso() } };
       try {
         await store.updateDoc(`completions/${me.userId}`, entry);
@@ -743,6 +764,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
       await removeCompletion(t);
+      const back = partsBackPatch(t);
+      if (Object.keys(back).length) await store.updateDoc(`tasks/${id}`, back);
       await removeUntouchedNext(t);
     },
     /**

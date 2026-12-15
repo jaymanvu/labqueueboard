@@ -239,7 +239,8 @@ export const tests = {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');
     assert.equal((await page.textContent('[data-tl-group="open"] h2')).trim(), 'Unassigned');
-    assert.match(await page.textContent('[data-tl-group="open"] .col-meta'), /^1 to do · 0 overdue$/);
+    // Clarity round 2 (C2A12): no "· 0 overdue" when nothing is overdue (was '1 to do · 0 overdue').
+    assert.match(await page.textContent('[data-tl-group="open"] .col-meta'), /^1 to do$/);
     assert.equal((await page.textContent('[data-item="l3"] .chip')).trim(), 'To do');
     await itemMenu(page, 'l1', '[data-open-details]'); // pass 2: in the row's "⋯" menu
     assert.equal(await page.locator('[data-dialog="card"] [data-status-text], [data-dialog="card"] [data-assignee-text]').count(), 0, 'no repeat of the controls');

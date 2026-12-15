@@ -202,7 +202,11 @@ export const tests = {
     const team = await open({ role: 'team' });
     await setDoc(team, 'settings/downtime', downNow('Atos Q'));
     await team.waitForSelector('[data-my="q1"] [data-left][data-stopped]', { timeout: 10000 });
-    assert.equal(await text(team, '[data-my="q1"] [data-left]'), 'Stopped — machine down · over by 6 min');
+    // Clarity round 2 (C2B4): My tasks says it once, in the card's head ("Stopped on Atos Q", with the red down line under
+    // it), and the time beside the title is just the time (was 'Stopped — machine down · over by 6 min' there, which with
+    // "Running now on Atos Q" and the down line said it three times).
+    assert.equal(await text(team, '[data-my="q1"] [data-my-head]'), 'Stopped on Atos Q');
+    assert.equal(await text(team, '[data-my="q1"] [data-left]'), 'over by 6 min');
   },
   'T6: a comment made while nobody was signed in pops up when that person picks their name': async ({ open, assert }) => {
     const page = await open({ role: 'team', notify: '1', who: '' });

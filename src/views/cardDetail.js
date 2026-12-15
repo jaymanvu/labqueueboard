@@ -9,7 +9,7 @@ import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
 import { timeLeft, progressOf } from '../core/estimate.js';
 import { estimateFn } from '../app/app.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, STOPPED_WORDS, LEFT_TITLE, reasonText, todayIso, avatar } from './shared.js';
+import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning, LEAD_STARTS } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { ico } from './icons.js';
 import { canEditLinks } from '../core/links.js';
@@ -226,11 +226,11 @@ export function cardDetail(ctx) {
     } else if (running && !isItem) {
       line = html`<div class="status-line ${stopped ? 'stopped' : ''}"><span class="dot ${stopped ? 'late' : 'run'}" aria-hidden="true"></span>
           <span class=${stopped ? 't-late' : ''}>${stopped ? STOPPED_WORDS : `Running${at ? ` since ${clockOrDay(at, now)}` : ''}`}</span>
-          <span class="right">${words ? html`<span class="run-left" data-panel-left title=${LEFT_TITLE}>${stopped ? words.replace(`${STOPPED_WORDS} · `, '').replace(STOPPED_WORDS, '') : words}</span>` : nothing}</span></div>
+          <span class="right">${words ? html`<span class="run-left" data-panel-left title=${leftTitle(est(t))}>${stopped ? words.replace(`${STOPPED_WORDS} · `, '').replace(STOPPED_WORDS, '') : words}</span>` : nothing}</span></div>
         <div class="status-sub" data-left-how>Estimate ${fmtMinutes(est(t))}${left && left.basis === 'rate' ? ` · ${fmtMinutes(Math.round(left.worked / left.progress.done))} a part so far` : ''}</div>`;
     } else if (t.status === 'paused') {
       line = html`<div class="status-line"><span class="dot hollow" aria-hidden="true"></span><span>Paused${at ? ` since ${clockOrDay(at, now)}` : ''}</span>
-        ${isItem || !left || left.minutes === null ? nothing : html`<span class="right">${fmtMinutes(left.minutes)} left</span>`}</div>`;
+        ${isItem || !left || left.minutes === null ? nothing : html`<span class="right"><span data-panel-left title=${leftTitle(est(t))}>${leftWords(left)}</span></span>`}</div>`;
     } else if (isItem) {
       line = html`<div class="status-line"><span class="dot ${ds === 'overdue' ? 'late' : ds === 'today' ? 'risk' : 'hollow'}" aria-hidden="true"></span>
         <span>${statusLabel(t)}${ds === 'overdue' ? html` · <span class="t-late">Overdue</span>` : ds === 'today' ? html` · <span class="t-risk">Due today</span>` : ''}</span></div>`;
@@ -238,8 +238,8 @@ export function cardDetail(ctx) {
       line = html`<div class="status-line"><span class="dot hollow" aria-hidden="true"></span><span>Waiting · ${whereText(state, t, done).split(' · ').slice(1).join(' · ') || 'in line'}</span>
         <span class="right">${fmtMinutes(est(t))}</span></div>`;
     }
-    const progress = running && !isItem ? html`<div class="panel-progress" data-panel-progress>${progressControls(ctx, t)}
-        ${t.partsDone === undefined || t.partsDone === null ? html`<span class="status-note"> Not recorded yet: time left comes from the time worked.</span>` : nothing}</div>` : nothing;
+    // (How time left is worked out is in the time's tooltip; the sentence that was here pushed Comments down, C2B6.)
+    const progress = running && !isItem ? html`<div class="panel-progress" data-panel-progress>${progressControls(ctx, t)}</div>` : nothing;
     // Finish or reopen: the admin for any card; a team member for their own. A team member's waiting machine job
     // hasn't been started, so it asks first, naming the job.
     let actions = nothing;
@@ -249,10 +249,19 @@ export function cardDetail(ctx) {
     } else if (admin) {
       const next = t.status === 'in_progress' ? ['paused', 'Pause', 'pause'] : t.status === 'paused' ? ['in_progress', 'Resume', 'play'] : ['in_progress', 'Start', 'play'];
       // Waiting work: Start is what comes next, so it is the primary button; on running or paused work it is Mark complete (A4).
+      // But when the machine is already running a job, or this one isn't first in line, Start is the quiet button and asks
+      // first, naming the running job and this job's place (C2A2).
       const startFirst = t.status === 'waiting';
+      const warn = startFirst ? startWarning(state, t) : null;
       const completeBtn = html`<button class="btn ${startFirst ? 'ghost' : 'primary'}" data-detail-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check')} Mark complete</button>`;
-      const statusBtn = html`<button class="btn ${startFirst ? 'primary' : 'ghost'}" data-detail-status=${next[0]} @click=${() => run(app.setStatus(t.id, next[0]))}>${ico(next[2])} ${next[1]}</button>`;
-      actions = startFirst ? html`${statusBtn}${completeBtn}` : html`${completeBtn}${statusBtn}`;
+      const statusBtn = html`<button class="btn ${startFirst && !warn ? 'primary' : 'ghost'}" data-detail-status=${next[0]} ?data-start-asks=${Boolean(warn)}
+        @click=${() => { if (warn) { c.confirmStart = true; draw(); } else run(app.setStatus(t.id, next[0])); }}>${ico(next[2])} ${next[1]}${warn ? '…' : ''}</button>`;
+      if (warn && c.confirmStart) {
+        actions = html`<div class="confirm start-confirm" role="alertdialog" aria-label=${`Start ${name}?`} data-confirm-id=${`start-${t.id}`} data-return-to="data-detail-status" data-start-confirm>
+          <span>Start <strong>${name}</strong> now? ${warn}</span>
+          <span class="my-actions"><button class="btn small primary" data-start-yes @click=${() => { c.confirmStart = false; run(app.setStatus(t.id, 'in_progress')); }}>${ico('play')} Start anyway</button>
+            <button class="btn small" data-start-no data-confirm-cancel @click=${() => { c.confirmStart = false; draw(); }}>Cancel</button></span></div>`;
+      } else actions = startFirst ? html`${statusBtn}${completeBtn}` : html`${completeBtn}${statusBtn}`;
     } else if (app.role === 'team' && mine) {
       const where = whereText(state, t, done);
       if (!isItem && t.status === 'waiting') {
@@ -263,10 +272,14 @@ export function cardDetail(ctx) {
                 <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`
           : html`<button class="btn small ghost" data-detail-complete data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${ico('check')} Mark complete…</button>`;
       } else {
-        actions = html`<button class="btn primary" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
+        // Paused: finishing it is not the next step, so Mark complete is not the big button (C2B1).
+        actions = html`<button class="btn ${t.status === 'paused' && !isItem ? 'ghost' : 'primary'}" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
       }
     }
-    return html`<div class="block status-block" data-status-block>${line}${progress}
+    // A team member can't start or pause a machine job (the admin does): say so plainly on waiting and paused work (C2B1).
+    const leadNote = app.role === 'team' && !isItem && !done.done && (t.status === 'waiting' || t.status === 'paused')
+      ? html`<p class="lead-note" data-lead-starts>${LEAD_STARTS}</p>` : nothing;
+    return html`<div class="block status-block" data-status-block>${line}${progress}${leadNote}
       ${actions === nothing ? nothing : html`<div class="detail-actions actions-row">${actions}</div>`}</div>`;
   };
 
@@ -301,14 +314,15 @@ export function cardDetail(ctx) {
     ? nothing
     : t.neededBy && expected ? html`<span class="dnote">· on track, expected ${sameDay(expected, now) ? 'today' : fmtDay(expected, { weekday: true })}</span>` : nothing;
   const dateShown = (v) => (v ? fmtDay(new Date(`${v}T12:00:00`), { weekday: true, year: new Date(`${v}T12:00:00`).getFullYear() !== now.getFullYear() }) : null);
-  const neededRow = isItem ? nothing : html`<dt>Needed by ${hint(NEEDED_HINT, 'data-needed-hint')}</dt><dd>${can('neededBy')
+  // Read-only and empty: left out, so Comments aren't pushed below the fold by a column of dashes (C2B6).
+  const neededRow = isItem || (!can('neededBy') && !t.neededBy) ? nothing : html`<dt>Needed by ${hint(NEEDED_HINT, 'data-needed-hint')}</dt><dd>${can('neededBy')
     ? html`<div class="dd edit date"><span class=${t.neededBy ? 'val' : 'ph'}>${dateShown(t.neededBy) || 'Add a date'}</span> ${neededNote}
         <input type="date" class="due-input dd-input" name="neededBy" aria-label="Needed by" min=${DUE_MIN} max=${DUE_MAX} .value=${t.neededBy || ''}
           @pointerdown=${openPickerOnTouch} @blur=${(e) => saveNeeded(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveNeeded(e.target); }}></div>
       ${riskLine}
       ${c.neededError ? html`<span class="form-error" role="alert" data-needed-error>Couldn't read that date, so it was not changed. Pick it from the calendar.</span>` : nothing}`
     : html`<div class="dd"><span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span> ${neededNote}</div>${riskLine}`}</dd>`;
-  const requestedRow = isItem ? nothing : html`<dt>Requested by</dt><dd>${can('requestedBy')
+  const requestedRow = isItem || (!can('requestedBy') && !t.requestedBy) ? nothing : html`<dt>Requested by</dt><dd>${can('requestedBy')
     ? html`<div class="dd edit text"><input name="requestedBy" class="requested-input dd-input" aria-label="Requested by" placeholder="Add who asked (engineer, customer, production)" .value=${t.requestedBy || ''}
         @blur=${(e) => saveRequested(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveRequested(e.target); }}></div>`
     : html`<div class="dd"><span data-requested-readonly>${t.requestedBy || '—'}</span></div>`}</dd>`;
@@ -349,6 +363,66 @@ export function cardDetail(ctx) {
         : html`<button class="btn small danger" data-confirm-delete @click=${() => { ui.card = null; run(app.deleteTask(t.id)); }}>Delete task</button>
           <button class="btn small" data-confirm-cancel @click=${() => { c.confirmDelete = false; draw(); }}>Cancel</button>`}</span></div>` : nothing;
 
+  // ---- the sections under the fields. For a team member Comments come first (what they use most on a shared tablet), and
+  // an empty description they can't change is left out, so Comments aren't pushed below the fold (C2B6). ----
+  const teamOrder = !admin;
+  const descBlock = () => (!t.description && !can('description') && !conflicts.length ? nothing : html`
+        <section class="block detail-block">
+          <div class="bh panel-head"><h3>Description</h3>
+            ${can('description') && !c.editing && t.description ? html`<button class="link small-link" data-edit-desc @click=${() => { c.editing = true; c.draft = t.description || ''; c.base = t.descriptionRev ?? null; draw(); }}>${ico('edit', 14)} Edit</button>` : nothing}</div>
+          ${conflicts.length ? html`<div class="note missing" data-desc-conflict>
+            <strong>${nameOf(state, conflicts.at(-1).by)} and ${nameOf(state, t.descriptionBy)} edited this at the same time (${stamp(t.descriptionAt)}) — choose what to keep</strong>
+            <div class="versions">
+              <div><span class="label">Current</span><pre>${t.description}</pre></div>
+              ${conflicts.map((v) => html`<div><span class="label">${nameOf(state, v.by)}'s version</span><pre>${v.text}</pre>
+                ${can('description') ? html`<button class="btn small" data-keep-other @click=${() => run(app.resolveDescription(t.id, v.text))}>Keep this one</button>` : nothing}</div>`)}
+            </div>
+            ${can('description') ? html`<div class="controls"><button class="btn small" data-keep-current @click=${() => run(app.resolveDescription(t.id, t.description))}>Keep current</button>
+              <button class="btn small" data-merge @click=${() => { c.editing = true; c.merging = true; c.base = t.descriptionRev ?? null; c.draft = [t.description, ...conflicts.map((v) => v.text)].join('\n\n'); draw(); }}>Merge…</button></div>` : nothing}
+          </div>` : nothing}
+          ${c.editing ? html`
+            ${changedUnderneath ? html`<p class="form-error" data-changed-underneath>Someone else just changed this description. Saving keeps both versions so you can choose.</p>` : nothing}
+            <textarea name="description" rows="5" aria-label="Description" .value=${live(c.draft)} @input=${(e) => { c.draft = e.target.value; }}></textarea>
+            <div class="actions"><button class="btn ghost" @click=${() => { c.editing = false; c.merging = false; draw(); }}>Cancel</button><button class="btn primary" data-save-desc @click=${saveDesc}>Save</button></div>`
+          : t.description ? html`<p class="desc" data-desc>${t.description}</p>`
+            : can('description') ? html`<button class="desc-add ph" data-edit-desc data-desc @click=${() => { c.editing = true; c.draft = ''; c.base = t.descriptionRev ?? null; draw(); }}>Add a description…</button>`
+              : html`<p class="desc" data-desc><span class="muted">No description.</span></p>`}
+        </section>
+
+`);
+  const filesBlock = () => html`${filesSection(ctx, {
+          holder: t, panel: c, canEdit: canEditLinks(t, who),
+          onAdd: (link) => app.addLink(t.id, link), onRemove: (linkId) => app.removeLink(t.id, linkId),
+        })}`;
+  const activityBlock = () => html`${(t.dueLog || []).length ? html`<section class="block detail-block"><div class="bh"><h3>Activity</h3></div>
+          <ul class="activity">${t.dueLog.map((e) => html`<li>${stamp(e.at)} · ${nameOf(state, e.by)} changed the due date from ${e.from ? dateLabel(e.from) : 'none'} to ${e.to ? dateLabel(e.to) : 'none'}</li>`)}</ul></section>` : nothing}`;
+  const commentsBlock = () => html`
+        <section class="block detail-block">
+          <div class="bh"><h3>Comments${comments.length ? html` · <span data-panel-comment-count>${comments.length}</span>` : nothing}</h3></div>
+          <div class="comments">${comments.map((x) => html`<div class="comment cm" data-comment=${x.id}>${avatar(state, x.by)}
+            <div class="cm-body"><div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}${x.editedAt ? ' · edited' : ''}</span>
+              ${x.by === state.me.userId ? html`<button class="link-btn" data-edit-comment @click=${() => { c.editComment = { id: x.id, text: x.text }; draw(); }}>Edit</button>` : nothing}
+              ${x.by === state.me.userId || admin
+                ? (c.confirmDeleteComment === x.id
+                  ? html`<span class="confirm" role="alertdialog" aria-label="Delete this comment?" data-confirm-id=${`delete-comment-${x.id}`} data-return-to="data-delete-comment" data-delete-comment-confirm>Delete this comment?
+                      <button class="btn small danger" data-confirm-delete-comment @click=${() => { c.confirmDeleteComment = null; run(app.deleteComment(x.id)); }}>Delete</button>
+                      <button class="btn small" data-cancel-delete-comment data-confirm-cancel @click=${() => { c.confirmDeleteComment = null; draw(); }}>Cancel</button></span>`
+                  : html`<button class="link-btn" data-delete-comment @click=${() => { c.confirmDeleteComment = x.id; draw(); }}>Delete</button>`)
+                : nothing}</div>
+            ${c.editComment && c.editComment.id === x.id
+              ? html`<textarea rows="3" name="editComment" aria-label="Edit comment" .value=${live(c.editComment.text)} @input=${(e) => { c.editComment.text = e.target.value; }}></textarea>
+                <div class="actions"><button class="btn small" @click=${() => { c.editComment = null; draw(); }}>Cancel</button>
+                  <button class="btn small primary" data-save-comment @click=${() => { const { id, text } = c.editComment; c.editComment = null; run(app.editComment(id, text)); }}>Save</button></div>`
+              : html`<p>${x.text}</p>`}</div>
+          </div>`)}
+          ${comments.length ? nothing : html`<p class="empty">No comments yet.</p>`}</div>
+          ${state.me.userId ? html`<textarea class="compose" name="comment" rows="2" aria-label="Add a comment" placeholder="Add a comment…" .value=${live(draft)} @input=${(e) => { const had = Boolean(draft.trim()); setDraft(e.target.value); if (had !== Boolean(e.target.value.trim()) || c.keepOpenNote) { c.keepOpenNote = false; draw(); } }}></textarea>
+            <div class="actions"><button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
+            : html`<div class="controls" data-need-who><span class="status-note">To comment, first choose who you are.${draft ? ' What you typed is kept.' : ''}</span>
+                <button class="btn small primary" data-choose-who @click=${() => ctx.whoSwitch()}>Choose who you are</button></div>`}
+        </section>
+`;
+
   return html`<div class="overlay drawer-overlay" @click=${backdrop}>
     <div class="dialog drawer" role="dialog" aria-modal="true" aria-labelledby="card-title" data-dialog="card">
       <div class="dh">
@@ -375,60 +449,7 @@ export function cardDetail(ctx) {
           ${statusRow}${assignRow}${machineRow}${jobRow}${neededRow}${requestedRow}${dueRow}${urgentRow}${repeatRow}${completedRow}
         </dl></div>
 
-        <section class="block detail-block">
-          <div class="bh panel-head"><h3>Description</h3>
-            ${can('description') && !c.editing && t.description ? html`<button class="link small-link" data-edit-desc @click=${() => { c.editing = true; c.draft = t.description || ''; c.base = t.descriptionRev ?? null; draw(); }}>${ico('edit', 14)} Edit</button>` : nothing}</div>
-          ${conflicts.length ? html`<div class="note missing" data-desc-conflict>
-            <strong>${nameOf(state, conflicts.at(-1).by)} and ${nameOf(state, t.descriptionBy)} edited this at the same time (${stamp(t.descriptionAt)}) — choose what to keep</strong>
-            <div class="versions">
-              <div><span class="label">Current</span><pre>${t.description}</pre></div>
-              ${conflicts.map((v) => html`<div><span class="label">${nameOf(state, v.by)}'s version</span><pre>${v.text}</pre>
-                ${can('description') ? html`<button class="btn small" data-keep-other @click=${() => run(app.resolveDescription(t.id, v.text))}>Keep this one</button>` : nothing}</div>`)}
-            </div>
-            ${can('description') ? html`<div class="controls"><button class="btn small" data-keep-current @click=${() => run(app.resolveDescription(t.id, t.description))}>Keep current</button>
-              <button class="btn small" data-merge @click=${() => { c.editing = true; c.merging = true; c.base = t.descriptionRev ?? null; c.draft = [t.description, ...conflicts.map((v) => v.text)].join('\n\n'); draw(); }}>Merge…</button></div>` : nothing}
-          </div>` : nothing}
-          ${c.editing ? html`
-            ${changedUnderneath ? html`<p class="form-error" data-changed-underneath>Someone else just changed this description. Saving keeps both versions so you can choose.</p>` : nothing}
-            <textarea name="description" rows="5" aria-label="Description" .value=${live(c.draft)} @input=${(e) => { c.draft = e.target.value; }}></textarea>
-            <div class="actions"><button class="btn ghost" @click=${() => { c.editing = false; c.merging = false; draw(); }}>Cancel</button><button class="btn primary" data-save-desc @click=${saveDesc}>Save</button></div>`
-          : t.description ? html`<p class="desc" data-desc>${t.description}</p>`
-            : can('description') ? html`<button class="desc-add ph" data-edit-desc data-desc @click=${() => { c.editing = true; c.draft = ''; c.base = t.descriptionRev ?? null; draw(); }}>Add a description…</button>`
-              : html`<p class="desc" data-desc><span class="muted">No description.</span></p>`}
-        </section>
-
-        ${filesSection(ctx, {
-          holder: t, panel: c, canEdit: canEditLinks(t, who),
-          onAdd: (link) => app.addLink(t.id, link), onRemove: (linkId) => app.removeLink(t.id, linkId),
-        })}
-
-        ${(t.dueLog || []).length ? html`<section class="block detail-block"><div class="bh"><h3>Activity</h3></div>
-          <ul class="activity">${t.dueLog.map((e) => html`<li>${stamp(e.at)} · ${nameOf(state, e.by)} changed the due date from ${e.from ? dateLabel(e.from) : 'none'} to ${e.to ? dateLabel(e.to) : 'none'}</li>`)}</ul></section>` : nothing}
-
-        <section class="block detail-block">
-          <div class="bh"><h3>Comments${comments.length ? html` · <span data-panel-comment-count>${comments.length}</span>` : nothing}</h3></div>
-          <div class="comments">${comments.map((x) => html`<div class="comment cm" data-comment=${x.id}>${avatar(state, x.by)}
-            <div class="cm-body"><div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}${x.editedAt ? ' · edited' : ''}</span>
-              ${x.by === state.me.userId ? html`<button class="link-btn" data-edit-comment @click=${() => { c.editComment = { id: x.id, text: x.text }; draw(); }}>Edit</button>` : nothing}
-              ${x.by === state.me.userId || admin
-                ? (c.confirmDeleteComment === x.id
-                  ? html`<span class="confirm" role="alertdialog" aria-label="Delete this comment?" data-confirm-id=${`delete-comment-${x.id}`} data-return-to="data-delete-comment" data-delete-comment-confirm>Delete this comment?
-                      <button class="btn small danger" data-confirm-delete-comment @click=${() => { c.confirmDeleteComment = null; run(app.deleteComment(x.id)); }}>Delete</button>
-                      <button class="btn small" data-cancel-delete-comment data-confirm-cancel @click=${() => { c.confirmDeleteComment = null; draw(); }}>Cancel</button></span>`
-                  : html`<button class="link-btn" data-delete-comment @click=${() => { c.confirmDeleteComment = x.id; draw(); }}>Delete</button>`)
-                : nothing}</div>
-            ${c.editComment && c.editComment.id === x.id
-              ? html`<textarea rows="3" name="editComment" aria-label="Edit comment" .value=${live(c.editComment.text)} @input=${(e) => { c.editComment.text = e.target.value; }}></textarea>
-                <div class="actions"><button class="btn small" @click=${() => { c.editComment = null; draw(); }}>Cancel</button>
-                  <button class="btn small primary" data-save-comment @click=${() => { const { id, text } = c.editComment; c.editComment = null; run(app.editComment(id, text)); }}>Save</button></div>`
-              : html`<p>${x.text}</p>`}</div>
-          </div>`)}
-          ${comments.length ? nothing : html`<p class="empty">No comments yet.</p>`}</div>
-          ${state.me.userId ? html`<textarea class="compose" name="comment" rows="2" aria-label="Add a comment" placeholder="Add a comment…" .value=${live(draft)} @input=${(e) => { const had = Boolean(draft.trim()); setDraft(e.target.value); if (had !== Boolean(e.target.value.trim()) || c.keepOpenNote) { c.keepOpenNote = false; draw(); } }}></textarea>
-            <div class="actions"><button class="btn primary small" data-add-comment ?disabled=${c.posting} @click=${addComment}>Add comment</button></div>`
-            : html`<div class="controls" data-need-who><span class="status-note">To comment, first choose who you are.${draft ? ' What you typed is kept.' : ''}</span>
-                <button class="btn small primary" data-choose-who @click=${() => ctx.whoSwitch()}>Choose who you are</button></div>`}
-        </section>
+        ${teamOrder ? html`${commentsBlock()}${descBlock()}${filesBlock()}${activityBlock()}` : html`${descBlock()}${filesBlock()}${activityBlock()}${commentsBlock()}`}
       </div>
     </div></div>`;
 }

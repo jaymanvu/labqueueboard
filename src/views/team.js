@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, LEFT_TITLE, panelOpen, avatar, clipCount, bigOver } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER, LEAD_STARTS } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { repeatLabel } from '../core/repeat.js';
@@ -59,8 +59,42 @@ function myFlag(state, t, risk, today) {
   return nothing;
 }
 
-/** "New" (a comment or newly assigned since you last opened it): a small dot, named for screen readers. */
-const newDot = (on) => (on ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing);
+/**
+ * "New" (a comment or newly assigned since you last opened it): a small word, named for screen readers. Never on running
+ * or paused work (C2B5): that is already in front of the person. data-seen-id lets the view clear it once the row has been
+ * on screen for a few seconds (seenWatch).
+ */
+const newDot = (on, t) => (on && t.status !== 'in_progress' && t.status !== 'paused'
+  ? html`<span class="new-label" data-unread data-seen-id=${t.id} title="A new comment, or given to you, in the last two days">New</span>` : nothing);
+
+/** "New" clears once its row has been on screen in My tasks for this long (per person, C2B5). */
+export const SEEN_AFTER_MS = 3000;
+const seenSince = new Map();
+let seenTimer = null;
+/**
+ * While My tasks shows rows marked New: every second, note which are on screen (not under a dialog); one that has been in
+ * sight for SEEN_AFTER_MS is marked seen for the person using the PC (seen/<person>), so New goes away for them only.
+ */
+function watchSeen(app) {
+  if (seenTimer || typeof document === 'undefined' || typeof setInterval !== 'function') return;
+  seenTimer = setInterval(() => {
+    const me = app.state.me.userId;
+    const els = [...document.querySelectorAll('[data-my-tasks] [data-seen-id]')];
+    if (!me || !els.length) { seenSince.clear(); clearInterval(seenTimer); seenTimer = null; return; }
+    if (document.querySelector('[data-dialog]')) return;
+    const at = Date.now();
+    const keep = new Set();
+    for (const el of els) {
+      const r = el.getBoundingClientRect();
+      if (!r.width || r.bottom <= 0 || r.top >= innerHeight) continue;
+      const key = `${me}|${el.dataset.seenId}`;
+      keep.add(key);
+      if (!seenSince.has(key)) seenSince.set(key, at);
+      else if (at - seenSince.get(key) >= SEEN_AFTER_MS) { seenSince.delete(key); app.markSeen(el.dataset.seenId).catch(() => {}); }
+    }
+    for (const k of [...seenSince.keys()]) if (!keep.has(k)) seenSince.delete(k);
+  }, 1000);
+}
 
 /** Team member page: who's using this PC, My tasks (Running now, Needs attention, Up next, Done today) or the whole board. */
 export function teamView(ctx, { previewAs = null } = {}) {
@@ -96,6 +130,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
   const open = (t) => { ui.card = { id: t.id }; draw(); };
   const view = ui.teamView === 'board' ? 'board' : 'mine';
   const nOpen = mine.filter((x) => !x.done.done).length;
+  if (!preview && me && view === 'mine' && !ui.teamCal) setTimeout(() => watchSeen(app), 0);
 
   // ---- one card or row ----
   const completed = (t, done, sec, group) => html`<div class="completed"><span>Completed at ${fmtClock(new Date(done.at))}</span>
@@ -104,23 +139,30 @@ export function teamView(ctx, { previewAs = null } = {}) {
   const nowCard = ({ t, done, where }, group, sec) => {
     const name = cardTitle(state, t);
     const left = timeLeft(t, est(t), now, state.downtime, state.hours);
-    const words = done.done ? null : leftText(left);
     const running = t.status === 'in_progress';
     const stopped = running && left && left.stopped;
-    const head = done.done ? where : running ? `Running now on ${t.machine}` : `Paused on ${t.machine}`;
+    // Stopped while the machine is down: the head says so once ("Stopped on CMM"), the red box below says why, and the
+    // time is only the time (C2B4: it used to say "Running now", "Stopped — machine down" and the down line).
+    const words = done.done ? null : running ? (stopped ? (left.minutes === null ? '' : leftWords(left)) : leftText(left)) : pausedText(left);
+    const head = done.done ? where : stopped ? `Stopped on ${t.machine}` : running ? `Running now on ${t.machine}` : `Paused on ${t.machine}`;
     const subParts = [`${t.parts} parts`, reasonText(t), t.neededBy ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean).join(' · ');
+    const big = !done.done && bigOver(left, est(t));
+    // The quiet over note: whenever the board shows this job as over (amber), My tasks says so too (C2B2).
+    const note = big ? `More than ${BIG_OVER}× its ${fmtMinutes(est(t))} estimate` : '';
     return html`<article class="tcard ${done.done ? 'finished' : running ? (stopped ? 'stopped' : 'run') : 'paused'}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
-      <div class="tc-where"><span class="dot ${done.done ? 'done' : stopped ? 'late' : running ? 'run' : 'hollow'}" aria-hidden="true"></span><span class="status-note"><strong>${head}</strong></span>
-        <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}${newDot(!preview && app.isUnread(t.id) && !done.done)}</div>
+      <div class="tc-where"><span class="dot ${done.done ? 'done' : stopped ? 'late' : running ? 'run' : 'hollow'}" aria-hidden="true"></span><span class="status-note"><strong class=${stopped ? 't-late' : ''} data-my-head>${head}</strong></span>
+        <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
       <div class="t1"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${name}</button>
-        ${words ? html`<span class="left run-left ${stopped ? 'stopped' : left.over ? 'overrun' : ''}" ?data-stopped=${Boolean(stopped)} data-left title=${LEFT_TITLE}>${words}</span>`
-          : !running && !done.done ? html`<span class="left muted-left">${fmtMinutes(est(t))}</span>` : nothing}</div>
+        ${words ? html`<span class="left run-left ${stopped ? 'stopped' : ''} ${running ? '' : 'muted-left'}" ?data-stopped=${Boolean(stopped)} data-left title=${leftTitle(est(t))}>${words}</span>` : nothing}</div>
       <div class="sub card-sub">${subParts}${clipCount(t, ctx)}</div>
+      ${note ? html`<div class="over-quiet" data-over-note>${note}</div>` : nothing}
       ${!done.done && running ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
       ${done.done ? nothing : machineDownNote(state, f, t, now)}
+      ${!done.done && !running && !preview ? html`<p class="lead-note" data-lead-starts>${LEAD_STARTS}</p>` : nothing}
       ${done.done ? completed(t, done, sec, group)
         : preview ? nothing
-          : html`<div class="tact"><button class="tb primary complete" data-complete aria-label=${`Mark ${name} complete`} @click=${() => { ui.confirmComplete = null; place(t.id, group, sec); run(app.completeOwn(t.id)); }}>${ico('check', 18)} Mark complete</button>${details(t, true)}</div>`}
+          // On a paused job Mark complete is not the big button: the job is on hold, finishing it is not the next step (C2B1).
+          : html`<div class="tact"><button class="tb ${running ? 'primary' : ''} complete" data-complete aria-label=${`Mark ${name} complete`} @click=${() => { ui.confirmComplete = null; place(t.id, group, sec); run(app.completeOwn(t.id)); }}>${ico('check', 18)} Mark complete</button>${details(t, true)}</div>`}
     </article>`;
   };
   const row = ({ t, done, where }, group, sec) => {
@@ -134,7 +176,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     // completed from its panel, which asks first.
     const oneTap = item || t.status !== 'waiting';
     return html`<article class="trow ${done.done ? 'finished' : ''}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
-      <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${name}</button>${newDot(!preview && app.isUnread(t.id) && !done.done)}</div>
+      <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${name}</button>${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
         <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t, ctx)}</div>
         <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span></div>
       <div class="rside">${done.done ? nothing : myFlag(state, t, risk, today)}
@@ -189,7 +231,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
         'sep',
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },
         { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
-      ], { cls: 'me-menu', label: 'This PC' })}</span>`
+      ], { cls: 'me-menu', label: 'This PC' })}</span>
+      <button class="tb switch-now" data-switch-now aria-label=${`Not ${me_.label}? Switch person`} @click=${() => ctx.whoSwitch()}>Not you? Switch</button>`
     : html`<button class="tb primary who-bar" data-who-switch @click=${ctx.whoSwitch}>${ico('user', 18)} Who are you?</button>
       <button class="tb" data-open-pc aria-label="This PC" title="This PC" @click=${ctx.openPcMenu}>${ico('pc', 18)}</button>`;
 
@@ -207,14 +250,14 @@ export function teamView(ctx, { previewAs = null } = {}) {
   // ---- the whole board, read-only: the admin board's quiet rows (B2) ----
   const isMineRow = (t) => Boolean(me) && t.assignee === me;
   const whoMark = (t) => html`<span class="who-mark ${isMineRow(t) ? 'is-me' : ''}">${avatar(state, t.assignee)}${isMineRow(t) ? html`<span class="sr-only"> (you)</span>` : nothing}</span>`;
-  const boardFlag = (t, over = false) => {
+  const boardFlag = (t) => {
     const r = risks.get(t.id);
     if (r) return riskChip(r);
     if (t.urgent) return html`<span class="flag urgent">Urgent</span>`;
     const ds = dueState(t, today, state.completions);
     if (ds === 'overdue') return html`<span class="flag late overdue-text" data-row-overdue>Overdue</span>`;
     if (ds === 'today') return html`<span class="flag due">Due today</span>`;
-    return over ? html`<span class="flag risk" data-big-over>Over</span>` : nothing;
+    return nothing;
   };
   const boardMachineRows = (q) => {
     const active = q.filter((t) => t.status !== 'waiting');
@@ -223,12 +266,14 @@ export function teamView(ctx, { previewAs = null } = {}) {
       const left = timeLeft(t, est(t), now, state.downtime, state.hours);
       const running = t.status === 'in_progress';
       const stopped = running && left.stopped;
-      const words = running ? (leftText(left) || 'Running') : `Paused${left.minutes === null ? '' : ` · ${fmtMinutes(left.minutes)} left`}`;
+      const words = running ? (leftText(left) || 'Running') : pausedText(left);
+      const big = bigOver(left, est(t));
+      const note = overNote(left, est(t));
       return html`<div class="mini-row nrow ${running ? (stopped ? 'stopped' : 'running') : 'paused'} ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
         <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
-          <div class="meta"><span class="sr-only">${STATUS_LABEL[t.status]} · </span><span class=${stopped ? 't-late' : ''} data-left>${words}</span></div>
+          <div class="meta"><span class="sr-only">${STATUS_LABEL[t.status]} · </span><span class="${stopped ? 't-late' : ''} ${big ? 'bigover' : ''}" ?data-big-over=${big} data-left title=${leftTitle(est(t))}>${words}${note ? html`<span class="over-note" data-over-note> · ${note}</span>` : nothing}</span></div>
           ${running ? progressBar(t, { words: false }) : nothing}</div>
-        <div class="rside">${boardFlag(t, bigOver(left, est(t)))}${whoMark(t)}</div></div>`;
+        <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
     };
     const waitRow = (t, i) => html`<div class="mini-row wrow ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
         <span class="pos" aria-hidden="true">${i + 1}</span>

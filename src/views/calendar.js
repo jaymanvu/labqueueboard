@@ -8,7 +8,7 @@ import {
   fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
-import { nameOf, hours, hoursLeft, leftText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts } from './shared.js';
+import { nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts } from './shared.js';
 import { progressOf } from '../core/estimate.js';
 import { ico } from './icons.js';
 import { riskText, riskLabel } from '../core/risk.js';
@@ -24,7 +24,8 @@ const LANE_H = 76;
 const BIG_LANE_H = 132;
 const MARK_H = 24;
 const NORMAL_SPAN = { start: 480, end: 990 };
-const DAY_LETTER = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+/** Short weekday names above the days ("Mon 7"), never one letter, which can't tell Tue from Thu (C2A11). */
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const RUN_MIN_W = 24; // a running task is always at least this wide, so it can be seen and clicked
 const LABEL_MIN_W = 30; // a block (or each day's piece of one) at least this wide shows its job number
 
@@ -314,7 +315,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   // starts after it, so it stays readable.
   const coverOf = (fm) => Math.max(0, ...fm.blocks.filter((b) => b.running && !b.noEstimate && (b.segments.length || b.start) && !(onlyMine && !isMine(b.task)))
     .map((b) => x(b.segments.length ? b.segments[0].start : b.start) + RUN_MIN_W));
-  const block = (b, m, cover = 0) => {
+  const block = (b, m, cover = 0, lane = { runRight: 0 }) => {
     const t = b.task;
     if (onlyMine && !isMine(t)) return nothing;
     // Down with no back time: nothing after that point can be placed (the lane says so instead).
@@ -322,7 +323,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     const job = state.jobs.get(t.jobNumber);
     const cls = t.status === 'in_progress' ? 'in_progress' : t.status === 'paused' ? 'paused' : t.urgent ? 'urgent' : 'waiting';
     const mine = isMine(t);
-    const running = leftText(b);
+    const running = leftText(b) || (b.paused ? pausedText(b) : null); // paused: "Paused · 24 min left", as everywhere (C2A4)
     const time = b.noEstimate ? 'no estimate' : running || fmtMinutes(b.minutes);
     const risk = risks.get(b.id);
     const prog = progressOf(t);
@@ -332,13 +333,20 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
       const left = x(b.start);
       return html`<button class="cal-block noest${mine ? ' mine' : ''}${riskCls}" data-block=${b.id} data-no-estimate ?data-mine=${mine} data-risk=${risk ? risk.state : ''} title=${tip} style="left:${left - 1}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>?</button>`;
     }
-    // A running task that has used up its estimate has no time left, but it still shows (at now) as a block to click.
-    const segments = b.segments.length ? b.segments : b.running ? [{ start: b.start, end: b.start }] : [];
+    // A running (or paused) task that has used up its estimate has no time left, but it still shows (at now) as a block to
+    // click. Two of them on one machine (Start asks first, but it is allowed) sit side by side, never one over the other.
+    const held = b.running || b.paused;
+    const segments = b.segments.length ? b.segments : held ? [{ start: b.start, end: b.start }] : [];
     return segments.map((s, k) => {
-      const left = x(s.start);
-      const w = Math.max(b.running && k === 0 ? RUN_MIN_W : 4, x(s.end) - left);
+      let left = x(s.start);
+      let w = Math.max(held && k === 0 ? RUN_MIN_W : 4, x(s.end) - left);
+      if (held && k === 0) {
+        if (left < lane.runRight) { const shift = lane.runRight - left; left += shift; w = Math.max(RUN_MIN_W, w - shift); }
+        lane.runRight = left + w;
+      }
       // Each day's piece of a job that runs over several days carries the label, when it is wide enough.
-      const pad = !b.running && left < cover ? cover - left + 3 : 0;
+      const covered = Math.max(cover, lane.runRight);
+      const pad = !held && left < covered ? covered - left + 3 : 0;
       const label = w - pad >= LABEL_MIN_W || (onlyMine && w - pad >= 12);
       const vlabel = label && w - pad < LABEL_MIN_W;
       return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
@@ -382,7 +390,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           const notes = d.changes.map((c) => `${machinesLabel(c.machines)}: ${changeHoursLabel(c)}${c.note ? ` — ${c.note}` : ''}`).join('\n');
           return html`<div class="cal-date ${d.span ? '' : 'off'} ${d.changes.length ? 'changed' : ''} ${d.date === f.start ? 'today' : ''}" data-day=${d.date}
               ?data-changed=${d.changes.length > 0} title=${notes ? `${fmtDay(d.date)}\n${notes}` : fmtDay(d.date)} style="left:${i * W}px;width:${W}px">
-            <span class="cal-dnum">${W >= 60 ? `${DAY_LETTER[d.dow]} ` : ''}${Number(d.date.slice(8))}</span>
+            <span class="cal-dnum">${W >= 60 ? `${DAY_SHORT[d.dow]} ` : ''}${Number(d.date.slice(8))}</span>
             ${d.changes.length && W >= 60 ? html`<span class="cal-note" data-day-note>${d.changes.map((c) => c.note || changeHoursLabel(c)).join(' · ')}</span>` : nothing}
           </div>`;
         })}</div>
@@ -396,7 +404,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
             const words = w.start <= now ? downText(w.entry, now) : plannedText(w.entry, now);
             return html`<div class="cal-down" data-down-window=${w.entry.id} title=${words} style="left:${left}px;width:${right - left}px">${right - left >= 90 ? html`<span>${w.end ? w.entry.reason === 'Other' ? 'Down' : `Down · ${w.entry.reason}` : 'Down — no back time'}</span>` : nothing}</div>`;
           })}
-          ${((cover) => fm.blocks.map((b) => block(b, m, cover)))(coverOf(fm))}
+          ${((cover, lane) => fm.blocks.map((b) => block(b, m, cover, lane)))(coverOf(fm), { runRight: 0 })}
         </div>`)}
         ${big ? nothing : html`<div class="cal-lane tl" data-lane=${TASK_LIST} style="height:${tlH}px">
           ${dayCells((d) => d.span)}
@@ -422,7 +430,7 @@ function machineTable(ctx, f, m, { me, onlyMine, risks }) {
     <thead><tr><th>#</th><th>Task</th><th>Assigned</th><th>Estimate</th><th>Expected start</th><th>Expected finish</th></tr></thead>
     <tbody>${rows.map(({ b, i }) => {
       const t = b.task;
-      const running = leftText(b);
+      const running = leftText(b) || (b.paused ? pausedText(b) : null);
       return html`<tr data-cal-row=${t.id} class=${isMine(t) ? 'mine' : ''} ?data-mine=${isMine(t)}>
         <td>${i + 1}</td>
         <td><button class="card-open" @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleOf(state, t)}</strong></button>

@@ -166,7 +166,10 @@ tests['r2 #17: finished cards and the next repeat I made by finishing one are no
   // Clarity round 1 (B8): only news from the last two days is New, and the sample comment on l1 is from 21 Nov: add a fresh one.
   await page.evaluate(() => window.__fake.write('set', 'comments/kfresh', { taskId: 'l1', by: 'lead', at: '2026-12-02T09:00:00Z', text: 'Booked for Friday', editedAt: null }));
   await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
-  assert.equal(await page.locator('[data-my="q1"] [data-unread]').count(), 1, 'the lead gave Alex q1');
+  // Clarity round 2 (C2B5): running and paused work never says New (it is already in front of the person), so the
+  // "given to me" New is checked on q3, which the lead gave Alex and is waiting (was q1, which is running).
+  assert.equal(await page.locator('[data-my="q1"] [data-unread]').count(), 0, 'running: no New');
+  assert.equal(await page.locator('[data-my="q3"] [data-unread]').count(), 1, 'the lead gave Alex q3');
   assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1);
   await page.click('[data-my="q1"] [data-complete]');
   await page.waitForSelector('[data-my="q1"] [data-undo]');

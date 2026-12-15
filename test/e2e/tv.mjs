@@ -7,7 +7,9 @@ export const tests = {
     // r2 #20 (changed): work left, with the running job counted by what is left of it (here: nothing, it is over).
     // r2 #25 (changed): under 10 hours in hours and minutes, like the cards (was "2.2 h left", "3.7 h left").
     assert.equal((await page.locator('[data-col="Atos Q"] [data-hours]').textContent()).trim(), '2 h 12 min left');
-    assert.equal((await page.locator('[data-col="CMM"] [data-hours]').textContent()).trim(), '3 h 43 min left');
+    // Clarity round 2 (C2B3): the sample data has one more running job, m5 on the CMM (on track, 38 min left), so the
+    // CMM's work left is 38 min more (was '3 h 43 min left').
+    assert.equal((await page.locator('[data-col="CMM"] [data-hours]').textContent()).trim(), '4 h 21 min left');
     assert.match(await page.locator('[data-col="Atos Q"] [data-row="q2"]').textContent(), /urgent/i);
     assert.match(await page.locator('[data-col="Atos C"] [data-card="c2"]').textContent(), /Paused since 09:15|Paused/);
     assert.equal(await page.locator('button, input, select, textarea').count(), 0);
@@ -25,7 +27,8 @@ export const tests = {
   'a column that overflows ends with +N more': async ({ open, shot, assert }) => {
     const page = await open({ role: 'tv', extraCmm: '12' }, { width: 1920, height: 1080 });
     const more = page.locator('[data-col="CMM"] [data-more]');
-    assert.match((await more.textContent()).trim(), /^\+\d+ more · \d+\.\d h$/); // and the hidden rows' hours (#20)
+    // and the hidden rows' hours (#20); Clarity round 2 (C2B9): whole hours from 10 h up, never "12.3 h" beside "1 h 48 min".
+    assert.match((await more.textContent()).trim(), /^\+\d+ more · \d+ h$/);
     const box = await page.locator('[data-col="CMM"]').boundingBox();
     assert.ok(box.y + box.height <= 1080, 'CMM column fits on screen');
     await shot(page, 'tv-overflow');
@@ -82,8 +85,11 @@ tests['#20 the 1080p layout is scaled to 1366x768, 1280x720 and 4K screens: ever
       tv: (({ width: w, height: h }) => [Math.round(w), Math.round(h)])(document.querySelector('.tv').getBoundingClientRect()),
       head: document.querySelector('.tv-head h1').getBoundingClientRect().height,
     }));
-    assert.deepEqual(got.rows, [3, 1, 3], `${width}x${height}: all waiting rows`);
-    assert.equal(got.more, 0, `${width}x${height}: nothing hidden`);
+    // Clarity round 2 (C2B3): the sample CMM now has two running jobs (m5, on track, was added), so its third waiting row
+    // goes under "+1 more" on every screen size alike (was [3, 1, 3] with nothing hidden). What this checks is unchanged:
+    // every size shows exactly what a 1080p TV shows.
+    assert.deepEqual(got.rows, [3, 1, 2], `${width}x${height}: the same waiting rows as 1080p`);
+    assert.equal(got.more, 1, `${width}x${height}: only the CMM's last row is hidden`);
     assert.deepEqual(got.page, [width, height], `${width}x${height}: no scrolling`);
     assert.deepEqual(got.tv, [width, height], `${width}x${height}: fills the screen`);
     heads[width] = got.head;
@@ -140,7 +146,8 @@ tests['#25 admin Preview: TV shows the TV\'s 16:9 board scaled to fit, with Back
   assert.ok(tv.width <= 1440 && tv.y + tv.height <= 900, 'fits the window');
   assert.ok(back.y + back.height <= tv.y, 'the button sits above the board, not over it');
   const rows = await page.$$eval('[data-tv-preview] .tv-col', (cols) => cols.map((c) => c.querySelectorAll('.tv-row:not([hidden])').length));
-  assert.deepEqual(rows, [3, 1, 3], 'the same rows as a 1080p TV');
+  // Clarity round 2 (C2B3): [3, 1, 2] since the sample CMM has a second running job (m5); was [3, 1, 3].
+  assert.deepEqual(rows, [3, 1, 2], 'the same rows as a 1080p TV');
   await shot(page, 'admin-preview-tv');
   await page.click('[data-exit-preview]');
   await page.waitForSelector('[data-tab="board"]');
@@ -150,13 +157,21 @@ tests['r2 #20 a running job shows the time left or how far over its estimate it 
   // m1 (CMM, estimate 1 h 10 min) has run since 8:30; at 10:42 it is 1 h 2 min over.
   assert.equal((await page.textContent('[data-card="m1"] [data-left]')).trim(), 'Over by 1 h 2 min');
   assert.match(await page.textContent('[data-card="m1"] .tv-sub'), /est\. 1 h 10 min/);
-  assert.ok(await page.$eval('[data-card="m1"] [data-left]', (e) => e.classList.contains('overrun')), 'amber');
+  // Clarity round 2 (C2A1): amber once it has worked more than 1.5x its estimate (2 h 12 min on 1 h 10 min), and that is
+  // the only "over" marker: no Over chip (the class was 'overrun', given from 1x).
+  assert.ok(await page.$eval('[data-card="m1"] [data-left]', (e) => e.classList.contains('bigover')), 'amber');
+  assert.equal(await page.locator('[data-card="m1"] .chip.bigover, [data-card="m1"] [data-big-over]:not([data-left])').count(), 0, 'no Over chip');
+  // The on-track job (m5, added to the sample data) is not amber.
+  assert.equal((await page.textContent('[data-card="m5"] [data-left]')).trim(), '38 min left');
+  assert.ok(!(await page.$eval('[data-card="m5"] [data-left]', (e) => e.classList.contains('bigover'))), 'on track: not amber');
   // Waiting jobs keep their estimate.
   assert.equal((await page.textContent('[data-row="m3"] .tv-est')).trim(), '1 h 35 min');
   await shot(page, 'tv-running-left');
   // Later in the day a fresh start shows the time left: restart q1 (24 min) now.
   await page.evaluate(() => window.__fake.write('update', 'tasks/q1', { statusLog: [{ status: 'in_progress', at: new Date(Date.now() - 10 * 60000).toISOString(), by: 'lead' }] }));
-  await page.waitForFunction(() => /~14 min left/.test(document.querySelector('[data-card="q1"]').textContent), null, { timeout: 10000 });
+  // Clarity round 2 (C2B2): "~" only on a figure from the rate per part, on every screen; this one is the estimate minus
+  // the time worked, so it has none (was "~14 min left", which only the TV said).
+  await page.waitForFunction(() => /(^|[^~])14 min left/.test(document.querySelector('[data-card="q1"] [data-left]').textContent), null, { timeout: 10000 });
 };
 tests['r2 #20 #21 the TV gives the same hours and Booked until as the Calendar View, and no summed backlog hours'] = async ({ open, assert }) => {
   const tv = await open({ role: 'tv' }, { width: 1920, height: 1080 });
@@ -164,8 +179,10 @@ tests['r2 #20 #21 the TV gives the same hours and Booked until as the Calendar V
   for (const m of ['Atos Q', 'Atos C', 'CMM']) {
     tvSays[m] = [(await tv.textContent(`[data-col="${m}"] [data-hours]`)).trim(), (await tv.textContent(`[data-col="${m}"] [data-booked-until]`)).trim()];
   }
-  assert.deepEqual(tvSays.CMM, ['3 h 43 min left', 'Booked until Wed 2 Dec, 2:25 pm']); // r2 #25: was '3.7 h left'
-  assert.equal((await tv.textContent('.tv-head .sub')).split('·')[0].trim(), '11 tasks queued across 3 machines');
+  // r2 #25: was '3.7 h left'. Clarity round 2 (C2B3): the sample CMM has one more running job (m5, 38 min left), so
+  // 38 min more work and a later Booked until (was '3 h 43 min left', 2:25 pm), and 12 tasks (was 11).
+  assert.deepEqual(tvSays.CMM, ['4 h 21 min left', 'Booked until Wed 2 Dec, 3:03 pm']);
+  assert.equal((await tv.textContent('.tv-head .sub')).split('·')[0].trim(), '12 tasks queued across 3 machines');
   assert.doesNotMatch(await tv.textContent('.tv-head'), /backlog|\d+\.\d h/);
   const admin = await open({ role: 'admin' });
   await admin.click('[data-tab="calendar"]');
@@ -192,8 +209,9 @@ tests['r2 #18 an overdue job hidden under "+N more" is named in the header and c
   assert.equal((await page.textContent('[data-overdue-where]')).trim(), ': 3071 Housing — CMM, 19th');
   // Rows stay in queue order; the overflow line says what is hidden, in red / amber.
   await page.waitForSelector('[data-col="CMM"] [data-more-overdue]');
-  assert.match((await page.textContent('[data-col="CMM"] [data-more]')).trim(), /^\+\d+ more · [\d.]+ h · 1 overdue$/);
-  assert.match((await page.textContent('[data-col="Atos Q"] [data-more]')).trim(), /^\+\d+ more · .+ · 1 due today$/);
+  // Clarity round 2 (C2B7): one hidden flagged job is named on the overflow line (was "· 1 overdue" alone), in whole hours (C2B9).
+  assert.match((await page.textContent('[data-col="CMM"] [data-more]')).trim(), /^\+\d+ more · \d+ h · 1 overdue: 3071 Housing$/);
+  assert.match((await page.textContent('[data-col="Atos Q"] [data-more]')).trim(), /^\+\d+ more · .+ · 1 due today: \d+ \w+$/);
   assert.equal(await page.$eval('[data-more-overdue]', (e) => getComputedStyle(e).color), 'rgb(255, 180, 160)');
   await shot(page, 'tv-hidden-overdue');
 };

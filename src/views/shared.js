@@ -14,10 +14,11 @@ export function liveTasks(state) {
 }
 
 /**
- * Hours of queued work in the same style as the cards ("2 h 35 min") up to 10 hours; longer queues in
- * decimal hours ("31.9 h"), where "141 h 24 min" would be harder to read.
+ * Hours of queued work in the same style as the cards ("2 h 35 min") up to 10 hours; longer queues in whole hours
+ * ("32 h"), where "141 h 24 min" would be harder to read. Whole, not decimal ("31.9 h"), so no screen mixes "31.9 h"
+ * with "1 h 48 min" (C2B9).
  */
-export const hours = (min) => (min < 600 ? _fmtMinutes(min) : `${(min / 60).toFixed(1)} h`);
+export const hours = (min) => (min < 600 ? _fmtMinutes(min) : `${Math.round(min / 60)} h`);
 
 /** 1 -> "1st", 2 -> "2nd", 11 -> "11th", 23 -> "23rd": a place in line. */
 export const ordinal = (n) => `${n}${['th', 'st', 'nd', 'rd'][(n % 100 >> 3) ^ 1 && n % 10] || 'th'}`;
@@ -27,10 +28,11 @@ export const hoursLeft = (min) => `${hours(min)} left`;
 
 /**
  * For a running task (from timeLeft in core/estimate.js) one number, never two: "25 min left", or "over by 1 h 2 min"
- * once it has run past its estimate with no parts done recorded. With parts done recorded the time left comes from
- * the real rate per part, so it says only "5 h 30 min left" (or "over by …" once every part is done). Null for a task
- * that isn't running or has no time left to give. While its machine is down: "Stopped — machine down · 25 min left"
- * (the time worked leaves the down time out, so it doesn't run over while it can't be worked on).
+ * once it has run past its estimate. Once enough parts done are recorded (core/estimate.js rateReady) the time left
+ * comes from the real rate per part and is said with "~" on every screen ("~5 h 30 min left"; "over by …" once every
+ * part is done). Null for a task that isn't running or has no time left to give. While its machine is down:
+ * "Stopped — machine down · 25 min left" (the time worked leaves the down time out, so it doesn't run over while it
+ * can't be worked on).
  */
 export function leftText(info) {
   if (!info || !info.running) return null;
@@ -41,19 +43,41 @@ export function leftText(info) {
 }
 /** What a running job's card says while its machine is down. */
 export const STOPPED_WORDS = 'Stopped — machine down';
-function leftWords(info) {
-  if (info.progress && info.minutes > 0) return `${_fmtMinutes(info.minutes)} left`;
+/** "~5 h 30 min left" (from the rate per part), "25 min left" or "over by 1 h 2 min": the one time-left wording. */
+export function leftWords(info) {
+  if (info.minutes === null || info.minutes === undefined) return '';
+  if (info.basis === 'rate' && info.minutes > 0) return `~${_fmtMinutes(info.minutes)} left`;
+  if (info.basis === 'parts' && info.minutes > 0) return `${_fmtMinutes(info.minutes)} left`;
   if (info.over > 0) return `over by ${_fmtMinutes(info.over)}`;
   return `${_fmtMinutes(info.minutes)} left`;
 }
+/**
+ * A paused job, the same words on the board, the team view, the card panel and the TV: "Paused · 24 min left" (its time
+ * worked is kept, so it is what was left when it was paused), "Paused · over by 21 min" or "Paused · ~2 h left".
+ */
+export function pausedText(info) {
+  const w = info ? leftWords(info) : '';
+  return w ? `Paused · ${w}` : 'Paused';
+}
 
 /**
- * True when a running job has run more than half again past its estimate (worked > 1.5 × estimate): the quiet amber
- * "Over" marker on the board, team and TV, and it counts towards the column's at-risk count.
+ * True when a running job has run more than half again past its estimate (worked > 1.5 × estimate). The one threshold
+ * for "over": its time text turns amber on the board, the team view and the TV (there is no separate Over chip any
+ * more, C2A1), and My tasks adds a quiet note. Not counted as "at risk", which is about Needed by dates.
  */
 export const BIG_OVER = 1.5;
 export function bigOver(info, estimate) {
   return Boolean(info && info.running && !info.stopped && Number(estimate) > 0 && info.worked > BIG_OVER * Number(estimate));
+}
+/** The quiet words beside a big overrun whose time text doesn't already say "over by" (rate-based), or ''. */
+export function overNote(info, estimate) {
+  if (!bigOver(info, estimate)) return '';
+  return /^over by/.test(leftWords(info)) ? '' : 'over its estimate';
+}
+/** The tooltip of a running job's time: how it is worked out, and the one "over" threshold. */
+export function leftTitle(estimate) {
+  const e = Number(estimate) > 0 ? ` (${_fmtMinutes(Math.round(BIG_OVER * Number(estimate)))} for this ${_fmtMinutes(Number(estimate))} job)` : '';
+  return `${LEFT_TITLE}. It turns amber once the job has worked more than ${BIG_OVER}× its estimate${e}.`;
 }
 
 export function titleOf(state, task) {
@@ -78,7 +102,7 @@ import { dueState } from '../core/cards.js';
 import { fmtIsoDate, fmtDay, fmtMinutes as _fmtMinutes } from '../core/format.js';
 import { repeatLabel } from '../core/repeat.js';
 import { linkList as _linkList } from '../core/links.js';
-import { clipIcon as _clipIcon } from './icons.js';
+import { clipIcon as _clipIcon, ico as _ico } from './icons.js';
 
 export const todayIso = () => fmtIsoDate(new Date());
 
@@ -263,7 +287,7 @@ function allPartsDone(of, onComplete) {
 }
 
 /** The words on a running job's time left. */
-export const LEFT_TITLE = 'Time left: the estimate minus the time worked (only the lab’s working hours count, never time the machine was down), or once parts done are recorded, the time per part so far × the parts still to do';
+export const LEFT_TITLE = 'Time left: the estimate minus the time worked (only the lab’s working hours count, never time the machine was down), or once 2 parts done (or a quarter of them) are recorded, “~” the time per part so far × the parts still to do';
 
 /** The red "Down — Calibration, back 2:00 pm" line for a machine that is down now (nothing otherwise). */
 export function downLine(entry, now, cls = 'down-line') {
@@ -297,7 +321,8 @@ export const panelOpen = (ui) => Boolean(ui.card || ui.add || ui.addItem);
 
 /** A person's initial in a small circle (a dashed empty circle for Unassigned), with their name for screen readers. */
 export function avatar(state, userId, { size = 'sm', label = true } = {}) {
-  if (!userId) return _html`<span class="av ${size} none" title=${OPEN_LABEL}>${label ? _html`<span class="sr-only">${OPEN_LABEL}</span>` : _nothing}</span>`;
+  // Unassigned: a faint outline of a person, not an empty circle (which on the Task List is the Mark complete button, C2A10).
+  if (!userId) return _html`<span class="av ${size} none" title=${OPEN_LABEL}>${_ico('user', size === 'sm' ? 14 : 16)}${label ? _html`<span class="sr-only">${OPEN_LABEL}</span>` : _nothing}</span>`;
   const name = nameOf(state, userId);
   return _html`<span class="av ${size}" title=${name} aria-hidden="true">${(name || '?').trim().charAt(0).toUpperCase()}</span>`;
 }
@@ -314,3 +339,28 @@ export function clipCount(t, ctx = null) {
   }
   return _html`<span class="clip" data-link-count title=${words} aria-label=${words}>${_clipIcon}${n}</span>`;
 }
+
+/**
+ * Before Start on a waiting machine job: why it might be a mistake, or null. "Atos Q is already running 2238 · Gear
+ * (Alex), and this job is 3rd in line." Start then asks first instead of being the primary button (C2A2).
+ */
+export function startWarning(state, t) {
+  if (!t || t.status !== 'waiting' || t.machine === TASK_LIST) return null;
+  const live = liveTasks(state);
+  const running = live.filter((x) => x.machine === t.machine && x.status === 'in_progress' && x.id !== t.id);
+  const waiting = live.filter((x) => x.machine === t.machine && x.status === 'waiting');
+  const pos = _orderQueue(waiting, t.machine).findIndex((x) => x.id === t.id);
+  if (!running.length && pos <= 0) return null;
+  const who = (x) => (x.assignee ? ` (${nameOf(state, x.assignee)})` : '');
+  const parts = [];
+  if (running.length) parts.push(`${t.machine} is already running ${running.map((x) => `${titleOf(state, x)}${who(x)}`).join(' and ')}`);
+  if (pos > 0) parts.push(`${running.length ? 'this job is' : 'This job is'} ${ordinal(pos + 1)} in line`);
+  return `${parts.join(', and ')}.`;
+}
+import { orderQueue as _orderQueue } from '../core/tasks.js';
+
+/**
+ * Start and Pause stay with the admin (the lab lead) for now: a team member's waiting or paused machine job says so in one
+ * plain line instead of offering nothing (C2B1). One constant, so it is easy to change if the team gets Start / Pause.
+ */
+export const LEAD_STARTS = 'The lab lead starts and pauses jobs.';

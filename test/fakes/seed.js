@@ -13,7 +13,7 @@ export const JOBS = [
   { jobNumber: '2894', partName: 'Bracket', cavities: 4, partsPerShot: 4, atos: { minPerPart: 5 }, cmm: { minPerPart: 10, setupMin: 15 }, estimateFrom: {} },
   { jobNumber: '4410', partName: 'Clip', cavities: 16, partsPerShot: 16, atos: { minPerPart: 2 }, estimateFrom: {} },
 ];
-// [id, machine, job, parts, reason, assignee, status, urgent]
+// [id, machine, job, parts, reason, assignee, status, urgent, started (default 08:30 UTC)]
 const T = [
   ['q1', 'Atos Q', '2238', 8, 'First article', 'alex', 'in_progress'],
   ['q2', 'Atos Q', '1513', 16, 'Tool change', null, 'waiting', true],
@@ -26,6 +26,10 @@ const T = [
   ['m2', 'CMM', '2238', 4, 'Customer return', null, 'waiting', true],
   ['m3', 'CMM', '2894', 8, 'Process change', 'sam', 'waiting'],
   ['m4', 'CMM', '1513', 4, 'Re-check', null, 'waiting'],
+  // Clarity round 2 (C2B3): one running job that is on track, so the normal case can be seen next to the overruns above
+  // (every other running job started at 08:30 and is over its estimate by 10:42). 1513 on the CMM: 4 × 15 = 60 min,
+  // started 10:20, so 22 min worked and 38 min left.
+  ['m5', 'CMM', '1513', 4, 'Re-check', 'sam', 'in_progress', false, '2026-12-02T10:20:00Z'],
 ];
 // [taskId, finishedAt, job, machine, parts, reason, doneBy, estimatedMin, actualMin]
 const H = [
@@ -59,9 +63,9 @@ export function seedMockup(mem, { extraCmm = 0, now = '2026-12-02T08:00:00Z' } =
   mem.setDoc('settings/reasons', { list: ['First article', 'Tool change', 'Process change', 'Customer return', 'Re-check'] });
   const rows = [...T];
   for (let i = 0; i < extraCmm; i++) rows.push([`x${i}`, 'CMM', '2894', 4, 'Re-check', null, 'waiting']);
-  rows.forEach(([id, machine, jobNumber, parts, reason, assignee, status, urgent], i) => {
+  rows.forEach(([id, machine, jobNumber, parts, reason, assignee, status, urgent, started], i) => {
     const log = [{ status: 'waiting', at: now, by: 'lead' }];
-    if (status !== 'waiting') log.push({ status: 'in_progress', at: '2026-12-02T08:30:00Z', by: 'lead' });
+    if (status !== 'waiting') log.push({ status: 'in_progress', at: started || '2026-12-02T08:30:00Z', by: 'lead' });
     if (status === 'paused') log.push({ status: 'paused', at: '2026-12-02T09:15:00Z', by: 'lead' });
     mem.setDoc(`tasks/${id}`, {
       machine, jobNumber, parts, reason, reasonOther: null, assignee, urgent: Boolean(urgent), status, rank: i + 1,

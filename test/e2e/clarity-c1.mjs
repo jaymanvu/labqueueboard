@@ -15,7 +15,9 @@ export const tests = {
   'A1: a new lab\'s empty board says what to set up, each step ticks itself off; the name chip shows a gear': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', seed: 'empty', person: 'lead' });
     await page.waitForSelector('[data-setup-list]');
-    assert.deepEqual(await page.$$eval('[data-setup-step]', (els) => els.map((e) => e.dataset.setupStep)), ['people', 'jobs', 'hours']);
+    // Clarity round 2 (C2A3): a first step, "Add yourself, then choose your name", until this PC's name is on the People
+    // list (here the admin is 'lead', who isn't on it yet, so the name chip said "Someone"). Was ['people', 'jobs', 'hours'].
+    assert.deepEqual(await page.$$eval('[data-setup-step]', (els) => els.map((e) => e.dataset.setupStep)), ['me', 'people', 'jobs', 'hours']);
     assert.equal(await page.locator('[data-setup-step][data-done]').count(), 0);
     assert.equal(await page.locator('[data-me-menu] .me-setup').count(), 1, 'a gear on the name chip');
     await shot(page, 'clarity-c1-setup-list');
@@ -40,11 +42,16 @@ export const tests = {
   },
   'A4: on a waiting card the drawer\'s primary button is Start; on running work it is Mark complete': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-task="q3"] [data-open-card]');
+    // Clarity round 2 (C2A2): Start is primary only for the first job in line on a machine with nothing running, so q1 is
+    // paused first and q2 (first in line on the Atos Q) is used (was q3, which is 2nd in line behind a running q1: its Start
+    // now asks first, checked in clarity-c2).
+    await write(page, 'update', 'tasks/q1', { status: 'paused' });
+    await page.waitForSelector('[data-task="q1"][data-status="paused"]', { timeout: 10000 });
+    await page.click('[data-task="q2"] [data-open-card]');
     assert.equal(await page.getAttribute('[data-dialog="card"] .detail-actions .btn.primary', 'data-detail-status'), 'in_progress');
     assert.match(await page.getAttribute('[data-dialog="card"] [data-detail-complete]', 'class'), /ghost/);
     await page.click('[data-close-card]');
-    await page.click('[data-task="q1"] [data-open-card]');
+    await page.click('[data-task="c1"] [data-open-card]');
     assert.equal(await page.locator('[data-dialog="card"] .detail-actions .btn.primary[data-detail-complete]').count(), 1);
   },
   'A5: Add task says the job\'s times in plain words and mentions past runs only when they differ a lot': async ({ open, assert }) => {
@@ -92,16 +99,23 @@ export const tests = {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-tab="board"][aria-pressed="true"]');
   },
-  'A7 B7: a running job far over its estimate gets one amber "Over" flag on the board, the whole board and the TV': async ({ open, assert }) => {
+  'A7 B7: a running job far over its estimate is said once, in amber, on the board, the whole board and the TV': async ({ open, assert }) => {
+    // Clarity round 2 (C2A1, C2B3): the separate amber "Over" chip is gone (it said the same as "over by …" beside it, at a
+    // different threshold); the "over by …" time itself turns amber past 1.5x the estimate, and its tooltip says so. This
+    // test used to check the chip ('Over', one flag, the TV chip's colour); it now checks the amber time in its place.
     const page = await open({ role: 'admin' });
     // q1: 2 h 12 min on a 24 min estimate.
-    assert.equal(await text(page, '[data-task="q1"] [data-big-over]'), 'Over');
-    assert.equal(await page.locator('[data-task="q1"] .flag').count(), 1, 'one flag');
+    assert.equal(await text(page, '[data-task="q1"] [data-left]'), 'over by 1 h 48 min');
+    assert.ok(await page.$eval('[data-task="q1"] [data-left]', (e) => e.classList.contains('bigover')), 'amber');
+    assert.match(await page.getAttribute('[data-task="q1"] [data-left]', 'title'), /1\.5× its estimate \(36 min for this 24 min job\)/);
+    assert.equal(await page.locator('[data-task="q1"] .flag').count(), 0, 'no Over chip');
     const tv = await open({ role: 'tv' }, { width: 1920, height: 1080 });
-    assert.equal(await text(tv, '[data-card="q1"] [data-big-over]'), 'Over');
-    assert.equal(await tv.$eval('[data-card="q1"] [data-big-over]', (e) => getComputedStyle(e).color), 'rgb(255, 213, 138)', 'an amber chip');
-    // A paused card says what its time is: "24 min left".
-    assert.match(await text(tv, '[data-card="c2"]'), /Paused · 24 min left/);
+    assert.equal(await text(tv, '[data-card="q1"] [data-left]'), 'Over by 1 h 48 min');
+    assert.equal(await tv.$eval('[data-card="q1"] [data-left]', (e) => getComputedStyle(e).color), 'rgb(255, 213, 138)', 'amber');
+    assert.equal(await tv.locator('[data-card="q1"] .chip.bigover').count(), 0, 'no Over chip');
+    // A paused card says what is left of it. Clarity round 2 (C2A4): c2 keeps the 45 min it worked before it was paused,
+    // so on its 24 min estimate it is 21 min over (was "Paused · 24 min left": the whole estimate again).
+    assert.match(await text(tv, '[data-card="c2"]'), /Paused · over by 21 min/);
   },
   'A8: a machine down with no back time keeps its Calendar row text inside the row': async ({ open, assert }) => {
     const page = await open({ role: 'admin', seed: 'busy' }, { width: 1920, height: 1000 });
@@ -135,27 +149,49 @@ export const tests = {
     assert.match(await text(page, '[data-stat="jobs"]'), /Jobs completed · last 12 weeks/);
   },
   'B1: the board, team card, drawer, TV and Calendar give the same one number for a running job with parts done': async ({ open, assert }) => {
+    // Clarity round 2 (C2B2): the rate per part is used only once 2 parts (or a quarter of them) are done, and a figure
+    // from it starts with "~" on every screen (only the TV had it). So the numbers here are: with 1 of 8 parts done, the
+    // estimate minus the time worked, which is past zero: "over by 1 h 48 min" (the old rule said 15 h 24 min left from
+    // one part); with 2 of 8 the rate, as before: 66 min a part, 6 to go = "~6 h 36 min left" (was "6 h 36 min left").
     // Each page has its own copy of the sample data folder: record the parts on each.
-    const parts = (page) => write(page, 'update', 'tasks/q1', { partsDone: 2, partsDoneBy: 'alex' });
-    const left = (page, sel) => page.waitForFunction((s) => /6 h 36 min left/.test(document.querySelector(s)?.textContent || ''), sel, { timeout: 10000 });
+    const parts = (page, n) => write(page, 'update', 'tasks/q1', { partsDone: n, partsDoneBy: 'alex' });
+    const wait = (page, sel, re) => page.waitForFunction(([s, r]) => new RegExp(r).test(document.querySelector(s)?.textContent || ''), [sel, re.source], { timeout: 10000 });
     const team = await open({ role: 'team' });
-    await parts(team);
-    // 2 of 8 parts in 2 h 12 min: 66 min a part, 6 to go = 6 h 36 min.
-    await left(team, '[data-my="q1"] [data-left]');
-    assert.equal(await text(team, '[data-my="q1"] [data-left]'), '6 h 36 min left');
+    await parts(team, 1);
+    await team.waitForSelector('[data-my="q1"] [data-progress="1/8"]', { timeout: 10000 });
+    assert.equal(await text(team, '[data-my="q1"] [data-left]'), 'over by 1 h 48 min', 'one part is too few for a rate');
+    await parts(team, 2);
+    await wait(team, '[data-my="q1"] [data-left]', /~6 h 36 min left/);
+    assert.equal(await text(team, '[data-my="q1"] [data-left]'), '~6 h 36 min left');
+    // My tasks says quietly that the job is over, as the board does in amber (2 h 12 min > 1.5 x 24 min).
+    assert.equal(await text(team, '[data-my="q1"] [data-over-note]'), 'More than 1.5× its 24 min estimate');
     await team.click('[data-my="q1"] [data-open-details]');
-    assert.equal(await text(team, '[data-panel-left]'), '6 h 36 min left');
+    assert.equal(await text(team, '[data-panel-left]'), '~6 h 36 min left');
     assert.match(await text(team, '[data-left-how]'), /Estimate 24 min · 1 h 6 min a part so far/);
+    await team.click('[data-close-card]');
+    await wholeBoard(team);
+    assert.equal(await text(team, '[data-board] [data-row="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
+    assert.equal(await text(team, '[data-board] [data-row="c2"] [data-left]'), 'Paused · over by 21 min');
     const admin = await open({ role: 'admin' });
-    await parts(admin);
-    await left(admin, '[data-task="q1"] [data-left]');
-    assert.doesNotMatch(await text(admin, '[data-task="q1"] [data-left]'), /over by/);
+    await parts(admin, 2);
+    await wait(admin, '[data-task="q1"] [data-left]', /~6 h 36 min left/);
+    assert.equal(await text(admin, '[data-task="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
+    assert.ok(await admin.$eval('[data-task="q1"] [data-left]', (e) => e.classList.contains('bigover')), 'amber on the board');
+    // A paused job keeps its time worked (C2A4): c2 worked 45 min on 24 min, the same words on every screen.
+    assert.equal(await text(admin, '[data-task="c2"] [data-left]'), 'Paused · over by 21 min');
+    await admin.click('[data-task="c2"] [data-open-card]');
+    assert.equal(await text(admin, '[data-panel-left]'), 'over by 21 min');
+    await admin.click('[data-close-card]');
     await admin.click('[data-tab="calendar"]');
-    assert.match(await admin.getAttribute('[data-block="q1"]', 'title'), /6 h 36 min left/);
+    assert.match(await admin.getAttribute('[data-block="q1"]', 'title'), /~6 h 36 min left/);
+    // A paused job with nothing left has no block on the timeline; the one-machine table says it.
+    await admin.click('[data-cal-mode="Atos C"]');
+    assert.match(await text(admin, '[data-cal-row="c2"] [data-left]'), /Paused · over by 21 min/);
     const tv = await open({ role: 'tv' }, { width: 1920, height: 1080 });
-    await parts(tv);
-    await left(tv, '[data-card="q1"] [data-left]');
-    assert.equal(await text(tv, '[data-card="q1"] [data-left]'), '~6 h 36 min left');
+    await parts(tv, 2);
+    await wait(tv, '[data-card="q1"] [data-left]', /~6 h 36 min left/);
+    assert.equal(await text(tv, '[data-card="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
+    assert.equal(await text(tv, '[data-card="c2"] [data-left]'), 'over by 21 min');
   },
   'B2: the team\'s whole board uses quiet rows with Now and Waiting, my rows in bold with no blue fill': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' }, { width: 1024, height: 768 });

@@ -91,40 +91,49 @@ export function progressOf(task) {
   return { done: Math.min(done, of), of };
 }
 
+/** The rate per part is only used once this many parts are done (or RATE_MIN_SHARE of them): one part is too few to go by. */
+export const RATE_MIN_PARTS = 2;
+export const RATE_MIN_SHARE = 0.25;
+/** True when enough parts are done for the real rate per part to say more than the estimate does (C2B2). */
+export function rateReady(progress) {
+  return Boolean(progress) && (progress.done >= RATE_MIN_PARTS || progress.done >= RATE_MIN_SHARE * progress.of);
+}
+
 /**
  * Time left on a task, the one rule every screen uses (board and team column totals, the card panel, the TV and
- * the Calendar View forecast). When parts done have been recorded (partsDone) and the job has been worked on, what
- * is left comes from its real rate: time worked ÷ parts done × parts still to do (2 parts in 2 h 12 min with 5 to
- * go → 5 h 30 min). With parts recorded but no time worked yet, the estimate's share of parts still to do. Without
- * parts done an In progress task needs its estimate minus the time worked so far, never below 0. `over` says how
- * far a running task has run past its estimate; `basis` says how `minutes` was worked out ('rate', 'parts' or
- * 'estimate'). Any other task without progress needs its whole estimate. Time worked (actualMinutes, the one rule)
- * leaves out the time the task's machine was down (downtime: the settings/downtime list) and, with `hours`
- * (settings/hours), the time outside the machine's lab working hours; while the machine is down now the task is
- * `stopped`. A paused task keeps its rate (the time worked up to the pause).
- * @returns {{minutes: number|null, worked: number, over: number, running: boolean, basis?: string, progress?: {done, of}}} minutes: null with no estimate
+ * the Calendar View forecast). Once enough parts done are recorded (at least 2, or a quarter of the parts: rateReady)
+ * and the job has been worked on, what is left comes from its real rate: time worked ÷ parts done × parts still to do
+ * (2 parts in 2 h 12 min with 6 to go → 6 h 36 min; basis 'rate', shown with "~"). With enough parts recorded but no
+ * time worked yet, the estimate's share of parts still to do (basis 'parts'). Otherwise an In progress or Paused task
+ * needs its estimate minus the time worked so far, never below 0 (no basis); `over` says how far it has run
+ * past its estimate. A paused task keeps its time worked (it is not reset to the whole estimate, C2A4). A waiting task
+ * needs its whole estimate. Time worked (actualMinutes, the one rule) leaves out the time the task's machine was down
+ * (downtime: the settings/downtime list) and, with `hours` (settings/hours), the time outside the machine's lab
+ * working hours; while the machine is down now a running task is `stopped`.
+ * @returns {{minutes: number|null, worked: number, over: number, running: boolean, paused?: boolean, stopped?: boolean, basis?: string, progress?: {done, of}}} minutes: null with no estimate
  */
 export function timeLeft(task, estimate, now, downtime = null, hours = null) {
   const running = task.status === 'in_progress';
+  const paused = task.status === 'paused';
   // While the task's machine is down the job is stopped: it is not worked on, so it doesn't run over either.
   const stopped = running && Boolean(downtime) && (downtime || []).some((e) => e.machine === task.machine
     && Date.parse(e.from) <= now.getTime() && (!e.to || now.getTime() < Date.parse(e.to)));
-  const extra = stopped ? { stopped: true } : {};
+  const extra = { ...(stopped ? { stopped: true } : {}), ...(paused ? { paused: true } : {}) };
   if (estimate === null || estimate === undefined || Number.isNaN(estimate)) return { minutes: null, worked: 0, over: 0, running, ...extra };
   const progress = progressOf(task);
-  const workedNow = (running || task.status === 'paused') ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine, hours }) || 0 : 0;
-  const worked = running ? workedNow : 0;
-  const over = running ? Math.max(0, worked - estimate) : 0;
-  if (progress) {
+  const worked = (running || paused) ? actualMinutes(task.statusLog, now.toISOString(), { downtime, machine: task.machine, hours }) || 0 : 0;
+  const over = Math.max(0, worked - estimate);
+  const shown = progress ? { progress } : {};
+  if (progress && rateReady(progress)) {
     const still = progress.of - progress.done;
-    if (workedNow > 0) {
-      const minutes = Math.round((workedNow / progress.done) * still);
-      return { minutes, worked, over, running, basis: 'rate', progress, ...extra };
+    if (worked > 0) {
+      const minutes = Math.round((worked / progress.done) * still);
+      return { minutes, worked, over, running, basis: 'rate', ...shown, ...extra };
     }
-    return { minutes: Math.max(0, estimate * (still / progress.of)), worked, over, running, basis: 'parts', progress, ...extra };
+    return { minutes: Math.max(0, estimate * (still / progress.of)), worked, over, running, basis: 'parts', ...shown, ...extra };
   }
-  if (!running) return { minutes: Math.max(0, estimate), worked: 0, over: 0, running };
-  return { minutes: Math.max(0, estimate - worked), worked, over, running, ...extra };
+  if (!running && !paused) return { minutes: Math.max(0, estimate), worked: 0, over: 0, running, ...shown };
+  return { minutes: Math.max(0, estimate - worked), worked, over, running, ...shown, ...extra };
 }
 
 /** Minutes of work left in a queue (tasks with no estimate count as 0); downtime: the machine down time list; hours: lab hours. */

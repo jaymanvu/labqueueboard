@@ -19,10 +19,11 @@ export const tests = {
     const saved = (await doc(page, 'settings/downtime')).list[0];
     assert.deepEqual([saved.machine, saved.reason, saved.note, saved.by], ['CMM', 'Calibration', 'Annual calibration', 'lead']);
     assert.equal(new Date(saved.to).getHours(), 14);
-    // Calendar: the lane is shaded and the forecast starts at 2:00 pm (223 min of work: 2:00 → 4:30 pm, then Thu 8:00 → 9:13 am).
+    // Calendar: the lane is shaded and the forecast starts at 2:00 pm (261 min of work: 2:00 → 4:30 pm, then Thu 8:00 → 9:51 am).
+    // Clarity round 2 (C2B3): 38 min more than before (was 223 min, 9:13 am): the sample data's on-track job m5 is on the CMM.
     assert.equal(await page.locator('[data-lane="CMM"] [data-down-window]').count(), 1);
     assert.equal(await page.getAttribute('[data-lane-head="CMM"] [data-down-badge]', 'title'), 'Down — Calibration, back 2:00 pm');
-    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Thu 3 Dec, 9:13 am');
+    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Thu 3 Dec, 9:51 am');
     await shot(page, 'features-down-calendar');
     await closeLabSetup(page); // pass 2: down time is in the Calendar's "Lab hours & down time" drawer
     // Board: the column says so, in plain words.
@@ -46,7 +47,8 @@ export const tests = {
     await labSetup(page);
     await page.click('[data-down-past="CMM"] summary');
     assert.match(await text(page, '[data-down-past="CMM"]'), /Past down time \(1\).*Wed 2 Dec, 10:42 am – 10:42 am .* Calibration · Annual calibration/);
-    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Wed 2 Dec, 2:25 pm');
+    // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later (was 2:25 pm).
+    assert.equal(await text(page, '[data-lane-head="CMM"] [data-booked-until]'), 'Booked until Wed 2 Dec, 3:03 pm');
   },
   'admin: down with no back time makes the CMM forecast unknown; a planned window is shaded and listed': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
@@ -150,7 +152,11 @@ export const tests = {
     await shot(page, 'features-risk-calendar');
     // TV.
     await me(page, '[data-preview="tv"]');
-    await page.waitForSelector('[data-tv-preview] [data-row="m4"] [data-risk="late"]');
+    // Clarity round 2 (C2B3): the sample CMM now has two running cards (m5, on track, was added), so on the TV m4 is under
+    // "+1 more", which names it (C2B7); it used to be a visible row with the Late chip.
+    await page.waitForSelector('[data-tv-preview] [data-col="CMM"] [data-more-late]');
+    assert.equal(await text(page, '[data-tv-preview] [data-col="CMM"] [data-more-late]'), '1 late: 1513 Lever');
+    assert.equal(await page.locator('[data-tv-preview] [data-row="m4"] [data-risk="late"]').count(), 1, 'the row keeps its chip');
   },
   'a team member sees Needed by but cannot change it': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
@@ -178,7 +184,8 @@ export const tests = {
     assert.deepEqual([t.partsDone, t.partsDoneBy], [6, 'alex']);
     // Clarity round 1 (B1): 6 of 8 done in 2 h 12 min is 22 min a part, so 2 to go is 44 min left; one number, no
     // "over by" beside it (was "6 min left" from the 24 min estimate).
-    assert.equal(await text(page, '[data-my="q1"] [data-left]'), '44 min left');
+    // Clarity round 2 (C2B2): from the rate per part, so with "~" on every screen (was '44 min left').
+    assert.equal(await text(page, '[data-my="q1"] [data-left]'), '~44 min left');
     await shot(page, 'features-progress-team');
     // Someone else's running job: no buttons, in the list or in its panel.
     assert.equal(await page.locator('[data-my="m1"]').count(), 0);
@@ -208,8 +215,9 @@ export const tests = {
     assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 0);
     await page.click('[data-close-card]');
     // CMM: m1 took 2 h 12 min for its first part, so its last one is 132 min (B1: was half its 70 min estimate, 35),
-    // then 68 + 95 + 60: 355 min.
-    assert.match(await text(page, '[data-col="CMM"] [data-hours]'), /5 h 55 min left/);
+    // then 68 + 95 + 60: 355 min. Clarity round 2: one part of two is a half, enough for the rate (C2B2), and the sample CMM
+    // has the on-track m5 too (C2B3): + 38 = 393 min (was 5 h 55 min).
+    assert.match(await text(page, '[data-col="CMM"] [data-hours]'), /6 h 33 min left/);
     await me(page, '[data-preview="tv"]');
     await page.waitForSelector('[data-tv-preview] [data-card="m1"] [data-progress="1/2"]');
     await shot(page, 'features-progress-tv');

@@ -19,14 +19,15 @@ test('r2 #13 splitDone: a card tapped since the name was picked stays in the gro
   assert.deepEqual(ids(splitDone(cards, opts({ a: 'open', d: 'done' }))), { open: ['a', 'b'], done: ['c', 'd'] });
 });
 
-test('r2 #25 hours: minutes and hours like the cards under 10 h, decimal hours for long queues', () => {
+test('r2 #25 hours: minutes and hours like the cards under 10 h, whole hours for long queues', () => {
   assert.equal(hours(0), '0 min');
   assert.equal(hours(45), '45 min');
   assert.equal(hours(155), '2 h 35 min');
   assert.equal(hours(120), '2 h');
   assert.equal(hours(599), '9 h 59 min');
-  assert.equal(hours(600), '10.0 h');
-  assert.equal(hours(1914), '31.9 h');
+  // Clarity round 2 (C2B9): whole hours from 10 h up, so no screen mixes "31.9 h" with "1 h 48 min" (were '10.0 h', '31.9 h').
+  assert.equal(hours(600), '10 h');
+  assert.equal(hours(1914), '32 h');
   assert.equal(hoursLeft(132), '2 h 12 min left');
 });
 

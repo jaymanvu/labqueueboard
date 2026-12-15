@@ -8,7 +8,7 @@ import { estimateFor, timeLeft, queueMinutes, progressOf } from '../core/estimat
 import { dueState } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, forecastFor, progressBar, downLine, LEFT_TITLE, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver } from './shared.js';
+import { liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar, showMachine, openLabSetup } from './calendar.js';
 import { ico } from './icons.js';
@@ -93,14 +93,16 @@ function revealMoveTime(m) {
   }, 0);
 }
 
-/** At most one flag on a board row, by priority: Late > At risk > Urgent > Overdue / Due today > Over (a big overrun). */
-export function oneFlag(state, t, risk, over = false) {
+/**
+ * At most one flag on a board row, by priority: Late > At risk > Urgent > Overdue / Due today. A big overrun is no flag
+ * any more: the running card's own "over by …" time turns amber instead (C2A1).
+ */
+export function oneFlag(state, t, risk) {
   if (risk) return html`<span class="flag ${risk.state === 'late' ? 'late' : 'risk'}" data-risk=${risk.state} title=${riskText(risk)}>${riskLabel(risk)}</span>`;
   if (t.urgent) return html`<span class="flag urgent" data-urgent-flag>Urgent</span>`;
   const ds = dueState(t, todayIso(), state.completions);
   if (ds === 'overdue') return html`<span class="flag late" data-due-tag="overdue">Overdue</span>`;
   if (ds === 'today') return html`<span class="flag due" data-due-tag="today">Due today</span>`;
-  if (over) return html`<span class="flag risk" data-big-over title="Running more than half again over its estimate">Over</span>`;
   return nothing;
 }
 
@@ -173,7 +175,9 @@ function cardMenu(ctx, t, q, name) {
     : t.status === 'paused'
       ? [{ label: 'Resume', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress', onSelect: () => run(app.setStatus(t.id, 'in_progress')) },
         { label: 'Mark complete', icon: ico('check'), attr: 'data-menu-status', value: 'done', onSelect: () => completeWithUndo(ctx, t) }]
-      : [{ label: 'Start', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress', onSelect: () => run(app.setStatus(t.id, 'in_progress')) }];
+      // Another job already running on this machine, or this one isn't first in line: Start asks first, in the card panel (C2A2).
+      : [{ label: startWarning(state, t) ? 'Start…' : 'Start', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress',
+        onSelect: () => { if (startWarning(state, t)) { ui.card = { id: t.id, confirmStart: true }; } else run(app.setStatus(t.id, 'in_progress')); } }];
   const top = waiting ? topOfGroup(q, t) : null;
   const extra = confirming ? html`<div class="menu-confirm confirm" role="alertdialog" aria-label=${`Delete ${name}?`} data-confirm-id=${`delete-${t.id}`} data-return-to="data-delete">
       <span>Delete this task?</span>
@@ -223,15 +227,20 @@ function nowCard(ctx, t, est, q, now, risk) {
   const stopped = running && left && left.stopped;
   const src = sourceOf(state, t);
   const pausedAt = t.status === 'paused' ? since(t) : null;
-  const stateWords = stopped ? STOPPED_WORDS : running ? 'Running' : `Paused${pausedAt ? ` since ${pausedLabel(pausedAt, now)}` : ''}`;
+  const stateWords = stopped ? STOPPED_WORDS : running ? 'Running' : pausedText(left);
   const p = progressOf(t);
   const over = bigOver(left, est(t));
+  // A tap anywhere on the card (not on one of its buttons) opens it, as the title does (C2A7).
+  const openAnywhere = (e) => {
+    if (e.target.closest('button, a, input, select, textarea, [data-menu], [role="menu"]')) return;
+    ui.card = { id: t.id }; draw();
+  };
   return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''}" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
-      data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
+      data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
-      <div class="right">${oneFlag(state, t, risk, over)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
+      <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
     <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>
-    ${runState({ running, stopped, left, words, est: fmtMinutes(est(t)), label: stateWords })}
+    ${runState({ running, stopped, left, words, est: fmtMinutes(est(t)), estMin: est(t), label: stateWords, big: over, note: overNote(left, est(t)), since: pausedAt ? `since ${pausedLabel(pausedAt, now)}` : '' })}
     ${p ? html`<div class="prog">${progressBar(t, { words: false })}<span class="prog-words">${p.done} of ${p.of} parts</span></div>` : nothing}
     ${running && p && p.of > 0 && p.done >= p.of ? html`<div class="all-parts-done" data-all-parts-done>All ${p.of} parts done —
       <button class="btn small complete-sm" data-all-done-complete @click=${() => completeWithUndo(ctx, t)}>Mark complete</button></div>` : nothing}
@@ -240,21 +249,26 @@ function nowCard(ctx, t, est, q, now, risk) {
 }
 
 /**
- * The status line of a running or paused card: "● Running · est. 24 min ……… 15 min left", "● Paused since 9:15 am ……… 24 min",
- * or in red "● Stopped — machine down ……… 40 min left" (data-left then holds the whole line, as the TV and My tasks say it).
+ * The status line of a running or paused card: "● Running · est. 24 min ……… 15 min left" (amber once it has worked more
+ * than 1.5× its estimate, with "over its estimate" when the words don't already say "over by"), "● Paused · 24 min left
+ * ……… since 9:15 am", or in red "● Stopped — machine down ……… 40 min left" (data-left then holds the whole line, as the TV
+ * and My tasks say it).
  */
-export function runState({ running, stopped, left, words, est, label }) {
+export function runState({ running, stopped, left, words, est, estMin = null, label, big = false, note = '', since: sinceWords = '' }) {
+  const title = leftTitle(estMin);
   if (stopped) {
     const rest = words && words.startsWith(STOPPED_WORDS) ? words.slice(STOPPED_WORDS.length).replace(/^ · /, '') : '';
-    return html`<div class="state"><span class="left-line run-left stopped" data-left data-stopped title=${LEFT_TITLE}><span class="dot late" aria-hidden="true"></span>
+    return html`<div class="state"><span class="left-line run-left stopped" data-left data-stopped title=${title}><span class="dot late" aria-hidden="true"></span>
       <span class="t-late">${STOPPED_WORDS}</span>${rest ? html`<span class="sr-only"> · </span><span class="right">${rest}</span>` : nothing}</span>
       <span class="sr-only">Estimate <span data-est>${est}</span></span></div>`;
   }
   if (running) {
     return html`<div class="state"><span class="dot run" aria-hidden="true"></span><span>${label}</span><span class="est-note">est. <span data-est>${est}</span></span>
-      <span class="right">${words ? html`<span class="run-left ${left && left.over ? 'overrun' : ''}" data-left title=${LEFT_TITLE}>${words}</span>` : nothing}</span></div>`;
+      <span class="right">${words ? html`<span class="run-left ${big ? 'bigover' : ''}" ?data-big-over=${big} data-left title=${title}>${words}${note ? html`<span class="over-note" data-over-note> · ${note}</span>` : nothing}</span>` : nothing}</span></div>`;
   }
-  return html`<div class="state"><span class="dot hollow" aria-hidden="true"></span><span class="muted">${label}</span><span class="right"><span data-est>${est}</span></span></div>`;
+  // Paused: what is left when it was paused (its time worked is kept), the same words as the TV and the card panel.
+  return html`<div class="state"><span class="dot hollow" aria-hidden="true"></span><span class="muted" data-left title=${title}>${label}</span>
+    <span class="right muted">${sinceWords ? html`<span class="sr-only"> · </span>${sinceWords}` : nothing}<span class="sr-only"> · estimate <span data-est>${est}</span></span></span></div>`;
 }
 
 /** A waiting job: one line with its place, job · part, parts · reason, one flag, time and who. */
@@ -296,27 +310,60 @@ function columnMenu(ctx, m, { down, flagged, only }) {
 }
 
 /**
- * A new lab's empty board: "Set up your lab" — People, Jobs and Lab hours, each ticked off by itself once done, with a
- * button to each place (they are otherwise only in the name menu and the Calendar's drawer) (A1).
+ * A new lab's empty board: "Set up your lab" — yourself, People, Jobs and Lab hours, each ticked off by itself once done,
+ * with a button to each place (they are otherwise only in the name menu and the Calendar's drawer) (A1, C2A3).
+ *  - "Add yourself, then choose your name": until the name this PC uses is on the People list (else it reads "Someone").
+ *  - People: once one person other than you is on the list.
+ *  - Lab hours: once they are saved, or the admin has said the default hours are right ("These hours are right",
+ *    remembered in settings/app as labHoursOk).
  */
 export function setupSteps(state) {
+  const me = state.me && state.me.userId;
+  const active = state.people.filter((p) => p.active !== false);
+  const meListed = Boolean(me) && active.some((p) => p.id === me);
   return [
-    { key: 'people', label: 'Add the people who use the lab', done: state.people.filter((p) => p.active !== false).length > 1, tab: 'people', go: 'People & reasons' },
+    { key: 'me', label: 'Add yourself, then choose your name', done: meListed, go: 'Choose your name', who: true },
+    { key: 'people', label: 'Add the people who use the lab', done: active.some((p) => p.id !== me), tab: 'people', go: 'People & reasons' },
     { key: 'jobs', label: 'Add your jobs and their times', done: [...state.jobs.keys()].some((k) => k !== GENERAL_JOB), tab: 'jobs', go: 'Job library' },
-    { key: 'hours', label: 'Check the lab hours', done: Boolean(state.hoursDoc), tab: 'calendar', go: 'Lab hours' },
+    { key: 'hours', label: 'Check the lab hours', done: Boolean(state.hoursDoc) || Boolean(state.settings && state.settings.labHoursOk), tab: 'calendar', go: 'Lab hours', confirm: true },
   ];
 }
 function setupChecklist(ctx, live) {
-  const { app, ui, draw } = ctx;
+  const { app, ui, draw, run } = ctx;
   const steps = setupSteps(app.state);
   if (live.some((t) => MACHINES.includes(t.machine)) || steps.every((x) => x.done)) return nothing;
-  const go = (x) => { leaveCalendar(ui); ui.tab = x.tab; if (x.key === 'hours') openLabSetup(ui, 'hours'); draw(); };
+  // The Lab hours drawer opened from here goes back to the board when it is closed (C2A3).
+  const go = (x) => {
+    if (x.who) { ctx.whoSwitch(); return; }
+    leaveCalendar(ui); ui.tab = x.tab;
+    if (x.key === 'hours') { openLabSetup(ui, 'hours'); ui.cal.returnTo = 'board'; }
+    draw();
+  };
+  const week = weekWords(app.state.hours);
   return html`<section class="setup-list" data-setup-list aria-label="Set up your lab">
-    <h2>Set up your lab</h2><p class="muted">Then add your first task with <strong>Add task</strong>. These are also in the menu under your name.</p>
+    <h2>Set up your lab</h2><p class="muted">Each step ticks itself off. Your first task comes after, with <strong>Add task</strong>; all of this is also in the menu under your name.</p>
     <ol>${steps.map((x) => html`<li class=${x.done ? 'done' : ''} data-setup-step=${x.key} ?data-done=${x.done}>
-      <span class="tick" aria-hidden="true">${x.done ? ico('check', 14) : nothing}</span><span class="grow">${x.label}${x.done ? html`<span class="sr-only"> (done)</span>` : nothing}</span>
-      <button class="btn small ${x.done ? 'ghost' : ''}" data-setup-go=${x.key} @click=${() => go(x)}>${x.go}</button></li>`)}</ol>
+      <span class="tick" aria-hidden="true">${x.done ? ico('check', 14) : nothing}</span><span class="grow">${x.label}${x.done ? html`<span class="sr-only"> (done)</span>` : nothing}
+        ${x.confirm && !x.done && week ? html`<span class="setup-note" data-setup-hours>${week}</span>` : nothing}</span>
+      ${x.confirm && !x.done ? html`<button class="btn small" data-setup-hours-ok @click=${() => run(app.confirmLabHours())}>These hours are right</button>` : nothing}
+      <button class="btn small ${x.done || x.confirm ? 'ghost' : ''}" data-setup-go=${x.key} @click=${() => go(x)}>${x.go}</button></li>`)}</ol>
   </section>`;
+}
+
+/** "Mon–Fri 8:00 am – 4:30 pm": the normal weekly hours in a few words, when every open day has the same hours. */
+function weekWords(h) {
+  const week = h && h.week;
+  if (!week) return '';
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const open = order.filter((d) => week[d]);
+  if (!open.length) return 'Closed every day';
+  const same = open.every((d) => week[d].start === week[open[0]].start && week[d].end === week[open[0]].end);
+  if (!same) return '';
+  const run = open.length > 1 && open.every((d, i) => i === 0 || order.indexOf(d) === order.indexOf(open[i - 1]) + 1);
+  const days = run ? `${names[open[0]]}–${names[open[open.length - 1]]}` : open.map((d) => names[d]).join(', ');
+  const clock = (v) => fmtClock(new Date(`2000-01-01T${v}:00`));
+  return `${days} ${clock(week[open[0]].start)} – ${clock(week[open[0]].end)}`;
 }
 
 /** Admin board: three queues ("Now", then the waiting line), plus each queue's Done today list. */
@@ -357,8 +404,9 @@ export function boardView(ctx) {
       <div class="col-head">
         <div class="col-title"><h2>${m}</h2>${down && f.machines[m].unknown
           ? html`<strong class="col-hours down-word" data-hours title="The machine is down with no back time, so no finish can be given">Finish unknown · ${hours(mins)} of work</strong>`
-          : html`<strong class="col-hours" data-hours title="Work left in this queue. A running job counts what is left of it: once parts done are recorded, the share of parts still to do">${hoursLeft(mins)}</strong>`}</div>
-        <div class="col-sub col-meta"><span data-counts>${queueCounts(q)}</span>
+          : q.length ? html`<strong class="col-hours" data-hours title="Work left in this queue. A running job counts what is left of it: once parts done are recorded, the share of parts still to do">${hoursLeft(mins)}</strong>`
+          : html`<strong class="col-hours" data-hours data-free>Free</strong>`}</div>
+        <div class="col-sub col-meta"><span data-counts>${q.length ? queueCounts(q) : ''}</span>
           ${flagged.length ? html`<span class="dotsep" aria-hidden="true">·</span><button class="flagsum" data-risk-filter=${m} aria-pressed=${only ? 'true' : 'false'}
             title=${only ? 'Show every card in this column again' : 'Show only the jobs that are Late or At risk for their Needed by date'}
             @click=${() => { ctx.ui.riskOnly = only ? null : m; draw(); }}>${[nLate ? html`<span class="t-late">${nLate} late</span>` : '', nLate && nRisk ? ' · ' : '', nRisk ? html`<span class="t-risk">${nRisk} at risk</span>` : '']}</button>` : nothing}

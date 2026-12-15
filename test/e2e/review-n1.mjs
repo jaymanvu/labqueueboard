@@ -151,7 +151,8 @@ export const tests = {
     assert.equal(await text(page, '[data-late-jobs]'), 'Late');
     assert.match(await text(page, '[data-late-where]'), /^: 4410 Clip — Atos Q, 3rd · 2894 Bracket — Atos Q, 21st$/);
     assert.ok(await page.$eval('[data-tv-late]', (e) => parseFloat(getComputedStyle(e).fontSize)) >= 30, 'the late line is larger than the sub line');
-    assert.match(await text(page, '[data-col="Atos Q"] [data-more]'), /^\+\d+ more · .* · 1 late$/);
+    // Clarity round 2 (C2B7): the hidden late job is named too (was "… · 1 late").
+    assert.match(await text(page, '[data-col="Atos Q"] [data-more]'), /^\+\d+ more · .* · 1 late: 2894 Bracket$/);
     // CMM: down with no back time.
     assert.equal(await text(page, '[data-col="CMM"] [data-hours]'), 'Finish unknown');
     assert.match(await text(page, '[data-col="CMM"] [data-booked-until]'), /^\d+(\.\d)? h of work waiting for it$/);
@@ -161,7 +162,9 @@ export const tests = {
     const lines = await page.$eval('[data-card="q1"] [data-tv-title]', (e) => Math.round(e.getBoundingClientRect().height / parseFloat(getComputedStyle(e).lineHeight)));
     assert.equal(lines, 1, 'job name on one line');
     // Clarity round 1 (B1): one number from the real rate, 3 parts in 2 h 12 min, 5 to go (was "Over by 1 h 48 min · 15 min left").
-    assert.equal(await text(page, '[data-card="q1"] [data-left]'), '~3 h 40 min left');
+    // Clarity round 2 (C2A1): 2 h 12 min on a 24 min estimate is past 1.5x, so the time is amber and, as the words come
+    // from the rate and don't say "over by", " · over its estimate" follows them (was '~3 h 40 min left' and an Over chip).
+    assert.equal(await text(page, '[data-card="q1"] [data-left]'), '~3 h 40 min left · over its estimate');
     assert.equal(await text(page, '[data-card="q1"] .tv-progress-num'), '3/8');
     // At 1920 x 1080 the small lines are at least 34 px (24 px on a 1366 TV).
     for (const sel of ['[data-col="Atos Q"] [data-booked-until]', '[data-col="Atos Q"] [data-more]', '[data-card="q1"] .tv-progress-num']) {

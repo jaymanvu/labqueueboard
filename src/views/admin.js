@@ -3,7 +3,39 @@ import { connectionBanner } from './banner.js';
 import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
 import { ico } from './icons.js';
-import { nameOf, panelOpen, avatar } from './shared.js';
+import { nameOf, panelOpen, avatar, titleOf, liveTasks, ordinal } from './shared.js';
+import { orderQueue } from '../core/tasks.js';
+
+/**
+ * After Add task: "3071 · Housing added to CMM · 26th in line · Show it" for 10 seconds, since on a long line the new
+ * row lands below the fold (C2A5). Show it goes to the board, scrolls the row into view and marks it for a moment.
+ */
+function addedNote(ctx) {
+  const { app, ui, draw } = ctx;
+  const n = ui.added;
+  if (!n) return nothing;
+  const t = app.state.tasks.find((x) => x.id === n.id);
+  if (!t) return nothing;
+  if (!n.timer) n.timer = setTimeout(() => { if (ui.added === n) { ui.added = null; draw(); } }, 10000);
+  const pos = orderQueue(liveTasks(app.state), t.machine).filter((x) => x.status === 'waiting').findIndex((x) => x.id === t.id);
+  const show = () => {
+    ui.added = null;
+    if (ui.tab !== 'board') { leaveCalendar(ui); ui.tab = 'board'; }
+    draw();
+    setTimeout(() => {
+      const el = document.querySelector(`[data-col] [data-task="${t.id}"]`);
+      if (!el) return;
+      el.scrollIntoView({ block: 'center' });
+      el.classList.add('just-added');
+      setTimeout(() => el.classList.remove('just-added'), 2500);
+      const b = el.querySelector('[data-open-card]');
+      if (b) b.focus({ preventScroll: true });
+    }, 0);
+  };
+  return html`<div class="toast undo-toast added-toast" role="status" data-added-toast><span><strong>${titleOf(app.state, t)}</strong> added to ${t.machine}${pos >= 0 ? ` · ${ordinal(pos + 1)} in line` : ''}</span>
+    <button class="link-btn" data-show-added @click=${show}>Show it</button>
+    <button class="icon-x" aria-label="Close" data-added-close @click=${() => { ui.added = null; draw(); }}>×</button></div>`;
+}
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
@@ -12,7 +44,7 @@ import { menuTrigger, menuList } from './menu.js';
 
 /** The five tabs in the header; Job library, People & reasons and Settings are in the "<name> ▾" menu. */
 export const TOP_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar'], ['history', 'History'], ['stats', 'Stats']];
-export const MENU_TABS = [['jobs', 'Job library', 'book'], ['people', 'People & reasons', 'users'], ['settings', 'Settings', 'cog']];
+export const MENU_TABS = [['jobs', 'Job library', 'book'], ['people', 'People & reasons', 'users'], ['settings', 'Settings', 'gear']];
 export const ADMIN_TABS = [...TOP_TABS, ...MENU_TABS.map(([k, label]) => [k, label])];
 
 /** The person the Task List is filtered to ('' for Everyone or Unassigned): a new item starts assigned to them. */
@@ -38,7 +70,9 @@ function adminMenu(ctx) {
   const trigger = me
     ? menuTrigger(ctx, 'me', {
       cls: `me${bad ? ' warn' : ''}`, attr: 'data-me-menu', label: `You: ${nameOf(state, me)}. Lab setup, preview, this PC and lock${bad ? ' — the backup needs attention' : ''}`,
-      content: html`${avatar(state, me)}<span class="me-name"><span class="sr-only">You: </span>${nameOf(state, me)}</span>${bad ? html`<span class="warn-dot" aria-hidden="true"></span>` : nothing}<span class="me-setup" title="Lab setup: Job library, People & reasons, Settings" aria-hidden="true">${ico('cog', 14)}</span>${ico('chev', 14)}`,
+      // The tooltip is on the button itself (the gear inside is hidden from screen readers), and the gear is a gear (C2A6).
+      title: `${nameOf(state, me)} · Lab setup (Job library, People & reasons, Settings), preview, this PC and lock${bad ? ' — the backup needs attention' : ''}`,
+      content: html`${avatar(state, me)}<span class="me-name"><span class="sr-only">You: </span>${nameOf(state, me)}</span>${bad ? html`<span class="warn-dot" aria-hidden="true"></span>` : nothing}<span class="me-setup" aria-hidden="true">${ico('gear', 14)}</span>${ico('chev', 14)}`,
     })
     : html`<button class="btn primary" data-who-switch @click=${ctx.whoSwitch}>Choose your name</button>`;
   const items = [
@@ -82,6 +116,7 @@ export function adminView(ctx) {
       ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
       ${body}
     </div>
+    ${addedNote(ctx)}
     ${ui.add ? addTaskDialog(ctx) : nothing}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}

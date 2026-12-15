@@ -203,7 +203,8 @@ export const tests = {
     await page.click('[data-restore="board-2026-12-01.json"]');
     const counts = await page.textContent('[data-restore-counts]');
     assert.match(counts, /backup holds 1 machine task, 0 Task List items, 2 people, 0 comments/);
-    assert.match(counts, /board now holds 11 machine tasks, 3 Task List items, 5 people, 1 comment/);
+    // Clarity round 2 (C2B3): 12 machine tasks (was 11): the sample data has one more running job, m5, on track.
+    assert.match(counts, /board now holds 12 machine tasks, 3 Task List items, 5 people, 1 comment/);
     assert.match(await page.textContent('[data-restore-confirm]'), /1 Dec 2026.*[\s\S]*copy of the board as it is now is saved first/);
     await shot(page, 'restore-confirm');
     await page.click('[data-confirm-import]');
@@ -211,7 +212,8 @@ export const tests = {
     const copies = await page.evaluate(() => [...window.__fake.files.keys()].filter((k) => /^backups\/before-restore-\d{4}-\d{2}-\d{2}-\d{6}\.json$/.test(k)));
     assert.equal(copies.length, 1);
     const saved = JSON.parse(await page.evaluate((k) => window.__fake.fs.readText(k), copies[0]));
-    assert.equal(saved.tasks.length, 14, 'the board as it was');
+    // Clarity round 2 (C2B3): 15 (was 14): the sample data has one more running job, m5, on track.
+    assert.equal(saved.tasks.length, 15, 'the board as it was');
     await page.waitForSelector('[data-restore*="before-restore"]');
     await openMe(page); // Redesign: the backup status is at the top of the "<name> ▾" menu
     assert.doesNotMatch(await page.textContent('[data-menu="me"] [data-backup]'), /First backup/);
@@ -220,7 +222,8 @@ export const tests = {
   '#10 labels: queue counts, Assigned on machine cards, "1 to do", "You:" switch': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     assert.equal((await page.textContent('[data-col="Atos C"] [data-counts]')).trim(), '1 running · 1 paused · 1 waiting');
-    assert.equal((await page.textContent('[data-col="CMM"] [data-counts]')).trim(), '1 running · 3 waiting');
+    // Clarity round 2 (C2B3): 2 running (was 1): the sample data's on-track job m5 runs on the CMM beside m1.
+    assert.equal((await page.textContent('[data-col="CMM"] [data-counts]')).trim(), '2 running · 3 waiting');
     assert.match(await page.textContent('[data-me-menu]'), /You: Lead/);
     // Redesign: when it was assigned, and the Assigned drop-down, are in the card panel.
     await details(page, 'q1');
@@ -229,7 +232,8 @@ export const tests = {
     assert.deepEqual(names, ['Unassigned', 'Alex', 'Jordan', 'Lead', 'Priya', 'Sam'], 'r2 #28: "Unassigned", not "Open"');
     await page.click('[data-close-card]');
     await me(page, '[data-tab="people"]');
-    assert.match(await page.textContent('[data-person="sam"] [data-open-count]'), /^1 to do$/);
+    // Clarity round 2 (C2B3): Sam runs the sample data's on-track job m5 too, so 2 (was '1 to do').
+    assert.match(await page.textContent('[data-person="sam"] [data-open-count]'), /^2 to do$/);
     assert.match(await page.textContent('[data-person="alex"] [data-open-count]'), /^4 to do$/);
   },
   // r2 #12 (changed): the typed item used to stay open after the reset, so the next person could save it

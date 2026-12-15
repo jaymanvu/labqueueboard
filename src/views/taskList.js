@@ -283,7 +283,7 @@ export function taskListView(ctx) {
       const showDone = Boolean(doneOpen[key]);
       return html`<section class="col bcol tl-col" data-tl-group=${key} data-drop=${key} data-drop-kind="item" aria-label=${`${g.label}: Task List`}>
         <div class="col-head"><div class="col-title"><h2>${g.label}</h2>${g.id ? avatar(state, g.id) : nothing}</div>
-          <div class="col-sub col-meta">${mine.length} to do · ${late ? html`<span class="t-late">${late} overdue</span>` : '0 overdue'}</div></div>
+          <div class="col-sub col-meta">${mine.length} to do${late ? html` · <span class="t-late">${late} overdue</span>` : nothing}</div></div>
         ${repeat(mine, (t) => t.id, (t) => itemCard(ctx, t, { canMove: !v.byDue, list: mine }))}
         ${mine.length ? nothing : html`<div class="empty">Nothing here.</div>`}
         ${doneHere.length ? html`<div class="done-list" data-done>

@@ -192,7 +192,9 @@ export const tests = {
     assert.equal(await text(page, '[data-col="CMM"] [data-risk-filter="CMM"]'), '1 late');
     assert.deepEqual(await page.$$eval('[data-col="Atos C"] .sec', (els) => els.map((e) => e.textContent.trim())), ['Now', 'Waiting']);
     assert.equal(await page.locator('[data-col="Atos C"] .now-card').count(), 2, 'running and paused');
-    assert.match(await text(page, '[data-task="c2"] .state'), /^Paused since/);
+    // Clarity round 2 (C2A4): a paused card says what is left of it first, as the TV and the panel do, then since when
+    // (was "Paused since 9:15 am … 24 min", the whole estimate). c2 worked 45 min on 24 before it was paused.
+    assert.match(await text(page, '[data-task="c2"] .state'), /^Paused · over by 21 min · since 9:15 am/);
     // A waiting row: place, job · part, parts · reason, time, who; no drop-downs or buttons on show.
     assert.equal(await text(page, '[data-task="q3"] .pos'), '2');
     assert.match(await text(page, '[data-task="q3"] .card-sub'), /^4 parts · Process change$/);
@@ -215,7 +217,8 @@ export const tests = {
     await page.waitForSelector('[data-menu="card:q4"]');
     assert.equal(await page.evaluate(() => 'openDetails' in document.activeElement.dataset), true, 'focus on Open details');
     assert.deepEqual(await page.$$eval('[data-menu="card:q4"] .mi-label', (els) => els.map((e) => e.textContent.trim())),
-      ['Open details', 'Start', 'Assign to…', 'Mark urgent', 'Move up', 'Move down', 'Move to top', 'Move to machine…', 'Delete…']);
+      // Clarity round 2 (C2A2): "Start…" — the Atos Q is already running q1, so Start asks first (was 'Start').
+      ['Open details', 'Start…', 'Assign to…', 'Mark urgent', 'Move up', 'Move down', 'Move to top', 'Move to machine…', 'Delete…']);
     await shot(page, 'redesign-card-menu');
     // Move to top: above q3 (not above the urgent q2), then the menu stays open.
     await page.click('[data-task="q4"] [data-move-top]');
@@ -243,8 +246,12 @@ export const tests = {
     // Move to machine…
     await moveTo(page, 'q3', 'Atos C');
     await page.waitForSelector('[data-col="Atos C"] [data-task="q3"]');
-    // Start puts it in the Now section.
+    // Start puts it in the Now section. Clarity round 2 (C2A2): the Atos C is already running c1, so Start… opens the card
+    // panel and asks first (it used to start straight away); Start anyway starts it.
     await card(page, 'q3', '[data-menu-status="in_progress"]');
+    await page.waitForSelector('[data-dialog="card"] [data-start-confirm]');
+    await page.click('[data-start-yes]');
+    await page.click('[data-close-card]');
     await page.waitForSelector('[data-col="Atos C"] .now-card[data-task="q3"]');
     assert.equal((await page.evaluate(() => window.__fake.doc('tasks/q3'))).status, 'in_progress');
     // On a running card the menu offers Pause and Mark complete instead.

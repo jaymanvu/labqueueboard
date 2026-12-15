@@ -6,7 +6,7 @@ import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { untilText } from '../core/calendar.js';
 import { connectionBanner, notUpdatingSince } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, STOPPED_WORDS } from './shared.js';
+import { liveTasks, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, overNote, leftTitle, STOPPED_WORDS } from './shared.js';
 import { progressOf } from '../core/estimate.js';
 import { downSoon, plannedText } from '../core/downtime.js';
 import { dueState } from '../core/cards.js';
@@ -30,23 +30,26 @@ export function pausedSince(at, now) {
   return fmtIsoDate(at) === fmtIsoDate(now) ? fmtClock(at) : `${fmtDay(at, { weekday: true })}, ${fmtClock(at)}`;
 }
 
-/** At most one flag, as on the board: Late, then At risk, then Urgent, then Overdue / Due today, then Over (a big overrun). */
-function tvFlag(state, t, today, risk, over = false) {
+/** At most one flag, as on the board: Late, then At risk, then Urgent, then Overdue / Due today (a big overrun is the amber time, C2A1). */
+function tvFlag(state, t, today, risk) {
   if (risk) return riskChip(risk);
   if (t.urgent) return html`<span class="chip urgent">Urgent</span>`;
-  const due = dueChip(state, t, today);
-  if (due !== nothing) return due;
-  return over ? html`<span class="chip bigover" data-big-over title="Running more than half again over its estimate">Over</span>` : nothing;
+  return dueChip(state, t, today);
 }
+
+/** TV figures start with a capital: "Over by 1 h 48 min", "~6 h 36 min left" (C2B8). */
+const cap = (w) => (w ? w.charAt(0).toUpperCase() + w.slice(1) : w);
+
+
 
 /** A paused job: one line, so it never pushes Up next off the column: "1513 · Lever  Paused · 24 min left  Jordan". */
 function pausedCard(state, t, est, now) {
   const left = timeLeft(t, est(t), now, state.downtime, state.hours);
-  const mins = left.minutes === null ? null : `${fmtMinutes(left.minutes)} left`;
+  const words = pausedText(left);
   const at = since(t);
   return html`<div class="tv-card paused compact" data-card=${t.id} title=${at ? `Paused since ${pausedSince(new Date(at), now)}` : 'Paused'}>
     <span class="tv-title" data-tv-title>${titleOf(state, t)}</span>
-    <span class="tv-paused-words">Paused${mins ? html` · <span data-left>${mins}</span>` : nothing}</span>
+    <span class="tv-paused-words">Paused${words !== 'Paused' ? html` · <span data-left>${words.replace(/^Paused · /, '')}</span>` : nothing}</span>
     <span class="tv-who">${nameOf(state, t.assignee)}</span>
   </div>`;
 }
@@ -60,10 +63,12 @@ function card(state, t, est, today, now, risk) {
   const over = bigOver(left, est(t));
   // While the machine is down the job is Stopped: a grey chip and edge, the time in plain text (the red is kept for the
   // Down box and Finish unknown).
-  const shown = !words ? '' : stopped ? words.replace(`${STOPPED_WORDS} · `, '').replace(STOPPED_WORDS, '') : !left.over || left.progress ? `~${words}` : words.replace(/^over/, 'Over');
-  const time = words ? html`<div class="tv-left ${stopped ? 'stopped' : left.over ? 'overrun' : ''} ${over ? 'bigover' : ''}" ?data-stopped=${stopped} data-left>${shown}</div>` : nothing;
+  // The same words as the board and My tasks ("~" only on a figure from the rate per part), with a capital (C2B2, C2B8).
+  const shown = !words ? '' : cap(stopped ? words.replace(`${STOPPED_WORDS} · `, '').replace(STOPPED_WORDS, '') : words);
+  const note = overNote(left, est(t));
+  const time = words ? html`<div class="tv-left ${stopped ? 'stopped' : ''} ${over ? 'bigover' : ''}" ?data-stopped=${stopped} ?data-big-over=${over} data-left title=${leftTitle(est(t))}>${shown}${note ? html`<span class="tv-over-note" data-over-note> · ${note}</span>` : nothing}</div>` : nothing;
   return html`<div class="tv-card ${t.status} ${stopped ? 'stopped' : ''}" data-card=${t.id}>
-    <div class="tv-card-top"><span class="tv-chips">${stopped ? html`<span class="chip stopped" data-stopped-chip>Stopped</span>` : html`<span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>`}${tvFlag(state, { ...t, urgent: false }, today, risk, over)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
+    <div class="tv-card-top"><span class="tv-chips">${stopped ? html`<span class="chip stopped" data-stopped-chip>Stopped</span>` : html`<span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>`}${tvFlag(state, { ...t, urgent: false }, today, risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
     <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleOf(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
     ${time}
     <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}</div>
@@ -82,7 +87,7 @@ function tvProgress(t) {
 }
 
 function row(state, t, i, est, today, risk) {
-  return html`<div class="tv-row" data-row=${t.id} data-min=${est(t) || 0}>
+  return html`<div class="tv-row" data-row=${t.id} data-min=${est(t) || 0} data-name=${`${t.jobNumber} ${(state.jobs.get(t.jobNumber) || {}).partName || ''}`.trim()}>
     <div class="tv-pos">${i + 1}</div>
     <div class="tv-row-main">
       <div class="tv-row-title"><span class="tv-row-name">${titleOf(state, t)}</span>${tvFlag(state, t, today, risk)}</div>
@@ -153,7 +158,7 @@ export function tvView(state, { now, timedOut }) {
     return html`<section class="tv-col ${down ? 'down' : ''}" data-col=${m} ?data-machine-down=${Boolean(down)}>
       <div class="tv-col-head">
         <h2>${m}</h2>
-        ${q.length ? html`<div><div class="tv-hours ${unknown ? 'bad' : ''}" data-hours>${unknown ? 'Finish unknown' : hoursLeft(mins)}</div>
+        ${q.length ? html`<div class="tv-head-right"><div class="tv-hours ${unknown ? 'bad' : 'quiet'}" data-hours title="Hours of work left in this queue">${unknown ? 'Finish unknown' : hoursLeft(mins)}</div>
           <div class="tv-count" data-counts>${queueCounts(q)}</div></div>` : nothing}
       </div>
       ${q.length ? html`<div class="tv-until ${fm.beyond && !unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : keepClock(untilText(fm))}</div>` : nothing}
@@ -226,7 +231,7 @@ export function fitTvColumns(root) {
     more.hidden = false;
     let hidden = 0;
     let mins = 0;
-    const tags = { overdue: 0, today: 0, late: 0, risk: 0 };
+    const tags = { overdue: 0, today: 0, late: 0, risk: 0, names: {} };
     // At least two Up next rows stay: when the cards above leave no room for them, the cards drop their detail line
     // (.tight) first, and only then are those rows hidden too.
     const KEEP = Math.min(2, rows.length);
@@ -238,10 +243,12 @@ export function fitTvColumns(root) {
       rows[i].hidden = true;
       hidden += 1;
       mins += Number(rows[i].getAttribute('data-min')) || 0;
+      const name = rows[i].getAttribute('data-name') || '';
+      const count = (k) => { tags[k] += 1; tags.names[k] = name; }; // walking up from the end: the last kept is the first in line
       const tag = rows[i].querySelector('[data-due-tag]');
-      if (tag) tags[tag.getAttribute('data-due-tag')] += 1;
+      if (tag) count(tag.getAttribute('data-due-tag'));
       const risk = rows[i].querySelector('[data-risk]');
-      if (risk && risk.getAttribute('data-risk') in tags) tags[risk.getAttribute('data-risk')] += 1;
+      if (risk && risk.getAttribute('data-risk') in tags) count(risk.getAttribute('data-risk'));
       setMore(more, hidden, mins, tags);
     }
   }
@@ -250,15 +257,17 @@ export function fitTvColumns(root) {
 function setMore(more, hidden, mins, tags) {
   const doc = more.ownerDocument;
   const parts = [doc.createTextNode(`+${hidden} more · ${hours(mins)}`)];
-  const flag = (n, words, cls, attr) => {
+  // "1 at risk: 2894 Bracket" — one hidden flagged job is named; more say how many and name the first in line ("2 late, first 2894 Bracket").
+  const flag = (n, words, cls, attr, key) => {
     if (!n) return;
     const s = doc.createElement('span');
-    s.className = cls; s.setAttribute(attr, ''); s.textContent = `${n} ${words}`;
+    const name = tags.names && tags.names[key];
+    s.className = cls; s.setAttribute(attr, ''); s.textContent = `${n} ${words}${name ? (n === 1 ? `: ${name}` : `, first ${name}`) : ''}`;
     parts.push(doc.createTextNode(' · '), s);
   };
-  flag(tags.overdue, 'overdue', 'tv-more-overdue', 'data-more-overdue');
-  flag(tags.today, 'due today', 'tv-more-today', 'data-more-today');
-  flag(tags.late, 'late', 'tv-more-overdue', 'data-more-late');
-  flag(tags.risk, 'at risk', 'tv-more-today', 'data-more-risk');
+  flag(tags.overdue, 'overdue', 'tv-more-overdue', 'data-more-overdue', 'overdue');
+  flag(tags.today, 'due today', 'tv-more-today', 'data-more-today', 'today');
+  flag(tags.late, 'late', 'tv-more-overdue', 'data-more-late', 'late');
+  flag(tags.risk, 'at risk', 'tv-more-today', 'data-more-risk', 'risk');
   more.replaceChildren(...parts);
 }

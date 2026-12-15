@@ -14,11 +14,12 @@ export const tests = {
     await page.waitForSelector('[data-calendar]');
     const lanes = await page.$$eval('[data-lane]', (els) => els.map((e) => e.dataset.lane));
     assert.deepEqual(lanes, ['Atos Q', 'Atos C', 'CMM', 'Task List']);
-    // CMM: m1 running and already over its estimate (0 min left; was a made-up 5 min before r2 #4) + m2 68 + m3 95 + m4 60 = 223 min from 10:42.
-    assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 2:25 pm');
-    assert.match(await page.textContent('[data-lane-head="CMM"] [data-work]'), /3 h 43 min left/);
+    // CMM: m1 running and already over its estimate (0 min left; was a made-up 5 min before r2 #4) + m5 38 + m2 68 + m3 95 + m4 60 = 261 min from 10:42.
+    // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later (was 2:25 pm, 3 h 43 min left, blocks m1, m2, m3, m4).
+    assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 3:03 pm');
+    assert.match(await page.textContent('[data-lane-head="CMM"] [data-work]'), /4 h 21 min left/);
     const order = await page.$$eval('[data-lane="CMM"] [data-block]', (els) => [...new Set(els.map((e) => e.dataset.block))]);
-    assert.deepEqual(order, ['m1', 'm2', 'm3', 'm4']);
+    assert.deepEqual(order, ['m1', 'm5', 'm2', 'm3', 'm4']);
     assert.match(await page.getAttribute('[data-block="m2"]', 'class'), /urgent/);
     assert.match(await page.getAttribute('[data-block="m1"]', 'class'), /in_progress/);
     assert.match(await page.getAttribute('[data-lane="Atos C"] [data-block="c2"]', 'class'), /paused/);
@@ -44,11 +45,13 @@ export const tests = {
     await page.click('[data-cal-mode="CMM"]');
     assert.deepEqual(await page.$$eval('[data-lane]', (els) => els.map((e) => e.dataset.lane)), ['CMM']);
     const rows = await page.$$eval('[data-cal-row]', (els) => els.map((e) => e.dataset.calRow));
-    assert.deepEqual(rows, ['m1', 'm2', 'm3', 'm4']);
+    // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later: m5 is 2nd and m2 starts after it (were rows m1, m2, m3, m4; m2 2nd, 10:42 am – 11:50 am; m4 ends 2:25 pm).
+    assert.deepEqual(rows, ['m1', 'm5', 'm2', 'm3', 'm4']);
     const cells = (id) => page.$$eval(`[data-cal-row="${id}"] td`, (tds) => tds.map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(await cells('m2'), ['2', '2238 · Gear Urgent', 'Unassigned', '1 h 8 min', 'Wed 2 Dec, 10:42 am', 'Wed 2 Dec, 11:50 am']);
+    assert.deepEqual(await cells('m2'), ['3', '2238 · Gear Urgent', 'Unassigned', '1 h 8 min', 'Wed 2 Dec, 11:20 am', 'Wed 2 Dec, 12:28 pm']);
     assert.match((await cells('m1'))[3], /1 h 10 min \(over by 1 h 2 min\)/); // r2 #4: was "(5 min left)"
-    assert.equal((await cells('m4'))[5], 'Wed 2 Dec, 2:25 pm');
+    assert.match((await cells('m5'))[3], /1 h \(38 min left\)/);
+    assert.equal((await cells('m4'))[5], 'Wed 2 Dec, 3:03 pm');
     await shot(page, 'calendar-cmm');
     await page.click('[data-cal-mode="Atos Q"]');
     assert.deepEqual(await page.$$eval('[data-cal-row]', (els) => els.map((e) => e.dataset.calRow)), ['q1', 'q2', 'q3', 'q4']);
@@ -62,7 +65,8 @@ export const tests = {
   'admin: a longer shift for the CMM moves its Booked until date; removing it moves it back': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', extraCmm: '6' }); // 553 min of CMM work from 10:42
     await page.click('[data-tab="calendar"]');
-    assert.equal(await until(page, 'CMM'), 'Booked until Thu 3 Dec, 11:25 am');
+    // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later (was 11:25 am here and below; 7:55 pm with the long shift; Fri 11:25 am with Thursday closed).
+    assert.equal(await until(page, 'CMM'), 'Booked until Thu 3 Dec, 12:03 pm');
     const atosQ = await until(page, 'Atos Q');
     await labSetup(page); // pass 2: lab hours and schedule changes are in the "Lab hours & down time" drawer
     await page.fill('input[name="chFrom"]', '2026-12-02');
@@ -75,7 +79,7 @@ export const tests = {
     await page.fill('input[name="chNote"]', 'Long shift');
     await page.click('[data-add-change]');
     await page.waitForSelector('[data-change]');
-    assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 7:55 pm');
+    assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 8:33 pm');
     assert.equal(await until(page, 'Atos Q'), atosQ, 'other machines keep their date');
     assert.match(await page.textContent('[data-change]'), /Wed 2 Dec 2026 · CMM · 6:00 am – 10:00 pm · Long shift/);
     assert.equal(await page.locator('[data-day="2026-12-02"][data-changed] [data-day-note]').textContent(), 'Long shift');
@@ -86,14 +90,14 @@ export const tests = {
     await page.click('[data-remove-change]');
     await page.click('[data-confirm-remove]'); // r2 #9: Remove asks first
     await page.waitForFunction(() => !document.querySelector('[data-change]'));
-    assert.equal(await until(page, 'CMM'), 'Booked until Thu 3 Dec, 11:25 am');
+    assert.equal(await until(page, 'CMM'), 'Booked until Thu 3 Dec, 12:03 pm');
     // A closed Thursday for every machine pushes it to Friday.
     await page.fill('input[name="chFrom"]', '2026-12-03');
     await page.click('[data-ch-kind="closed"]');
     await page.fill('input[name="chNote"]', 'Stocktake');
     await page.click('[data-add-change]');
     await page.waitForSelector('[data-change]');
-    assert.equal(await until(page, 'CMM'), 'Booked until Fri 4 Dec, 11:25 am');
+    assert.equal(await until(page, 'CMM'), 'Booked until Fri 4 Dec, 12:03 pm');
     assert.match(await page.textContent('[data-change]'), /All machines · Closed · Stocktake/);
     assert.equal(await page.locator('[data-day="2026-12-03"].off').count(), 1);
   },
@@ -105,8 +109,9 @@ export const tests = {
     await page.fill('input[name="end3"]', '17:30'); // Wednesday to 17:30
     await page.click('[data-save-week]');
     await page.waitForSelector('[data-week-msg]');
-    // Wed 10:42-17:30 = 408 min, then Thu off, Fri 08:00 + 145 min.
-    assert.equal(await until(page, 'CMM'), 'Booked until Fri 4 Dec, 10:25 am');
+    // Wed 10:42-17:30 = 408 min, then Thu off, Fri 08:00 + 183 min.
+    // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later (was Fri 08:00 + 145 min, 10:25 am).
+    assert.equal(await until(page, 'CMM'), 'Booked until Fri 4 Dec, 11:03 am');
     const saved = await doc(page, 'settings/hours');
     assert.equal(saved.week[4] ?? null, null);
     assert.deepEqual(saved.week[3], { start: '08:00', end: '17:30' });
@@ -119,7 +124,8 @@ export const tests = {
     await page.click('[data-calendar-view]');
     await page.waitForSelector('[data-calendar]');
     assert.equal(await page.locator('[data-my]').count(), 0);
-    assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 2:25 pm');
+    // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later (was 2:25 pm).
+    assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 3:03 pm');
     await labSetup(page); // pass 2: read-only, in the "Lab hours & down time" drawer
     await page.waitForSelector('[data-lab-hours]');
     assert.equal(await page.locator('[data-add-change], [data-save-week], [data-remove-change], [data-lab-hours] input, [data-unattended] input').count(), 0);
@@ -173,8 +179,13 @@ tests['r2 #3 #4: colour key, an hour scale in Hours zoom, and running jobs drawn
     assert.ok(b.x >= nowX - 1, `${id} starts at the now line`);
     assert.match(await page.getAttribute(`[data-block="${id}"]`, 'class'), /in_progress/);
   }
-  // All three running jobs are past their estimates in the sample data: marked over, with no made-up time left.
+  // The three running jobs started at 8:30 are past their estimates in the sample data: marked over, with no made-up time
+  // left. Clarity round 2 (C2B3): the sample data also has m5 on the CMM, on track; m1 and m5 both start at now, so they
+  // are drawn side by side (m1 used to be the only running job there, and the click below needs it not covered).
   assert.equal(await page.locator('[data-block="m1"][data-over]').count(), 1);
+  assert.equal(await page.locator('[data-block="m5"][data-over]').count(), 0);
+  const [m1, m5] = [await box(page, '[data-block="m1"]'), await box(page, '[data-block="m5"]')];
+  assert.ok(m5.x >= m1.x + m1.width - 1, 'side by side, not one over the other');
   assert.match(await page.getAttribute('[data-block="m1"]', 'title'), /over by 1 h 2 min/);
   await shot(page, 'calendar-hours-key-tablet');
   await page.click('[data-block="m1"]'); // not covered by the next block

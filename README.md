@@ -7,7 +7,8 @@ same **data folder** on the work server, and they all see the same live board. N
 - Design: [`docs/superpowers/specs/2026-12-07-desktop-app-design.md`](docs/superpowers/specs/2026-12-07-desktop-app-design.md)
   (builds on [`2026-12-02-lab-queue-board-design.md`](docs/superpowers/specs/2026-12-02-lab-queue-board-design.md))
 
-Sample data in this repo (jobs 2238, 1513, 3071, 2894, 4410; Alex, Sam, Jordan, Priya) is made up. Real
+Sample data in this repo (jobs 2238, 1513, 3071, 2894, 4410; Alex, Sam, Jordan, Priya) is made up; it has one running
+job that is on track (m5 on the CMM, Sam) beside the ones that have run over. Real
 data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
@@ -15,8 +16,8 @@ data lives only in the data folder and its backups — never in git.
 | Role | For | Notes |
 |---|---|---|
 | **Admin** | The lab lead (and anyone else trusted with the PIN) | Five tabs in the header (Board, Task List, Calendar, History, Stats), one search box and **Add task**; the **"<name> ▾"** menu holds the backup status, Job library, People & reasons, Settings, Preview (TV screen, Team view), Switch person…, This PC… and Lock. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
-| **Team member** | Lab PCs used by the team | A header with Search, **Calendar** and **"<name> ▾"** (Switch person…, This PC…), then a **My tasks / Whole board** switch. My tasks shows **Running now** (the person's running or paused jobs: time left, parts done with − / +, **Mark complete**, Details), **Needs attention** (overdue, due today, At risk, Late) and **Up next** ("Show all N" after six), each row opening the card panel; comments, adding your own Task List items (**Add to my list**). With no name chosen a **"Who are you?"** button says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards; a machine job still waiting in line is completed from its card panel, with a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A machine that is down is said once, in red, in the header of the My tasks section that holds the person's jobs on it ("CMM down — Breakdown, back time not known"; on the running card itself for a running job), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. On shared PCs the header with "Using this PC: <name>" stays at the top while scrolling, My tasks says whose tasks they are, and the card panel says "Using this PC: Alex · Not you? Switch" (and "Commenting as Alex" by Add comment, "Recorded as Alex" by parts done); switching from the panel keeps that card open for the person who is really there. A half-written comment is kept per person and card, and the Add item form per person: closing (×, Esc) keeps it for them, Cancel throws it away, and a tap beside the panel or form does nothing while something is typed (a link being added in the panel's Files counts too). A parts-done number typed without Enter is saved after a short pause (and before the name resets); Enter saves it and keeps the cursor in the box. On the whole board a machine with nothing queued says **Free**. |
-| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. A paused card says since when ("Paused since 9:15 am", with the day when it was paused before today: "Paused since Mon 7 Dec, 9:15 am"). Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today and Late / At risk jobs ("+18 more · 29.3 h · 1 late"); the header names the overdue jobs and the jobs Late for their Needed by date (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). A machine down with no back time shows **Finish unknown** as its big figure and the hours of work waiting for it on the line below; planned down time in the next 5 days shows under the machine (also while it is down now). The time in "Booked until" never wraps away from its am / pm. The running card puts its time left on its own line, and Booked until, "+N more" and parts done ("3/8", with a thick bar) are large enough to read on a 1366 px TV. |
+| **Team member** | Lab PCs used by the team | A header with Search, **Calendar** and **"<name> ▾"** (Switch person…, This PC…), then a **My tasks / Whole board** switch. My tasks shows **Running now** (the person's running or paused jobs: time left, parts done with − / +, **Mark complete**, Details), **Needs attention** (overdue, due today, At risk, Late) and **Up next** ("Show all N" after six), each row opening the card panel; comments, adding your own Task List items (**Add to my list**). With no name chosen a **"Who are you?"** button says who is using the PC; on shared PCs it resets after 10 minutes without use, and then closes whatever that person had open (card panel with a half-written comment, Add item form), so the next person can't send it under their own name; it comes back only if the same person picks their name again. A finished card keeps its place until the next natural break (picking a name, the reset, a reload, or the screen left alone for about a minute), then moves under **Done today** below the open cards, with Undo still on it. **Mark complete** is one tap on running, paused and Task List cards (on a paused card it is the quiet button, not the big one); a machine job still waiting in line is completed from its card panel, with a smaller button that asks first ("Mark 3071 · Housing (Atos Q · 2nd in line) complete? It hasn't been started."). A machine that is down is said once, in red, in the header of the My tasks section that holds the person's jobs on it ("CMM down — Breakdown, back time not known"; on the running card itself for a running job, whose head then reads "Stopped on CMM" and whose time is just the time), and planned down time before the job is expected to finish shows in amber. On touch screens every button is at least 48 px. Start and Pause stay with the admin: a team member's waiting or paused machine job says so in one line, "The lab lead starts and pauses jobs." (`LEAD_STARTS` in `src/views/shared.js`, easy to change). The header has **Not you? Switch** beside the name (one tap to the name picker). On shared PCs the header with "Using this PC: <name>" stays at the top while scrolling, My tasks says whose tasks they are, and the card panel says "Using this PC: Alex · Not you? Switch" (and "Commenting as Alex" by Add comment, "Recorded as Alex" by parts done); switching from the panel keeps that card open for the person who is really there. A half-written comment is kept per person and card, and the Add item form per person: closing (×, Esc) keeps it for them, Cancel throws it away, and a tap beside the panel or form does nothing while something is typed (a link being added in the panel's Files counts too). A parts-done number typed without Enter is saved after a short pause (and before the name resets); Enter saves it and keeps the cursor in the box. On the whole board a machine with nothing queued says **Free**. |
+| **TV** | The lab TV | Full-screen board, no controls, laid out for 1920×1080 and scaled to any screen size. **Ctrl+Shift+Q** and the admin PIN leave TV mode; the PIN prompt goes back to the board after a minute without typing. A machine with nothing running says **Free** and what is next. A paused card is two short lines (the job and who, then "Paused · 24 min left"), so its name is never cut; it says since when in its tooltip ("Paused since 9:15 am", with the day when it was paused before today). Rows that don't fit end in "+N more", which also counts the hidden overdue / due-today and Late / At risk jobs and names the first of each ("+18 more · 29 h · 1 at risk: 2894 Bracket"); the header names the overdue jobs and the jobs Late for their Needed by date (two, then "and N more") and where they are ("3071 · Housing (CMM, 19th in line)"). Each column's figure is **Booked until …** (one line); the hours left beside the machine name are smaller, with the counts. A machine down with no back time shows **Finish unknown** there and the hours of work waiting for it on the line below; planned down time in the next 5 days shows under the machine (also while it is down now). The time in "Booked until" never wraps away from its am / pm. The running card puts its time left on its own line, and Booked until, "+N more" and parts done ("3/8", with a thick bar) are large enough to read on a 1366 px TV. |
 
 The PIN stops mistakes, not a determined colleague: anyone could pick another person's name on a team PC.
 
@@ -27,13 +28,13 @@ far out the queued work reaches. Each machine's live queue is laid end to end fr
 (In progress, Paused, then Waiting with urgent first), using the same estimates as the board; an In
 progress task only needs what is left (estimate minus time already worked, never below 0; once it runs past
 its estimate it shows "over by …" and takes no more time). This one "time left" rule also gives the hours in
-the board and team column headers and on the TV, so every screen reads the same ("2 h 18 min left"; in decimal hours from 10 hours up, "31.9 h left"). Work is
+the board and team column headers and on the TV, so every screen reads the same ("2 h 18 min left"; in whole hours from 10 hours up, "32 h left", never "31.9 h" beside "1 h 48 min"). Work is
 counted only in the lab's working hours, split across days, for the next 4 months; anything later is
 shown as "past the next 4 months". A task with no estimate gets a "?" mark and takes no time.
 
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
   and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
-  a dark line shows now, with an hour scale in Hours and Days zoom and a short colour key underneath (In progress, Waiting
+  a dark line shows now, with an hour scale in Hours and Days zoom, the days named with three letters ("Wed 2", never "W 2") and a short colour key underneath (In progress, Waiting
   — Yours with **Show only mine** — At risk, Late, Down; **More** shows the rest). It opens on **Hours** for a few days of
   work and otherwise **Days** (never Weeks, whose blocks are too narrow to read); the zoom last chosen is remembered on
   that PC. **Show only mine** is pressed in ink, and then a narrow block still carries its job number, written up the
@@ -95,14 +96,14 @@ down…**, and closing the drawer (× or Esc) goes back to the board too.
   down windows; in All machines a red **Down** badge sits by the machine name.
 - Each machine lists its **past down time** (when, how long, reason, note) in the panel.
 - **Time worked leaves down time out.** A job In progress on a machine that is down is not being worked on: its
-  card says **"Stopped — machine down"** (with what is left of it, or how far over it is) on the board, My tasks and
-  the calendar (on the TV a grey **Stopped** chip and edge in place of In progress, with the time in plain text: red is
+  card says **"Stopped — machine down"** (with what is left of it, or how far over it is) on the board and the calendar
+  (My tasks says it once, "Stopped on CMM", above the red down line, with just the time beside the title; on the TV a grey **Stopped** chip and edge in place of In progress, with the time in plain text: red is
   kept for the Down box and Finish unknown, and "… h of work waiting for it" is neutral), and it doesn't run further over while down. One rule (`actualMinutes` in
   `src/core/time.js`, with the down time list and the lab hours) gives time left, "over by", and the actual time
   written into History (and so Stats and the History estimate) when work is finished: only the machine's lab working
   hours count (see Lab hours, and **Runs unattended**), never down time. Records folded earlier keep the time they were
   written with; any record more than 3× its estimate is flagged in History (see below).
-- The admin board column of a machine down with no back time reads **"Finish unknown · 140.2 h of work"**.
+- The admin board column of a machine down with no back time reads **"Finish unknown · 140 h of work"**.
 - Only the admin can add, end or remove down time. It is stored in `settings/downtime` in the data folder
   and included in backups (restoring a backup made before 1.2 keeps the current down time).
 
@@ -128,18 +129,24 @@ type the number in "**N of M parts done**" (in the card panel, and on the Runnin
 members can only do this on their own running tasks. A progress bar shows on board cards, My tasks, the
 whole board, the TV's running card and the calendar block.
 
-Once parts done are recorded, time left comes from the job's **real rate**: time worked ÷ parts done × parts still
-to do (2 parts in 2 h 12 min with 5 to go reads "5 h 30 min left"); with parts recorded but no time worked yet it is
-the estimate's share of the parts still to do, and with none recorded (or 0) it falls back to the estimate minus the
-time worked. A running job always says **one** number: "N left", or "over by N" when no parts are recorded (or every
-part is done) and it has run past its estimate — never both. The board, My tasks, the card panel ("Estimate 24 min ·
-1 h 6 min a part so far"), the TV, the column totals and the Calendar forecast all use this one rule
-(`timeLeft` in `src/core/estimate.js`, words from `leftText` in `src/views/shared.js`). Progress, and the rate, are
-kept while a job is paused. A running job that has worked more than 1.5 × its estimate gets a quiet amber **Over**
-flag (the lowest of the one-flag order, after Late, At risk, Urgent, Overdue / Due today) on the board, the whole
-board and the TV; it is not added to the column's "at risk" count, which stays about Needed by dates. At N of N the card says **All 8 parts done** (with **Mark complete** on the admin board card);
-the job stays In progress until someone marks it complete. The hours and time left say how they are worked out when
-you hover over them.
+Once at least **2 parts, or a quarter of them**, are recorded, time left comes from the job's **real rate**: time
+worked ÷ parts done × parts still to do (2 of 8 parts in 2 h 12 min reads "~6 h 36 min left"), always with **"~"** in
+front on every screen. Before that (one part says too little) it is the estimate minus the time worked, never below
+zero; past zero it reads "over by …" (`rateReady` in `src/core/estimate.js`). With enough parts but no time worked yet it
+is the estimate's share of the parts still to do. A running job always says **one** number: "N left", or "over by N" —
+never both. A **paused** job keeps its time worked (it is not reset to the whole estimate): "Paused · 24 min left",
+"Paused · over by 21 min" or "Paused · ~2 h left", the same words on the board, the team view, the card panel, the TV and
+the Calendar (`pausedText`). The board, My tasks, the card panel ("Estimate 24 min · 1 h 6 min a part so far"), the TV,
+the column totals and the Calendar forecast all use this one rule (`timeLeft` in `src/core/estimate.js`, words from
+`leftText` / `leftWords` in `src/views/shared.js`). There is **one "over" threshold**: once a running job has worked
+more than **1.5 × its estimate** its time text turns amber on the board, the whole board and the TV (there is no separate
+Over chip), and its tooltip says so ("It turns amber once the job has worked more than 1.5× its estimate (36 min for this
+24 min job)"); when the words come from the rate and don't already say "over by", " · over its estimate" follows them.
+My tasks adds a quiet amber note on the running card whenever the board shows it amber ("More than 1.5× its 24 min
+estimate"). It is not added to the column's "at risk" count, which stays about Needed by dates. At N of N the card says **All 8 parts done** (with **Mark complete** on the admin board card);
+the job stays In progress until someone marks it complete. Marking a job complete with fewer parts recorded than it
+has sets parts done to the full count (no extra question; Undo or Reopen puts the recorded number back,
+`partsDoneWas`). The hours and time left say how they are worked out when you hover over them.
 
 ## Quick search
 
@@ -315,13 +322,23 @@ housekeeping every PC runs (and before it is moved into History), so a series ne
   cards (a coloured left edge: blue running, grey paused, red stopped while the machine is down; time left — one number,
   see Parts done — and a progress bar once parts are recorded). **Waiting** jobs are one line each: place in line, job ·
   part, parts · reason (and a paperclip count when files are linked: it opens the card at its **Files**), at most one flag
-  (Late, then At risk, then Urgent, then Overdue / Due today, then **Over** — a running job past 1.5 × its estimate), the
-  time, and the assignee's initial. Blue only means running; red is late or down; amber is at risk or over. Primary
+  (Late, then At risk, then Urgent, then Overdue / Due today), the time, and the assignee's initial (Unassigned is a faint
+  person outline, not an empty circle, which on the Task List is the Mark complete button). A running job far over its
+  estimate is said by its amber time, not by a flag (see Parts done). A Now card opens from anywhere on it; the column
+  heads stay in sight while the board scrolls; a waiting row's second line is cut with "…" before its flag; an empty
+  column says **Free** and "Nothing queued." once. Blue only means running; red is late or down; amber is at risk or over. Primary
   buttons are near-black.
-- **A new lab's empty board** shows **Set up your lab**: Add the people who use the lab (People & reasons), Add your
-  jobs and their times (Job library), Check the lab hours (opens the Calendar's drawer at Lab hours). Each step ticks
-  itself off (more than one person, a job other than 0000, lab hours saved) and the list goes once all are done or a
-  machine task is added. The admin's name chip shows a small gear: Lab setup is in that menu.
+- **A new lab's empty board** shows **Set up your lab**: Add yourself, then choose your name (the name picker, where you
+  can add yours; until then the name chip would say "Someone"), Add the people who use the lab (People & reasons), Add
+  your jobs and their times (Job library), Check the lab hours (with the hours in a few words, "Mon–Fri 8:00 am – 4:30 pm",
+  a **These hours are right** button, remembered as `labHoursOk` in `settings/app`, and **Lab hours**, which opens the
+  Calendar's drawer there; closing it goes back to the board). Each step ticks itself off (your name on the People list,
+  one person other than you, a job other than 0000, lab hours saved or confirmed) and the list goes once all are done or
+  a machine task is added. The admin's name chip shows a small gear: Lab setup is in that menu (the chip's tooltip says so).
+- **Start asks first** when the machine is already running a job or the job isn't first in line: in the card panel Start
+  is then the quiet button ("Start…"), and it asks inline, "Start 3071 · Housing now? Atos Q is already running 2238 ·
+  Gear (Alex), and this job is 2nd in line." with **Start anyway** / Cancel; the card's "⋯" Start… opens the panel at that
+  question (`startWarning` in `src/views/shared.js`). Otherwise Start stays the primary button.
 - **A card's "⋯" menu** (shown on hover or keyboard focus; always on touch screens): Open details, Start (Pause / Resume /
   Mark complete on running work), Assign to…, Mark urgent, Move up, Move down, Move to top (waiting cards only: running
   and paused work isn't in the line, so its menu leaves them out), Move to machine…, Delete… (it asks first, in the menu).
@@ -341,7 +358,16 @@ housekeeping every PC runs (and before it is moved into History), so a series ne
   person, with their own comment draft. On touch screens every control in the drawer is at least 48 px (parts − / + 56 px).
 - **"New"** is a small word beside the title, shown only when, since you last opened the card, someone else gave it to
   you or commented on it **in the last two days** (`NEW_FOR_MS` in `src/app/app.js`), so a first use or a holiday doesn't
-  mark every card.
+  mark every card. Never on running or paused work. It goes once the card is opened, or once its row has been on screen
+  in My tasks for 3 seconds (`SEEN_AFTER_MS` in `src/views/team.js`; saved per person in `seen/<person>`).
+- **A technician's card panel** leaves out empty read-only fields (Needed by, Requested by) and an empty description
+  they can't change, and puts Comments straight after the fields (before Description and Files), so the comment box is on
+  screen on a 1024 × 768 tablet.
+- **Clarity round 2 decisions** (kept here so a later change knows them): Start / Pause stay admin-only (the owner hasn't
+  decided otherwise; team members see one line saying so, `LEAD_STARTS`, and no new permission was added); one "over"
+  threshold (1.5 × the estimate, `BIG_OVER`); the rate per part only from 2 parts or a quarter of them (`RATE_MIN_PARTS`,
+  `RATE_MIN_SHARE`); completing with fewer parts recorded sets the full count without asking; completing a job that
+  hasn't been started still asks first on a team PC.
 
 ## Other screens (1.2 layout, pass 2)
 
@@ -349,7 +375,7 @@ The rest of the app uses the board's quiet language: neutral surfaces, one type 
 colour only for attention (blue running, red late / down, amber at risk / over), at most one flag per row, controls behind
 "⋯" or shown on hover / focus (always shown on touch screens), and explanations behind "?" (hover, or Tab to it).
 
-- **Task List** — each person is a column of quiet rows like the board's waiting rows: a round **Mark complete**
+- **Task List** — each person's column says "3 to do · 1 overdue" (no "0 overdue"); each person is a column of quiet rows like the board's waiting rows: a round **Mark complete**
   button, the title, one meta line (a real job number, due date, ↻ repeat, files, comments; the built-in "0000 ·
   General / odd jobs" is only read out), at most one flag (Urgent, then Overdue / Due today) and "In progress" /
   "Paused" when started. The row's **"⋯"** has Open details, Start / Pause / Resume, Assign to…, Move up, Move down
@@ -372,16 +398,19 @@ colour only for attention (blue running, red late / down, amber at risk / over),
   Assign to, then **More details** (Due date, Needed by, Requested by, Description; it opens by itself when one of them
   is filled in, and says which are filled in when folded), then the **Estimate**. Past runs are mentioned only when they
   differ a lot from the job's times (1.5× or more either way) and aren't already used: one amber line, "Past runs took
-  about 2× longer (4 runs) · use 48 min?", where the link fills in the override. **Add Task List item**, **Who are
+  about 2× longer (4 runs) · use 48 min?", where the link fills in the override. With a Needed by date it says before
+  adding whether the task would be in time at the end of the line ("At risk: expected Thu 24 Dec at the end of the CMM
+  line…" or "On track: … expected Fri 4 Dec"; the Calendar forecast). After adding, a note at the bottom says where it
+  went ("2238 · Gear added to CMM · 26th in line") with **Show it**, which scrolls the new row into view. **Add Task List item**, **Who are
   you?**, **This PC** (close ×, the pop-up list behind "?"), the PIN screens and first-run setup use the same spacing,
   inputs and buttons.
 - **Team whole board** (My tasks / Whole board) — read-only, in the admin board's quiet rows: a **Now** section (status
-  edge, "6 h 36 min left" or "Paused · 24 min left", progress bar) and **Waiting** rows (place, job · part, parts ·
+  edge, "~6 h 36 min left" or "Paused · 24 min left", progress bar) and **Waiting** rows (place, job · part, parts ·
   reason, one flag, time, initial). Your own rows are in bold with a dark initial (no blue fill); every row is one tap
   target at least 44 px tall.
-- **TV** — same layout and sizes; running cards have a blue left edge, paused ones are a single line ("1513 · Lever ·
-  Paused · 24 min left · Jordan"), and each row and card shows at most one flag (Late, At risk, Urgent, Overdue / Due
-  today, then an amber **Over** chip for a big overrun). A column always keeps at least two Up next rows: when the cards
+- **TV** — same layout and sizes; running cards have a blue left edge, paused ones are two short lines ("1513 · Lever ·
+  Jordan" / "Paused · 24 min left"), and each row and card shows at most one flag (Late, At risk, Urgent, Overdue / Due
+  today); a big overrun is the amber time ("Over by 1 h 48 min"; TV figures start with a capital). A column always keeps at least two Up next rows: when the cards
   above leave no room, they drop their detail line first. The header's late jobs are a line of their own, larger and
   short ("Late: 2894 Bracket — Atos Q, 6th"; "Overdue: …"), with the Task List count grey on the line above.
 

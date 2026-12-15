@@ -159,12 +159,14 @@ test('time left uses parts done when recorded: the real rate per part (time work
   // Over its estimate with parts still to do: one number only, the time left at the real rate (10 min a part x 2).
   const over = timeLeft({ ...running, partsDone: 6 }, 40, WED);
   assert.deepEqual([over.minutes, over.over], [20, 20]);
-  assert.equal(leftText(over), '20 min left');
+  // Clarity round 2 (C2B2): 6 of 8 parts is enough for the rate, and a figure from it starts with "~" (was '20 min left').
+  assert.equal(leftText(over), '~20 min left');
   // All parts done: nothing left, and an overrun is said on its own. Without progress the old words stay.
   assert.equal(timeLeft({ ...running, partsDone: 8 }, 80, WED).minutes, 0);
   assert.equal(leftText(timeLeft({ ...running, partsDone: 8 }, 40, WED)), 'over by 20 min');
   assert.equal(leftText(timeLeft(running, 40, WED)), 'over by 20 min');
-  assert.equal(leftText(timeLeft({ ...running, partsDone: 2 }, 80, WED)), '3 h left');
+  // Clarity round 2 (C2B2): "~" on a figure from the rate per part (was '3 h left').
+  assert.equal(leftText(timeLeft({ ...running, partsDone: 2 }, 80, WED)), '~3 h left');
   // 0, missing or nonsense falls back to the time worked; more than the parts counts as all.
   assert.equal(timeLeft({ ...running, partsDone: 0 }, 80, WED).minutes, 20);
   assert.equal(progressOf({ parts: 8, partsDone: 'x' }), null);
@@ -184,13 +186,15 @@ test('B1: the reviewer\'s case says one number: 2 of 7 parts in 2 h 12 min on a 
   const left = timeLeft(t, 24, NOW);
   assert.equal(left.worked, 132);
   assert.equal(left.minutes, 330);
-  assert.equal(leftText(left), '5 h 30 min left');
+  // Clarity round 2 (C2B2): a figure from the rate per part starts with "~" on every screen (was '5 h 30 min left').
+  assert.equal(leftText(left), '~5 h 30 min left');
   assert.doesNotMatch(leftText(left), /over by/);
   // Every screen reads the same number: the queue total and the forecast block agree with it.
   assert.equal(queueMinutes([t], () => 24, NOW), 330);
   const f = run([t], { now: NOW });
   assert.equal(f.machines['Atos Q'].blocks[0].minutes, 330);
-  assert.equal(leftText(f.machines['Atos Q'].blocks[0]), '5 h 30 min left', 'the Calendar block says the same words');
+  // Clarity round 2 (C2B2): with "~", as every screen (was '5 h 30 min left').
+  assert.equal(leftText(f.machines['Atos Q'].blocks[0]), '~5 h 30 min left', 'the Calendar block says the same words');
   // A big overrun (worked > 1.5 x estimate) is flagged; a small one or a stopped job is not.
   assert.equal(bigOver(left, 24), true);
   assert.equal(bigOver(timeLeft(t, 100, NOW), 100), false);

@@ -6,7 +6,25 @@ import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats } from '../core/estimate.js';
 import { closeIcon, ico } from './icons.js';
 import { activePeople, DUE_HINT, NEEDED_HINT, panelNotice, saveErrorWords } from './shared.js';
-import { historyRecords } from '../app/app.js';
+import { historyRecords, estimateFn } from '../app/app.js';
+import { forecast } from '../core/calendar.js';
+import { risksIn } from '../core/risk.js';
+import { fmtIsoDate, fmtDay } from '../core/format.js';
+import { riskWords } from './cardDetail.js';
+
+/**
+ * With a Needed by date: where the new task would finish at the end of its machine's line (the same forecast as the
+ * Calendar View), so At risk shows before it is added, not only on the board afterwards (C2A5). Null without a date.
+ * @returns {{risk: object|null, end: Date|null, unknown: boolean}|null}
+ */
+export function neededPreview(state, f, d, now = new Date()) {
+  if (!f.neededBy || !validDueDate(f.neededBy) || !d.parts || d.est.minutes == null || d.general || d.errors.some(([k]) => k === 'neededBy')) return null;
+  const draft = { id: '__new', machine: f.machine, jobNumber: d.jobNumber, parts: d.parts, status: 'waiting', urgent: false, rank: Number.MAX_SAFE_INTEGER, neededBy: f.neededBy, statusLog: [] };
+  const base = estimateFn(state);
+  const fc = forecast({ tasks: [...state.tasks, draft], completions: state.completions, hours: state.hours, now, estimateOf: (t) => (t.id === draft.id ? d.est.minutes : base(t)), downtime: state.downtime || [] });
+  const block = fc.machines[f.machine].blocks.find((b) => b.id === draft.id);
+  return { risk: risksIn(fc, fmtIsoDate(now)).get(draft.id) || null, end: block && block.end ? block.end : null, unknown: Boolean(block && block.unknown) };
+}
 
 const GROUP_LABEL = { atos: 'Atos', atosC: 'Atos C', cmm: 'CMM' };
 
@@ -17,7 +35,7 @@ const hint = (text, attr) => html`<span class="q" tabindex="0" role="note" aria-
  * "More details": Due date, Needed by, Requested by and Description, folded away until wanted (open on its own when
  * any of them has something in it). The card panel shows the same fields once the task is added.
  */
-function moreDetails(f, set, draw) {
+function moreDetails(f, set, draw, preview = null) {
   const filled = [f.dueDate && 'due date', f.neededBy && 'needed by', f.requestedBy && 'requested by', f.description && 'description'].filter(Boolean);
   const open = f.more === undefined ? filled.length > 0 : f.more;
   return html`<div class="more-box">
@@ -28,6 +46,9 @@ function moreDetails(f, set, draw) {
         <label class="big-field"><span class="lbl-row">Due date ${hint(DUE_HINT, 'due')}</span><input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
         <label class="big-field"><span class="lbl-row">Needed by ${hint(NEEDED_HINT, 'needed')}</span><input name="neededBy" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.neededBy} @input=${set('neededBy')}></label>
       </div>
+      ${preview ? html`<p class="needed-preview ${preview.risk ? (preview.risk.state === 'late' ? 't-late' : 't-risk') : 'status-note'}" data-needed-preview=${preview.risk ? preview.risk.state : 'ok'} role="status">${preview.risk
+        ? `${riskWords(preview.risk)} at the end of the ${f.machine} line. Once it is added, mark it urgent or move it up if it must be in time.`
+        : `On track: at the end of the ${f.machine} line it is expected ${preview.end ? fmtDay(preview.end, { weekday: true }) : 'in time'}.`}</p>` : nothing}
       <label class="big-field">Requested by<input name="requestedBy" autocomplete="off" placeholder="e.g. engineer, customer, production" .value=${f.requestedBy} @input=${set('requestedBy')}></label>
       <label class="big-field">Description<textarea name="description" rows="3" .value=${f.description} @input=${set('description')}></textarea></label>
     </div></div>`;
@@ -142,7 +163,7 @@ export function addTaskDialog(ctx) {
         };
         if (Object.keys(patch).length) await app.updateJob(d.jobNumber, patch);
       }
-      await app.addTask({
+      const id = await app.addTask({
         machine: f.machine, jobNumber: d.jobNumber, parts: d.parts, reason: f.reason,
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,
         estimateOverrideMin: f.override.trim() ? Number(f.override) : null, job: d.job,
@@ -150,6 +171,8 @@ export function addTaskDialog(ctx) {
         neededBy: f.neededBy || null, requestedBy: f.requestedBy,
       });
       ui.add = null;
+      // Say where it went: on a long line it lands below the fold (C2A5). The note is drawn by the admin page.
+      ui.added = { id, machine: f.machine, at: Date.now() };
     } catch (e) {
       f.busy = false;
       f.saveError = saveErrorWords(e);
@@ -216,7 +239,7 @@ export function addTaskDialog(ctx) {
           ${activePeople(state).map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>
       </div>
       ${f.reason === OTHER_REASON ? html`<label class="big-field">Describe the reason<input name="reasonOther" .value=${f.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
-      ${moreDetails(f, set, draw)}
+      ${moreDetails(f, set, draw, neededPreview(state, f, d))}
       <div class="est-box" data-est-box>
         <div class="row"><span class="muted">Estimate${d.est.source === 'history' ? ' · from past runs' : d.est.source === 'override' ? ' · set by hand' : ''}</span><span class="big" data-est-text>${fmtMinutes(d.est.minutes)}</span></div>
         <div class="muted" data-est-math>${d.math}</div>

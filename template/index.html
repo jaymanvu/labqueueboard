@@ -1259,6 +1259,45 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
   .dot{forced-color-adjust:none;background:CanvasText}
   .toggle[aria-checked="true"]{forced-color-adjust:none;background:Highlight}
 }
+/* Clarity round 2 */
+/* C2A1 / C2B3: no Over chip; a running job's own time turns amber once it has worked more than 1.5x its estimate */
+.run-left.bigover,.now-card .run-left.bigover,.whole .bigover{color:var(--risk-ink);font-weight:700}
+.over-note{font-weight:500}
+.tv-left.bigover{color:#FFD58A}
+.tv-over-note{font-size:24px;font-weight:600}
+.tcard .over-quiet{margin-top:2px;font-size:13px;font-weight:500;color:var(--risk-ink)}
+/* C2B1: a team member's waiting or paused job says who starts it */
+.lead-note{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.tcard .lead-note{margin:10px 0 0}
+.tcard.paused .t1 .left{font-size:18px}
+/* C2A2: Start asks first */
+.start-confirm{margin-top:10px}
+/* C2A3: the set-up list's lab hours line and confirm */
+.setup-note{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+/* C2A7: a Now card opens from anywhere on it */
+.now-card{cursor:pointer}
+/* C2A8: a waiting row's second line is cut with "…" before it can run under the flag */
+.row .rmain .meta{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* C2A9: the column heads stay in sight while the board scrolls */
+@media (min-width:901px){.admin-board .bcol .col-head{position:sticky;top:60px;z-index:4;background:var(--surface);border-radius:14px 14px 0 0}}
+/* C2A10: Unassigned is a faint person outline, not an empty circle like the Task List's Mark complete */
+.av.none{background:none;border:0;color:var(--faint-2)}
+/* C2B9: Booked until is the column's figure; the hours left beside the machine are quiet (no longer a second big number) */
+.tv-col-head h2{white-space:nowrap}
+.tv-hours.quiet{font-size:26px;font-weight:600;color:#D5DCE5}
+.tv-count{font-size:22px}
+/* C2B10: the TV's paused card keeps its whole job name (the words go on a second line); Booked until stays on one line */
+.tv-card.compact{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:14px;row-gap:0;padding:6px 20px 6px 24px}
+.tv-card.compact .tv-title{grid-column:1;grid-row:1;font-size:25px;max-width:none;line-height:1.08}
+.tv-card.compact .tv-who{grid-column:2;grid-row:1;max-width:none;font-size:21px;border-left:0;padding-left:0}
+.tv-card.compact .tv-paused-words{grid-column:1 / -1;grid-row:2;font-size:21px;line-height:1.15;white-space:normal}
+.tv-until{font-size:34px;font-weight:600;letter-spacing:-0.03em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tv-col{padding-left:18px;padding-right:18px}
+/* C2A5: the row Show it scrolls to is marked for a moment */
+.row.just-added,.now-card.just-added{box-shadow:0 0 0 2px var(--ink)}
+.needed-preview{margin:6px 0 0;font-size:13px;font-weight:500}
+/* C2B11: switching person is one tap from the header */
+.thdr .switch-now{white-space:nowrap}
 </style>
 </head>
 <body>
