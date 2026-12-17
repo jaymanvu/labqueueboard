@@ -1,38 +1,73 @@
 name: Release
-# Publish a GitHub Release (with a new tag like v1.0.0 on main) and this builds the Windows
-# installer and portable zip and attaches them to that release.
+# Every push to main: if package.json's version has no GitHub Release yet, build the Windows installer
+# and portable zip, then create the release (tag vX.Y.Z on that commit) with both files attached.
+# Notes come from release-notes/X.Y.Z.md when it exists, otherwise GitHub writes them from the merged PRs.
+# A release published by hand still gets the files attached (the tag must match the version).
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
 jobs:
   windows:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Decide whether to release
+        id: plan
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ver="$(node -p "require('./package.json').version")"
+          echo "version=$ver" >> "$GITHUB_OUTPUT"
+          if [ "${{ github.event_name }}" = "release" ]; then
+            tag="${{ github.event.release.tag_name }}"
+            if [ "${tag#v}" != "$ver" ]; then echo "Release tag $tag does not match package.json version $ver - bump the version first."; exit 1; fi
+            echo "mode=attach" >> "$GITHUB_OUTPUT"
+          elif gh release view "v$ver" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "v$ver is already released - nothing to publish (bump the version in package.json to release)."
+            echo "mode=none" >> "$GITHUB_OUTPUT"
+          else
+            echo "v$ver has no release yet - building and publishing it."
+            echo "mode=create" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/setup-node@v4
+        if: steps.plan.outputs.mode != 'none'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: Check the tag matches the app version
-        if: github.event_name == 'release'
-        shell: bash
-        run: |
-          tag="${{ github.event.release.tag_name }}"
-          ver="$(node -p "require('./package.json').version")"
-          if [ "${tag#v}" != "$ver" ]; then echo "Release tag $tag does not match package.json version $ver - bump the version first."; exit 1; fi
+        if: steps.plan.outputs.mode != 'none'
       - run: npm run test:unit
+        if: steps.plan.outputs.mode != 'none'
       - run: npm run dist:win
+        if: steps.plan.outputs.mode != 'none'
+      - name: Create the release
+        if: steps.plan.outputs.mode == 'create'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ver="${{ steps.plan.outputs.version }}"
+          notes="release-notes/$ver.md"
+          if [ -f "$notes" ]; then notesArg=(--notes-file "$notes"); else notesArg=(--generate-notes); fi
+          gh release create "v$ver" release/LabQueueBoard-Setup-*.exe release/LabQueueBoard-*-win-x64.zip \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Lab Queue Board $ver" "${notesArg[@]}"
       - name: Attach to the release
-        if: github.event_name == 'release'
+        if: steps.plan.outputs.mode == 'attach'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release upload "${{ github.event.release.tag_name }}" release/LabQueueBoard-Setup-*.exe release/LabQueueBoard-*-win-x64.zip --clobber
-        shell: bash
       - uses: actions/upload-artifact@v4
+        if: steps.plan.outputs.mode != 'none'
         with:
           name: windows-build
           path: |
