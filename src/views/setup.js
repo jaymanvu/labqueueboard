@@ -48,7 +48,7 @@ export function whoScreen({ people, title = 'Who are you?', note, allowAdd, onPi
           @keydown=${(e) => { if (e.key === 'Enter' && draft.trim()) onAdd(draft.trim()); }}></label>
         <button class="btn small primary" data-add-me @click=${() => draft.trim() && onAdd(draft.trim())}>Add</button></div>`
         : people.length
-          ? html`<p class="status-note" data-not-listed>Not on the list? Ask the admin to add you (People & reasons tab).</p>`
+          ? html`<p class="status-note" data-not-listed>Not on the list? Ask the lab lead to add you (their name menu → People & reasons).</p>`
           : html`<p class="status-note" data-not-listed>No names yet. The admin adds people under People & reasons; they appear here as soon as they're added.</p>`}
     </div></div>`;
 }

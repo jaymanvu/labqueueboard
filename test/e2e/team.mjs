@@ -61,7 +61,7 @@ export const tests = {
       assert.ok(box.height >= 44, 'large name buttons');
     }
     assert.equal(await page.evaluate(() => document.activeElement.dataset.who), 'alex', 'focus on the first name');
-    assert.match(await page.textContent('[data-who-dialog]'), /Not on the list\? Ask the admin to add you \(People & reasons tab\)\./);
+    assert.match(await page.textContent('[data-who-dialog]'), /Not on the list\? Ask the lab lead to add you \(their name menu → People & reasons\)\./);
     await shot(page, 'team-who-dialog');
     await page.click('[data-who="sam"]');
     await page.waitForSelector('[data-who-dialog]', { state: 'detached' });
