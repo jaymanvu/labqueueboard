@@ -8,3 +8,4 @@ release/
 test/.review/
 # Separate working copies used by background agents
 .claude/worktrees/
+.compat-src/

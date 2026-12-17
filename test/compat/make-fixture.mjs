@@ -1,0 +1,159 @@
+// Makes a compatibility fixture: runs one version's own app code (a checkout of that version's src/)
+// through a scripted week of lab work on a real temp data folder, with two PCs and the housekeeping
+// the app does (fold finished work into history, compaction, daily backup), then saves every file
+// in the folder plus what that version showed, as test/fixtures/compat/lqb-<version>.json.
+//
+//   node test/compat/make-fixture.mjs <checkout of that version> <version>
+//
+// test/compat/make-all.sh makes the fixtures for every release from git. Fixtures are made once per
+// release and never regenerated: they are the data that release really wrote.
+import { mkdtempSync, readdirSync, statSync, readFileSync, writeFileSync, utimesSync, mkdirSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { pathToFileURL, fileURLToPath } from 'node:url';
+
+const [srcRoot, version] = process.argv.slice(2);
+if (!srcRoot || !version) { console.error('usage: make-fixture.mjs <checkout> <version>'); process.exit(2); }
+const imp = (rel) => import(pathToFileURL(path.resolve(srcRoot, rel)).href);
+const tryImp = (rel) => imp(rel).catch((e) => { if (e.code === 'ERR_MODULE_NOT_FOUND') return null; throw e; });
+
+const { createApp } = await imp('src/app/app.js');
+const { createFolderStore } = await imp('src/store/folder/folderStore.js');
+const { createNodeFs } = await imp('src/node/nodeFs.js');
+const { buildSnapshot } = await imp('src/core/backup.js');
+const fold = await tryImp('src/app/fold.js');
+const daily = await tryImp('src/app/dailyBackup.js');
+
+// One clock for every PC. Each version's fixture is made in its own month, before the tests' "today".
+const START = { '1.0.0': '2026-10-05T07:30:00Z', '1.1.0': '2026-10-19T07:30:00Z', '1.2.0': '2026-11-02T07:30:00Z' }[version] || '2026-11-16T07:30:00Z';
+let t = Date.parse(START);
+const now = () => new Date(t);
+const later = (min) => { t += min * 60000; };
+
+const root = mkdtempSync(path.join(tmpdir(), `lqb-compat-${version}-`));
+const fs = createNodeFs(root);
+// File times on the share are part of the data (they order the saves): stamp each write with the clock.
+const stamp = (rel) => { try { utimesSync(path.join(root, rel), now(), now()); } catch { /* removed */ } };
+const timedFs = {
+  ...fs,
+  async writeText(rel, text) { await fs.writeText(rel, text); stamp(rel); },
+  async rename(a, b) { await fs.rename(a, b); stamp(b); },
+  async createExclusive(rel, text) { const r = await fs.createExclusive(rel, text); if (r) stamp(rel); return r; },
+};
+await fs.mkdirp('.');
+
+async function openPc(pc, userId, role) {
+  const store = createFolderStore({ fs: timedFs, pc, by: () => userId, now, pollMs: 0, compactMinAgeMs: 24 * 3600000 });
+  await store.start();
+  const app = createApp({ store, me: { userId }, role, now });
+  await app.ready;
+  return { store, app };
+}
+const has = (app, fn) => typeof app[fn] === 'function';
+const lastId = (app, pred) => app.state.tasks.filter(pred).map((x) => x.id).pop();
+
+// --- Lead's PC (admin) ---
+const lead = await openPc('pc-lead', 'lead', 'admin');
+const A = lead.app;
+if (has(A, 'ensureDefaults')) await A.ensureDefaults();
+await A.setAdminPin('1234');
+await A.addPerson({ userId: 'lead', label: 'Jordan' });
+await A.addPerson({ userId: 'alex', label: 'Alex' });
+await A.addPerson({ userId: 'sam', label: 'Sam' });
+await A.saveJob({ jobNumber: '2238', partName: 'Gear', cavities: 4, atos: { minPerPart: 3 }, cmm: { minPerPart: 12, setupMin: 20 } });
+await A.saveJob({ jobNumber: '4410', partName: 'Clip', cavities: 16, atos: { minPerPart: 2 } });
+await A.saveJob({ jobNumber: '1513', partName: 'Lever', cavities: 2, atos: { minPerPart: 5, setupMin: 10 }, cmm: { minPerPart: 20 } });
+
+const v11 = has(A, 'setWeekHours');   // 1.1: lab hours, due dates on jobs, Task List job numbers
+const v12 = has(A, 'addDowntime');    // 1.2: down time, Needed by, parts done, links
+const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
+
+const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
+later(5);
+const atosQ = await A.addTask({ machine: 'Atos Q', jobNumber: '4410', parts: 16, reason: 'Re-check', assignee: 'sam', urgent: true });
+later(5);
+const atosC = await A.addTask({ machine: 'Atos C', jobNumber: '1513', parts: 6, reason: 'First article', assignee: 'alex', ...extra({ dueDate: '2026-12-20' }, {}) });
+later(5);
+const done1 = await A.addTask({ machine: 'CMM', jobNumber: '1513', parts: 2, reason: 'Re-check', assignee: 'sam', estimateOverrideMin: 50 });
+later(5);
+const waitOpen = await A.addTask({ machine: 'Atos Q', jobNumber: '2238', parts: 4, reason: 'First article', assignee: null });
+await A.addComment(cmm1, 'Fixture B please, the A one is out for repair.');
+await A.setOverride(waitOpen, 30);
+
+// Work happens.
+later(20); await A.setStatus(done1, 'in_progress');
+later(55); await A.setStatus(done1, 'done');
+later(5); await A.setStatus(atosC, 'in_progress');
+later(30); await A.setStatus(atosC, 'paused');
+later(5); await A.setStatus(cmm1, 'in_progress');
+
+// Task List.
+const tl1 = await A.addTaskListItem({ title: 'Calibrate height gauge', description: 'Use the 100 mm block.', dueDate: '2026-12-15', assignee: 'alex' });
+const tl2 = await A.addTaskListItem({ title: 'Clean Atos Q lenses', assignee: 'sam', repeat: { every: 1, unit: 'weeks', from: 'completion' } });
+const tl3 = await A.addTaskListItem({ title: 'Order probe tips', urgent: true, ...(v11 ? { jobNumber: '2238' } : {}) });
+await A.updateCard(tl1, { description: 'Use the 100 mm block, then log it.' }, { descBase: null });
+
+if (v11) {
+  await A.addHoursChange({ from: '2026-12-21', to: '2026-12-23', machines: [], start: '07:00', end: '18:00', note: 'Longer shift before the holidays' });
+}
+if (v12) {
+  await A.addDowntime({ kind: 'planned', machine: 'CMM', from: '2026-12-22T13:00:00Z', to: '2026-12-22T16:00:00Z', reason: 'Maintenance', note: 'Service visit' });
+  await A.setPartsDone(cmm1, 3);
+  await A.addLink(cmm1, { path: 'S:\\Jobs\\2238\\layout.pdf', label: 'Layout' });
+}
+
+// --- Tablet (team, Alex) ---
+later(10);
+const tab = await openPc('pc-tablet', 'alex', 'team');
+await tab.app.completeOwn(tl1);
+if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
+await tab.app.addComment(atosC, 'Started the second half.');
+
+// Sam finishes the Atos Q job and the lens cleaning (which repeats) on the lead's PC.
+later(30); await A.setStatus(atosQ, 'in_progress');
+later(40); await A.setStatus(atosQ, 'done');
+await A.updateCard(tl2, { status: 'done' }).catch(async () => { await A.setStatus(tl2, 'done'); });
+
+// --- Housekeeping, the next morning, as the app does it ---
+later(22 * 60);
+await lead.store.refresh();
+if (fold?.ensureNextRepeats) await fold.ensureNextRepeats(A);
+if (fold?.foldFinished) { const d = now(); d.setUTCHours(0, 0, 0, 0); await fold.foldFinished(A, lead.store, 'pc-lead', { finishedBefore: d }); }
+later(2 * 60);
+await lead.store.compact();
+if (daily?.runDailyBackup) await daily.runDailyBackup({ app: A, store: lead.store, fs: timedFs, now, holder: 'pc-lead', canDelete: true });
+// A few saves after the compaction stay as change files, as on a live board.
+later(15);
+await A.toggleUrgent(waitOpen);
+await tab.store.refresh();
+await tab.app.addComment(cmm1, 'Fixture B is on the CMM now.');
+await lead.store.refresh();
+for (const p of [lead, tab]) { p.app.close(); p.store.stop(); }
+
+// --- Save the folder and what this version showed ---
+const files = [];
+(function walk(dir) {
+  for (const name of readdirSync(path.join(root, dir)).sort()) {
+    const rel = dir ? `${dir}/${name}` : name;
+    const st = statSync(path.join(root, rel));
+    if (st.isDirectory()) walk(rel);
+    else files.push({ path: rel, mtimeMs: Math.round(st.mtimeMs), text: readFileSync(path.join(root, rel), 'utf8') });
+  }
+})('');
+
+const s = A.state;
+const shown = {
+  tasks: s.tasks.map((x) => ({ id: x.id, machine: x.machine, title: x.title ?? null, jobNumber: x.jobNumber ?? null, status: x.status, assignee: x.assignee ?? null, parts: x.parts ?? null, urgent: Boolean(x.urgent), description: x.description ?? null, dueDate: x.dueDate ?? null, repeat: x.repeat ?? null })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+  jobs: [...s.jobs.values()].map((j) => ({ jobNumber: j.jobNumber, partName: j.partName })).sort((a, b) => (a.jobNumber < b.jobNumber ? -1 : 1)),
+  people: s.people.map((p) => ({ id: p.id, label: p.label })).sort((a, b) => (a.id < b.id ? -1 : 1)),
+  reasons: s.reasons,
+  comments: (s.comments || []).map((c) => ({ taskId: c.taskId, text: c.text })).sort((a, b) => (a.text < b.text ? -1 : 1)),
+  history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
+  hasAdminPin: Boolean(s.settings.adminPin),
+  ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3 },
+};
+const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };
+const outDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/compat');
+mkdirSync(outDir, { recursive: true });
+writeFileSync(path.join(outDir, `lqb-${version}.json`), JSON.stringify(fixture, null, 1) + '\n');
+console.log(`lqb-${version}.json: ${files.length} files, ${shown.tasks.length} tasks, ${shown.history.length} history records`);

@@ -7,6 +7,9 @@ import { hashPin } from '../../src/core/pin.js';
 import { FORMAT_VERSION } from '../../src/store/folder/changes.js';
 import { linkAction } from '../../src/node/linkPath.js';
 import { isoWeekId } from '../../src/core/time.js';
+// ?fixture=1.0.0: a data folder written by that release (test/fixtures/compat), for the compatibility check.
+// (esbuild bundles every lqb-*.json in the folder for this pattern.)
+const loadFixture = (v) => import(`../fixtures/compat/lqb-${v}.json`).then((m) => m.default);
 
 const q = new URLSearchParams(location.search);
 // Kept in window.name: it survives reloads of this tab (storage for file:// pages doesn't, reliably).
@@ -38,6 +41,12 @@ async function seed() {
   config = { pcId: 'pc-test', folder: q.get('folder') === 'none' ? undefined : 'S:/Queue', role: q.get('role') === 'none' ? undefined : role };
   if (role === 'admin') config.person = q.get('person') || 'lead';
   if (q.get('notify') === '1') config.notifications = true;
+  if (q.get('fixture')) {
+    const fx = await loadFixture(q.get('fixture'));
+    // Written oldest first, so the in-memory share's file times keep the fixture's order and later saves come after.
+    for (const f of [...fx.files].sort((a, b) => a.mtimeMs - b.mtimeMs)) await fs.writeText(f.path, f.text);
+    return;
+  }
   if (q.get('seed') === 'empty') { if (q.get('pin') !== 'none') await seedPin({}); return; }
   const docs = {};
   seedMockup({ setDoc: (p, d) => { docs[p] = structuredClone(d); } }, { extraCmm: Number(q.get('extraCmm') || 0) });
