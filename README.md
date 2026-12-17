@@ -519,5 +519,7 @@ npm run dist:win        # Windows installer + zip into release/
   `?stats=1` twelve-plus weeks of finished work and down time for Stats, `?notify=1` pop-up notifications on;
   `window.__fake.notes` lists the pop-ups asked for and `__fake.clickNote(id)` clicks one)
 
-**Releases:** bump `version` in `package.json`, merge to `main`, then publish a GitHub Release with a new tag
-(e.g. `v1.0.0`); the Release workflow builds the installer and zip and attaches them.
+**Releases:** bump `version` in `package.json` (and add `release-notes/<version>.md`), then merge to `main`. The
+Release workflow sees a version with no release yet, builds the installer and zip, and publishes release `v<version>`
+with both attached (notes from that file, or written by GitHub from the merged PRs if it's missing). Merges that keep
+the version build nothing. Publishing a release by hand still works: the workflow attaches the files to it.
