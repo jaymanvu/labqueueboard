@@ -1,6 +1,6 @@
 // Runs the real Electron app twice (two "PCs" with their own settings) on one shared temp folder.
 import { createRequire } from 'node:module';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,10 +13,10 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const shared = mkdtempSync(path.join(tmpdir(), 'lqb-share-'));
 const out = path.join(root, 'test/out');
 
-async function launch(name) {
+async function launch(name, userData = mkdtempSync(path.join(tmpdir(), `lqb-${name}-`))) {
   const app = await electron.launch({
     executablePath: electronPath, cwd: root, args: ['--no-sandbox', root],
-    env: { ...process.env, LQB_TEST_FOLDER: shared, LQB_USER_DATA: mkdtempSync(path.join(tmpdir(), `lqb-${name}-`)) },
+    env: { ...process.env, LQB_TEST_FOLDER: shared, LQB_USER_DATA: userData },
   });
   const win = await app.firstWindow();
   await win.waitForSelector('[data-ready]');
@@ -122,7 +122,52 @@ await step('file links: the main process refuses web addresses and relative path
   assert.equal(r.goneShow.code, 'not-found');
 });
 
+// The separate TV window, for a TV plugged into a machine's PC: opened from This PC, read-only, closed by hand,
+// and reopened where it was when the app starts again.
+let bUserData = null;
+await step('TV window: This PC opens a second, read-only window with the TV board; closing it by hand keeps it closed', async () => {
+  bUserData = await b.app.evaluate(({ app }) => app.getPath('userData'));
+  if (await b.win.$('[data-dialog="card"]')) await b.win.keyboard.press('Escape');
+  await b.win.click('[data-me-menu]');
+  await b.win.click('[data-open-pc]');
+  await b.win.click('[data-tv-window-open]');
+  const tv = await b.app.waitForEvent('window');
+  await tv.waitForSelector('.tv [data-ready], [data-ready] .tv', { timeout: 15000 });
+  assert.match(await tv.title(), /TV screen/);
+  await b.win.waitForSelector('[data-tv-window-close]');
+  assert.equal(await tv.evaluate(() => [typeof require, typeof process].join(',')), 'undefined,undefined', 'no Node access');
+  // It shows what the main window's PC adds: the admin adds a machine-free Task List item; the TV header counts it.
+  const files = () => readdirSync(path.join(shared), { recursive: true }).map(String).filter((f) => /-tv/.test(f));
+  await tv.waitForTimeout(4000);
+  assert.deepEqual(files(), [], 'the TV window writes nothing to the data folder');
+  const cfg = await b.win.evaluate(() => window.lab.config.get());
+  assert.equal(cfg.tvWindow.open, true);
+  await tv.screenshot({ path: path.join(out, 'electron-tv-window.png') });
+  await b.win.click('[data-tv-window-close]');
+  await b.win.waitForSelector('[data-tv-window-open]');
+  assert.equal((await b.win.evaluate(() => window.lab.config.get())).tvWindow.open, false, 'closed by hand: stays closed');
+  assert.equal(b.app.windows().length, 1);
+  // Open it again and quit the app: it reopens with the app.
+  await b.win.click('[data-tv-window-open]');
+  await b.app.waitForEvent('window');
+  await b.win.waitForSelector('[data-tv-window-close]');
+  await b.app.evaluate(() => { const t = globalThis.__lqbTv(); t.setBounds({ x: 40, y: 30, width: 900, height: 540 }); t.emit('moved'); });
+  await new Promise((r) => setTimeout(r, 800));
+});
+
 await a.app.close();
 await b.app.close();
+
+await step('TV window: reopens where it was when the app starts again', async () => {
+  const saved = JSON.parse(readFileSync(path.join(bUserData, 'config.json'), 'utf8')).tvWindow;
+  assert.equal(saved.open, true, 'quitting the app keeps it marked open');
+  assert.deepEqual([saved.bounds.width, saved.bounds.height], [900, 540]);
+  const c = await launch('team-again', bUserData);
+  for (let i = 0; i < 40 && c.app.windows().length < 2; i += 1) await new Promise((r) => setTimeout(r, 250));
+  assert.equal(c.app.windows().length, 2, 'main window and TV window');
+  const b2 = await c.app.evaluate(() => globalThis.__lqbTv().getBounds());
+  assert.deepEqual([b2.width, b2.height], [900, 540]);
+  await c.app.close();
+});
 console.log(failed ? `# fail ${failed}` : '# all electron checks passed');
 process.exit(failed ? 1 : 0);

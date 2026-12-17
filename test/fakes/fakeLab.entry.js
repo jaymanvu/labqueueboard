@@ -180,6 +180,14 @@ window.lab = {
     onClick: (fn) => { noteClick = fn; },
   },
   setTvMode: async (on) => { tv.on = on; },
+  // The separate TV window: the fake only remembers whether it is open and tells the page.
+  tvWindow: {
+    open: async () => { tv.window = true; if (tv.onWindow) tv.onWindow(true); return true; },
+    close: async () => { tv.window = false; if (tv.onWindow) tv.onWindow(false); return false; },
+    isOpen: async () => Boolean(tv.window),
+    toggleFullScreen: async () => {},
+    onChange: (fn) => { tv.onWindow = fn; },
+  },
   mirrorBackup: async () => ({ copied: null }),
   // ?localBackups=1: this PC holds its own copy of the 1 Dec backup.
   localBackups: {

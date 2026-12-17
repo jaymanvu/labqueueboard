@@ -212,4 +212,22 @@ export const tests = {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-pc-menu]', { state: 'detached' });
   },
+  // A TV plugged into a machine's PC: This PC opens a separate TV window to drag onto it (electron/smoke.mjs checks the
+  // real window: read-only, remembered, reopened at start).
+  'This PC: Open TV window / Close TV window, with a line saying how to use it; not offered on a TV PC': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'team' }, { width: 1024, height: 768 });
+    await page.click('[data-me-menu]');
+    await page.click('[data-open-pc]');
+    await page.waitForSelector('[data-tv-window-open]');
+    assert.match(await page.textContent('[data-tv-window-row]'), /drag the window onto the TV, then double-click it \(or press F11\) for full screen/);
+    await shot(page, 'tv-window-pc-panel');
+    await page.click('[data-tv-window-open]');
+    await page.waitForSelector('[data-tv-window-close]');
+    assert.equal(await page.evaluate(() => window.__fake.tv.window), true);
+    await page.click('[data-tv-window-close]');
+    await page.waitForSelector('[data-tv-window-open]');
+    assert.equal(await page.evaluate(() => window.__fake.tv.window), false);
+    const tvPage = await open({ role: 'tv' });
+    assert.equal(await tvPage.locator('[data-tv-window-open]').count(), 0);
+  },
 };

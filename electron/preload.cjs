@@ -30,6 +30,15 @@ contextBridge.exposeInMainWorld('lab', {
     onClick: (fn) => { ipcRenderer.on('notify:click', (_e, id) => fn(String(id))); },
   },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
+  // The separate TV window (This PC → Open TV window): open / close it from the main window, and hear when it opens
+  // or closes; inside the TV window, toggle its full screen.
+  tvWindow: {
+    open: () => ipcRenderer.invoke('tvwin:open'),
+    close: () => ipcRenderer.invoke('tvwin:close'),
+    isOpen: () => ipcRenderer.invoke('tvwin:isOpen'),
+    toggleFullScreen: () => ipcRenderer.invoke('tvwin:fullscreen'),
+    onChange: (fn) => { ipcRenderer.on('tvwin:changed', (_e, open) => fn(Boolean(open))); },
+  },
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),
   // This PC's own copies of the daily backups: {dir, files: [{name, mtimeMs}]}, and reading one ({ok, value}).
   localBackups: {

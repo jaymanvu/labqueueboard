@@ -66,6 +66,11 @@ if (lab && lab.notify) lab.notify.onClick((id) => { if (onNoteClick) onNoteClick
 const screen = (tpl) => render(html`<div data-ready>${tpl}</div>`, root);
 
 let retryTimer = null;
+// The separate TV window (This PC → Open TV window): the same page with ?window=tv. It shows the TV board and only
+// reads the data folder: no folder test, no housekeeping, its own id for anything it might note, and no TV-mode PIN
+// (closing it is just closing the window).
+const TV_WINDOW = new URLSearchParams(location.search).get('window') === 'tv';
+if (TV_WINDOW) document.title = 'Lab Queue Board — TV screen';
 let stopBoard = null; // set while a board runs; stops its drawing and housekeeping
 
 async function boot() {
@@ -74,6 +79,10 @@ async function boot() {
   if (!lab) { screen(html`<p style="padding:24px">This page runs inside the Lab Queue Board app.</p>`); return; }
   config = await lab.config.get();
   version = await lab.version().catch(() => '');
+  if (TV_WINDOW) {
+    if (!config.folder) { screen(html`<p class="tv-window-wait">Choose the data folder in the app's main window first.</p>`); return; }
+    return startBoard({ ok: true, canDelete: false });
+  }
   if (!config.folder) return chooseFolder();
   const probe = await probeFolder(lab.fs);
   if (!probe.ok) {
@@ -123,15 +132,16 @@ function chooseRole({ fromBoard = false, cancelLabel } = {}) {
 }
 
 async function startBoard(probe) {
-  const role = config.role;
+  const role = TV_WINDOW ? 'tv' : config.role;
   let stopped = false;
   // What this PC changed lately, and when (pop-ups: a risk it just caused on that task or machine is not news;
   // one caused by someone else at the same moment still is).
   let ownChanges = [];
+  let tvWindowOpen = false; // the separate TV window is open (main window only)
   const timers = [];
   const session = createSession({ resetAfterMs: role === 'team' && config.resetTeamName !== false ? TEAM_RESET_MS : null });
   if (role === 'admin' && config.person) session.select(config.person);
-  const store = createFolderStore({ fs: lab.fs, pc: config.pcId, by: () => session.current(), canDelete: probe.canDelete, onStatus: (st) => app && app.setStoreStatus(st) });
+  const store = createFolderStore({ fs: lab.fs, pc: TV_WINDOW ? `${config.pcId}-tv` : config.pcId, by: () => session.current(), canDelete: probe.canDelete, onStatus: (st) => app && app.setStoreStatus(st) });
   let app = null;
   await store.start();
   // Every save made by this PC's app notes what it can have moved (core/notify.js ownChangeScope): a task this
@@ -283,7 +293,7 @@ async function startBoard(probe) {
   };
   ['pointerdown', 'keydown'].forEach((ev) => window.addEventListener(ev, activity, { capture: true }));
   window.addEventListener('keydown', (e) => {
-    if (role === 'tv' && e.ctrlKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) leaveRole();
+    if (role === 'tv' && !TV_WINDOW && e.ctrlKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) leaveRole();
   });
   // Esc, the same in every dialog: first cancel an edit in progress in the card panel, otherwise close the
   // top-most dialog the way its Cancel / Close button would. Not while dragging: there Esc cancels the drag.
@@ -346,7 +356,14 @@ async function startBoard(probe) {
   }
   window.addEventListener('keydown', onSearchKey);
   window.addEventListener('hashchange', () => draw());
-  if (role === 'tv') lab.setTvMode(true);
+  if (role === 'tv' && !TV_WINDOW) lab.setTvMode(true);
+  // In the TV window a double-click toggles full screen (F11 does too; Esc leaves it).
+  if (TV_WINDOW && lab.tvWindow) root.addEventListener('dblclick', () => { lab.tvWindow.toggleFullScreen(); });
+  // The main window's This PC panel says whether the TV window is open.
+  if (!TV_WINDOW && lab.tvWindow) {
+    Promise.resolve(lab.tvWindow.isOpen()).then((v) => { tvWindowOpen = Boolean(v); draw(); }).catch(() => {});
+    lab.tvWindow.onChange((v) => { tvWindowOpen = v; if (!stopped) draw(); });
+  }
 
   function boardView(now) {
     const hash = location.hash;
@@ -427,6 +444,11 @@ async function startBoard(probe) {
           if (role === 'admin') chooseRole({ fromBoard: true }); else leaveRole();
         },
         onFolder: () => { ui.pcMenu = false; chooseFolder(null, { fromBoard: true }); },
+        tvWindow: lab.tvWindow && role !== 'tv' ? {
+          open: tvWindowOpen,
+          onOpen: () => { Promise.resolve(lab.tvWindow.open()).catch(() => {}); },
+          onClose: () => { Promise.resolve(lab.tvWindow.close()).catch(() => {}); },
+        } : null,
         onToggle: async (key, value) => {
           config = await lab.config.set({ [key]: value });
           ctx.config = config;

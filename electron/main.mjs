@@ -1,6 +1,6 @@
 // Lab Queue Board — Electron main process. Owns the PC's own settings and all file access; the page
 // only reaches the chosen data folder through the narrow bridge in preload.cjs.
-import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
@@ -18,6 +18,8 @@ const CONFIG_KEYS = new Set(['role', 'person', 'resetTeamName', 'startWithWindow
 let config = {};
 let dataFs = null;
 let win = null;
+let tvWin = null; // the separate TV window (This PC → Open TV window), if open
+let quitting = false;
 
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
 async function loadConfig() {
@@ -133,6 +135,58 @@ ipcMain.handle('backup:local:list', async () => ({ dir: localBackupDir(), files:
 ipcMain.handle('backup:local:read', async (_e, name) => {
   try { return { ok: true, value: await readLocalBackup(localBackupDir(), name) }; } catch (e) { return { ok: false, code: e.code || 'error', message: String(e.message || e) }; }
 });
+// ---- The separate TV window: a second, read-only window showing the TV board, to drag onto a TV plugged into this
+// PC. Its place, size and full screen are remembered (config.tvWindow), and it reopens there when the app starts.
+const TV_DEFAULT = { width: 1280, height: 720 };
+const onSomeDisplay = (b) => b && screen.getAllDisplays().some(({ workArea: a }) =>
+  b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y);
+let tvSaveTimer = null;
+function saveTvWindow(patch) {
+  config.tvWindow = { ...(config.tvWindow || {}), ...patch };
+  clearTimeout(tvSaveTimer);
+  tvSaveTimer = setTimeout(() => { saveConfig().catch(() => {}); }, 400);
+}
+const tellMain = () => { if (win && !win.isDestroyed()) win.webContents.send('tvwin:changed', Boolean(tvWin)); };
+function openTvWindow() {
+  if (tvWin) { if (tvWin.isMinimized()) tvWin.restore(); tvWin.focus(); return; }
+  const saved = config.tvWindow || {};
+  const bounds = onSomeDisplay(saved.bounds) ? saved.bounds : TV_DEFAULT;
+  tvWin = new BrowserWindow({
+    ...bounds, minWidth: 640, minHeight: 360, backgroundColor: '#0d1016', title: 'Lab Queue Board — TV screen',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !app.isPackaged },
+  });
+  tvWin.setMenuBarVisibility(false);
+  // F11 or a double-click (see src/main.js) toggles full screen; Esc leaves it. Reload and DevTools stay off in installed builds.
+  tvWin.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const k = (input.key || '').toLowerCase();
+    if (k === 'f11') { e.preventDefault(); tvWin.setFullScreen(!tvWin.isFullScreen()); return; }
+    if (k === 'escape' && tvWin.isFullScreen()) { e.preventDefault(); tvWin.setFullScreen(false); return; }
+    if (app.isPackaged && (k === 'f12' || k === 'f5' || (input.control && (k === 'r' || (input.shift && k === 'i'))))) e.preventDefault();
+  });
+  tvWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  tvWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  const keep = () => { if (tvWin && !tvWin.isFullScreen() && !tvWin.isMinimized()) saveTvWindow({ bounds: tvWin.getBounds() }); };
+  tvWin.on('moved', keep);
+  tvWin.on('resized', keep);
+  tvWin.on('enter-full-screen', () => saveTvWindow({ fullScreen: true }));
+  tvWin.on('leave-full-screen', () => saveTvWindow({ fullScreen: false }));
+  tvWin.on('closed', () => {
+    tvWin = null;
+    if (!quitting) saveTvWindow({ open: false }); // closed by hand: don't reopen it next time
+    tellMain();
+  });
+  tvWin.once('ready-to-show', () => { if (saved.fullScreen && onSomeDisplay(saved.bounds)) tvWin.setFullScreen(true); });
+  saveTvWindow({ open: true });
+  tvWin.loadFile(path.join(here, '..', 'dist', 'index.html'), { query: { window: 'tv' } });
+  tellMain();
+}
+ipcMain.handle('tvwin:open', (e) => { if (win && e.sender === win.webContents && config.role !== 'tv') openTvWindow(); return Boolean(tvWin); });
+ipcMain.handle('tvwin:close', (e) => { if (tvWin && (e.sender === win?.webContents || e.sender === tvWin.webContents)) tvWin.close(); return false; });
+ipcMain.handle('tvwin:isOpen', () => Boolean(tvWin));
+ipcMain.handle('tvwin:fullscreen', (e) => { if (tvWin && e.sender === tvWin.webContents) tvWin.setFullScreen(!tvWin.isFullScreen()); });
+if (process.env.LQB_TEST_FOLDER) globalThis.__lqbTv = () => tvWin; // tests: reach the TV window from outside
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:reload', () => { if (win) win.reload(); });
 
@@ -152,7 +206,10 @@ async function createWindow() {
   }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // The TV window goes with the main one: closing the app's window closes it too (and it reopens next time).
+  win.on('closed', () => { quitting = true; win = null; if (tvWin) tvWin.close(); });
   await win.loadFile(path.join(here, '..', 'dist', 'index.html'));
+  if (config.tvWindow && config.tvWindow.open && config.role !== 'tv') openTvWindow();
 }
 
 // Windows shows notifications only for an app with an id (the installer sets the same one).
@@ -167,4 +224,5 @@ app.whenReady().then(async () => {
   bindFolder();
   await createWindow();
 });
+app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => app.quit());
