@@ -1,5 +1,5 @@
 import { DAILY_KEEP_DAYS, MACHINES, TASK_LIST } from './constants.js';
-import { fmtIsoDate } from './format.js';
+import { fmtIsoDate, fmtHhmm } from './format.js';
 
 export const SNAPSHOT_VERSION = 1;
 
@@ -20,6 +20,10 @@ export function buildSnapshot(state, now = new Date()) {
     settings: state.settings,
     history,
     comments: state.comments || [],
+    // Lab hours for the Calendar View (absent while the lab still uses the normal hours).
+    ...(state.hoursDoc ? { hours: state.hoursDoc } : {}),
+    // Machine down time (absent while none was ever entered).
+    ...(state.downtimeDoc ? { downtime: state.downtimeDoc } : {}),
   };
 }
 
@@ -57,6 +61,22 @@ export function parseSnapshot(text) {
   for (const c of snap.comments) {
     if (!isObj(c) || typeof c.id !== 'string' || !SAFE.test(c.id)) return { error: 'A comment in the backup has a missing or invalid id.' };
   }
+  // Older backups have no lab hours; that is fine (restoring one keeps the current hours).
+  if (snap.hours !== undefined && snap.hours !== null) {
+    const h = snap.hours;
+    if (!isObj(h) || (h.week !== undefined && !isObj(h.week)) || (h.changes !== undefined && !Array.isArray(h.changes))) return { error: 'The lab hours in the backup are invalid.' };
+    for (const c of h.changes || []) {
+      if (!isObj(c) || typeof c.id !== 'string' || !SAFE.test(c.id) || typeof c.from !== 'string') return { error: 'A schedule change in the backup is invalid.' };
+    }
+  } else delete snap.hours;
+  // Older backups have no machine down time either (restoring one keeps the current down time).
+  if (snap.downtime !== undefined && snap.downtime !== null) {
+    const d = snap.downtime;
+    if (!isObj(d) || (d.list !== undefined && !Array.isArray(d.list))) return { error: 'The machine down time in the backup is invalid.' };
+    for (const e of d.list || []) {
+      if (!isObj(e) || typeof e.id !== 'string' || !SAFE.test(e.id) || !MACHINES.includes(e.machine) || typeof e.from !== 'string') return { error: 'A down time entry in the backup is invalid.' };
+    }
+  } else delete snap.downtime;
   return snap;
 }
 
@@ -89,30 +109,135 @@ export function backupPlan({ now, lastDaily, existingDaily, archiveWeeks }) {
   };
 }
 
-const csvCell = (v) => {
+export const csvCell = (v) => {
   let s = v == null ? '' : String(v);
   // Text starting with = + - @ (or a tab/CR) would run as a formula in Excel: prefix an apostrophe.
   if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-/** History as CSV (RFC 4180) for Excel. */
+/** An ISO time as the PC's local date and 24-hour time for a spreadsheet: ['2026-12-02', '16:05']; blank when missing. */
+export function localDateTime(iso) {
+  const t = Date.parse(iso || '');
+  if (!Number.isFinite(t)) return ['', ''];
+  const d = new Date(t);
+  return [fmtIsoDate(d), `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`];
+}
+
+/**
+ * The Done by cell: the person whose work it was, as on the History screen. Work the admin marked done for someone
+ * reads "Alex (marked done by Lead)", so filtering the column for one person finds all of their work.
+ */
+function doneByCell(r, nameOf) {
+  if (r.assignee && r.doneBy && r.doneBy !== r.assignee) return `${nameOf(r.assignee)} (marked done by ${nameOf(r.doneBy)})`;
+  if (r.assignee) return nameOf(r.assignee);
+  return r.doneBy ? nameOf(r.doneBy) : '';
+}
+
+/**
+ * History as CSV (RFC 4180) for Excel. Times are the PC's local date and time in separate columns (2026-12-02,
+ * 16:05) so Excel reads them as dates and evening work stays on its own day.
+ */
 export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
-  const head = ['Finished', 'Title', 'Assigned', 'Due', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
+  const head = ['Finished date', 'Finished time', 'Title', 'Added on date', 'Added on time', 'Started date', 'Started time', 'Due', 'Needed by',
+    'Requested by', 'Job', 'Part', 'Machine', 'Parts', 'Reason', 'Done by', 'Estimated min', 'Actual min', 'Counted'];
   const rows = records.map((r) => [
-    r.finishedAt,
+    ...localDateTime(r.finishedAt),
     r.title ?? '',
-    r.createdAt ?? '',
+    ...localDateTime(r.createdAt),
+    ...localDateTime(r.startedAt),
     r.dueDate ?? '',
+    r.neededBy ?? '',
+    r.requestedBy ?? '',
     r.jobNumber,
     jobs.get(r.jobNumber)?.partName ?? '',
     r.machine,
-    r.parts,
-    r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
-    r.doneBy ? nameOf(r.doneBy) : '',
+    r.machine === TASK_LIST ? '' : r.parts,
+    r.machine === TASK_LIST ? '' : r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
+    doneByCell(r, nameOf),
     r.estimatedMin,
     r.actualMin,
-    r.excluded ? 'no' : 'yes',
+    r.machine === TASK_LIST ? '' : r.flagged && r.excluded ? 'no (check: over 3× estimate)' : r.excluded ? 'no' : 'yes',
   ]);
   return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+const BACKUP_FILE_RE = /^(?:board-(\d{4}-\d{2}-\d{2})|before-restore-(\d{4}-\d{2}-\d{2})-(\d{2})(\d{2})(\d{2}))\.json$/;
+
+/** File name of the copy of the board saved just before a restore (outside the daily board-* pattern, so it is never cleaned up). */
+export function beforeRestoreName(now) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `before-restore-${fmtIsoDate(now)}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+}
+
+const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 'YYYY-MM-DD' -> "Tue 1 Dec 2026". */
+const dayLabel = (iso) => { const [y, m, d] = iso.split('-').map(Number); const dt = new Date(y, m - 1, d); return `${DAY_SHORT[dt.getDay()]} ${d} ${MONTH_SHORT[m - 1]} ${y}`; };
+/** A real file time (not a test counter or a missing one), as "7:02 am" when it is on that day. */
+const timeOnDay = (ms, iso) => {
+  if (!(Number(ms) > Date.UTC(2000, 0, 1))) return null;
+  const d = new Date(Number(ms));
+  return fmtIsoDate(d) === iso ? fmtHhmm(`${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`) : null;
+};
+
+/**
+ * The backups a restore can pick from, newest first: daily copies and copies saved before a restore, in words
+ * ("Tue 1 Dec 2026, 7:02 am · daily copy", "Tue 8 Dec 2026, 10:42 am · saved before a restore"). Takes file names,
+ * or {name, mtimeMs} so a daily copy can say what time it was made.
+ * @returns {{name: string, label: string}[]}
+ */
+export function restorableBackups(files) {
+  const out = [];
+  for (const f of files) {
+    const name = typeof f === 'string' ? f : f && f.name;
+    const m = BACKUP_FILE_RE.exec(name || '');
+    if (!m) continue;
+    if (m[1]) {
+      const time = timeOnDay(f && f.mtimeMs, m[1]);
+      out.push({ name, key: `${m[1]} 99`, label: `${dayLabel(m[1])}${time ? `, ${time}` : ''} · daily copy` });
+    } else out.push({ name, key: `${m[2]} ${m[3]}${m[4]}${m[5]}`, label: `${dayLabel(m[2])}, ${fmtHhmm(`${m[3]}:${m[4]}`)} · saved before a restore` });
+  }
+  return out.sort((a, b) => (a.key < b.key ? 1 : a.key > b.key ? -1 : 0)).map(({ name, label }) => ({ name, label }));
+}
+
+/** What a snapshot holds, for the restore confirmation: machine tasks, Task List items, people, comments. */
+export function snapshotCounts(snap) {
+  const tasks = snap.tasks || [];
+  return {
+    machineTasks: tasks.filter((t) => t.machine !== TASK_LIST).length,
+    items: tasks.filter((t) => t.machine === TASK_LIST).length,
+    people: (snap.people || []).filter((p) => p.active !== false).length,
+    comments: (snap.comments || []).length,
+  };
+}
+
+/**
+ * What a restore does besides tasks, items, people and comments, in plain words for the confirm (n3 L5): lab hours
+ * (schedule changes), machine down time and people who are not in the backup. A backup with no lab hours or no down
+ * time keeps the current ones; otherwise the backup's replace them.
+ * @param snap the backup  @param state the app state now  @param now Date
+ * @returns {string[]}
+ */
+export function restoreChanges(snap, state, now = new Date()) {
+  const out = [];
+  const today = fmtIsoDate(now);
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const ahead = (doc) => ((doc && Array.isArray(doc.changes) ? doc.changes : []).filter((c) => c && (c.to || c.from) >= today)).length;
+  if (snap.hours) {
+    const a = ahead(state.hoursDoc);
+    const b = ahead(snap.hours);
+    out.push(`Lab hours: the backup's weekly hours and schedule changes replace the current ones (${plural(a, 'schedule change')} coming up now, ${b} in the backup).`);
+  } else out.push('Lab hours: kept as they are now (the backup has none).');
+  const downList = (doc) => (doc && Array.isArray(doc.list) ? doc.list : []);
+  const live = (doc) => downList(doc).filter((e) => e && (!e.to || Date.parse(e.to) > now.getTime())).length;
+  if (snap.downtime) {
+    const a = live(state.downtimeDoc);
+    const b = live(snap.downtime);
+    out.push(`Machine down time: the backup's list replaces the current one (${plural(a, 'current or planned down time')} now, ${b} in the backup${a > b ? ' — the rest is removed' : ''}).`);
+  } else out.push('Machine down time: kept as it is now (the backup has none).');
+  const inSnap = new Set((snap.people || []).map((p) => p.id));
+  const gone = (state.people || []).filter((p) => p.active !== false && !inSnap.has(p.id)).map((p) => p.label || p.id);
+  if (gone.length) out.push(`Not in the backup, so removed: ${gone.join(', ')}.`);
+  return out;
 }

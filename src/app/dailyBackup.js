@@ -1,7 +1,7 @@
 // Daily backup inside the data folder (run by whichever PC holds the backup lease):
 //   backups/board-YYYY-MM-DD.json   one copy a day, kept 90 days
 //   archive/YYYY.json               history weeks older than 12 months, then removed from the board
-import { buildSnapshot } from '../core/backup.js';
+import { buildSnapshot, beforeRestoreName } from '../core/backup.js';
 import { DAILY_KEEP_DAYS } from '../core/constants.js';
 import { fmtIsoDate } from '../core/format.js';
 import { archiveCandidates } from './fold.js';
@@ -71,4 +71,16 @@ export async function runDailyBackup({ app, store, fs, now = () => new Date(), h
   try { archived = await archiveOldHistory({ app, store, fs, now }); } catch (e) { archiveError = (e && e.message) || String(e); }
   await app.saveSettings({ lastDailyBackupAt: t.toISOString(), ...(archiveError ? { lastArchiveError: archiveError } : { lastArchiveError: null }) });
   return { wrote, archived, archiveError };
+}
+
+/**
+ * Before a restore replaces the board, save the board as it is now in backups/before-restore-<time>.json,
+ * so the restore can be undone. The name is outside the daily pattern, so the 90-day clean-up keeps it.
+ */
+export async function saveBeforeRestore({ app, fs, now = () => new Date() }) {
+  const t = now();
+  const rel = `backups/${beforeRestoreName(t)}`;
+  const snap = buildSnapshot(app.state, t);
+  await safeWrite(fs, rel, JSON.stringify(snap), (back) => { if (back.version !== snap.version || back.tasks.length !== snap.tasks.length) throw new Error('Backup check failed'); });
+  return rel;
 }

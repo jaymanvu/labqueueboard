@@ -42,3 +42,30 @@ export function repeatLabel(r) {
   const unit = r.every === 1 ? r.unit.replace(/s$/, '') : r.unit;
   return `every ${r.every === 1 ? '' : `${r.every} `}${unit}${r.from === 'due' ? ' (fixed schedule)' : ''}`;
 }
+
+/**
+ * What is wrong with a repeat rule, as an error code, or null when it is fine (null = no repeat).
+ * 'bad-every': not a whole number above 0; 'bad-repeat': unknown unit or mode;
+ * 'repeat-needs-due': a fixed schedule counts from the due date, so it needs one.
+ */
+export function repeatProblem(repeat, dueDate) {
+  if (!repeat) return null;
+  const every = Number(repeat.every);
+  if (!Number.isInteger(every) || every <= 0) return 'bad-every';
+  if (!['days', 'weeks', 'months'].includes(repeat.unit) || !['completion', 'due'].includes(repeat.from)) return 'bad-repeat';
+  if (repeat.from === 'due' && !dueDate) return 'repeat-needs-due';
+  return null;
+}
+
+/** Plain-words message for a repeatProblem code. */
+export const REPEAT_PROBLEM = {
+  'bad-every': 'Repeat every must be a whole number.',
+  'bad-repeat': 'Choose how often it repeats.',
+  'repeat-needs-due': 'A fixed schedule counts from the due date: set a due date, or count from when it is completed.',
+};
+
+/** True when two repeat rules give the same schedule (the stored anchor is ignored). */
+export function sameRepeat(a, b) {
+  if (!a || !b) return !a && !b;
+  return Number(a.every) === Number(b.every) && a.unit === b.unit && a.from === b.from;
+}

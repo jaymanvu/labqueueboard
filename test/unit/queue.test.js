@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { orderQueue, backlogMinutes, rankAtEnd, rankForMove } from '../../src/core/tasks.js';
+import { orderQueue, backlogMinutes, rankAtEnd, rankForMove, canMove } from '../../src/core/tasks.js';
 
 const t = (id, jobNumber, status, rank, extra = {}) => ({ id, jobNumber, machine: 'Atos Q', status, rank, ...extra });
 const atosQ = [
@@ -60,4 +60,14 @@ test('rankBefore drops a waiting task just above another in the same urgency gro
   assert.equal(rankBefore(atosQ, 'Atos Q', 'd', 'b'), null); // different urgency group
   assert.equal(rankBefore(atosQ, 'Atos Q', 'd', 'a'), null); // running task
   assert.equal(rankBefore(atosQ, 'Atos Q', 'd', 'd'), null);
+});
+
+test('canMove: the arrows are off at either end of an urgency group and for running tasks (#7)', () => {
+  assert.equal(canMove(atosQ, 'Atos Q', 'b', -1), false); // first urgent task
+  assert.equal(canMove(atosQ, 'Atos Q', 'b', 1), false);  // can't go below into the non-urgent ones
+  assert.equal(canMove(atosQ, 'Atos Q', 'c', -1), false); // can't pass the urgent task above
+  assert.equal(canMove(atosQ, 'Atos Q', 'c', 1), true);
+  assert.equal(canMove(atosQ, 'Atos Q', 'd', -1), true);
+  assert.equal(canMove(atosQ, 'Atos Q', 'd', 1), false);  // last
+  assert.equal(canMove(atosQ, 'Atos Q', 'a', 1), false);  // in progress
 });

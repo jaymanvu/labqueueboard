@@ -50,8 +50,10 @@ test('csvForHistory quotes commas and quotes', () => {
     { finishedAt: '2026-12-02T10:05:00Z', jobNumber: '2238', machine: 'CMM', parts: 4, reason: 'Other', reasonOther: 'Gauge "A", recheck', doneBy: 'alex', estimatedMin: 68, actualMin: 81, excluded: false },
   ], state.jobs, (id) => (id === 'alex' ? 'Alex' : id));
   const [head, row] = csv.trim().split('\r\n');
-  assert.equal(head, 'Finished,Title,Assigned,Due,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted');
-  assert.equal(row, '2026-12-02T10:05:00Z,,,,2238,Gear,CMM,4,"Other: Gauge ""A"", recheck",Alex,68,81,yes');
+  // n3 L2: local date and time columns (was one UTC "Finished" timestamp and "Assigned").
+  assert.equal(head, 'Finished date,Finished time,Title,Added on date,Added on time,Started date,Started time,Due,Needed by,Requested by,Job,Part,Machine,Parts,Reason,Done by,Estimated min,Actual min,Counted');
+  const [d, t] = [new Date('2026-12-02T10:05:00Z')].map((x) => [fmtIsoDate(x), `${String(x.getHours()).padStart(2, '0')}:${String(x.getMinutes()).padStart(2, '0')}`])[0];
+  assert.equal(row, `${d},${t},,,,,,,,,2238,Gear,CMM,4,"Other: Gauge ""A"", recheck",Alex,68,81,yes`);
 });
 
 test('parseSnapshot checks every entry before anything is imported', () => {

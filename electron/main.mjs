@@ -1,22 +1,25 @@
 // Lab Queue Board — Electron main process. Owns the PC's own settings and all file access; the page
 // only reaches the chosen data folder through the narrow bridge in preload.cjs.
-import { app, BrowserWindow, Menu, ipcMain, dialog, shell } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen } from 'electron';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { createNodeFs } from '../src/node/nodeFs.js';
-import { mirrorLatestBackup } from '../src/node/mirror.js';
+import { mirrorLatestBackup, listLocalBackups, readLocalBackup } from '../src/node/mirror.js';
+import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.LQB_USER_DATA) app.setPath('userData', process.env.LQB_USER_DATA); // tests: isolated PC settings
 
 const FS_OPS = new Set(['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive']);
-const CONFIG_KEYS = new Set(['role', 'person', 'resetTeamName', 'startWithWindows']);
+const CONFIG_KEYS = new Set(['role', 'person', 'resetTeamName', 'startWithWindows', 'notifications']);
 
 let config = {};
 let dataFs = null;
 let win = null;
+let tvWin = null; // the separate TV window (This PC → Open TV window), if open
+let quitting = false;
 
 const configFile = () => path.join(app.getPath('userData'), 'config.json');
 async function loadConfig() {
@@ -67,6 +70,57 @@ ipcMain.handle('file:save', async (_e, { defaultName, data }) => {
   await fsp.writeFile(r.filePath, data, 'utf8');
   return { saved: true, path: r.filePath };
 });
+// File links on cards: only an absolute local or network-share path string is accepted (no web addresses,
+// no relative paths), and nothing is read or written: the file is opened with its own program or shown in
+// Explorer. Programs and scripts are not opened.
+const linkOs = {
+  exists: async (p) => { try { await fsp.stat(p); return true; } catch { return false; } },
+  openPath: (p) => shell.openPath(p),
+  showItemInFolder: (p) => shell.showItemInFolder(p),
+};
+ipcMain.handle('link:open', (_e, p) => linkAction('open', p, linkOs));
+ipcMain.handle('link:show', (_e, p) => linkAction('show', p, linkOs));
+ipcMain.handle('link:pick', async (_e, kind) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: kind === 'folder' ? 'Choose the folder to link' : 'Choose the file to link',
+    properties: [kind === 'folder' ? 'openDirectory' : 'openFile'],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const p = r.filePaths[0];
+  return linkPathProblem(p) ? null : p;
+});
+// Pop-up notifications (This PC → Show pop-up notifications): shown by the main process, which keeps each
+// one until it is clicked or closed (Windows drops the click otherwise). Only plain short text is shown,
+// never on the TV, and only while this PC has them switched on. A click brings the window to the front and
+// tells the page which card to open.
+const notes = new Map();
+const NOTE_KEEP = 20;
+const cleanText = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, max) : '');
+ipcMain.handle('notify:show', (_e, note) => {
+  if (!config.notifications || config.role === 'tv') return { shown: false, code: 'off' };
+  const id = cleanText(note && note.id, 200);
+  const title = cleanText(note && note.title, 120);
+  const body = cleanText(note && note.body, 300);
+  if (!id || !title) return { shown: false, code: 'bad-note' };
+  const n = new Notification({ title, body, silent: false });
+  const forget = () => { notes.delete(id); };
+  n.on('click', () => {
+    forget();
+    if (!win) return;
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+    win.webContents.send('notify:click', id);
+  });
+  n.on('close', forget);
+  notes.set(id, n);
+  while (notes.size > NOTE_KEEP) notes.delete(notes.keys().next().value);
+  if (!Notification.isSupported()) return { shown: false, code: 'unsupported' };
+  n.show();
+  return { shown: true };
+});
+if (process.env.LQB_TEST_FOLDER) globalThis.__lqbNotes = notes; // tests: click a notification from outside
+
 ipcMain.handle('tv:set', (_e, on) => {
   if (!win) return;
   win.setFullScreen(Boolean(on));
@@ -75,6 +129,64 @@ ipcMain.handle('tv:set', (_e, on) => {
 ipcMain.handle('backup:mirror', async () => (config.folder
   ? mirrorLatestBackup(config.folder, path.join(app.getPath('userData'), 'backups'))
   : { copied: null }));
+// This PC's own copies of the daily backups (Settings → Restore lists them; only daily copy names are read).
+const localBackupDir = () => path.join(app.getPath('userData'), 'backups');
+ipcMain.handle('backup:local:list', async () => ({ dir: localBackupDir(), files: await listLocalBackups(localBackupDir()) }));
+ipcMain.handle('backup:local:read', async (_e, name) => {
+  try { return { ok: true, value: await readLocalBackup(localBackupDir(), name) }; } catch (e) { return { ok: false, code: e.code || 'error', message: String(e.message || e) }; }
+});
+// ---- The separate TV window: a second, read-only window showing the TV board, to drag onto a TV plugged into this
+// PC. Its place, size and full screen are remembered (config.tvWindow), and it reopens there when the app starts.
+const TV_DEFAULT = { width: 1280, height: 720 };
+const onSomeDisplay = (b) => b && screen.getAllDisplays().some(({ workArea: a }) =>
+  b.x < a.x + a.width && b.x + b.width > a.x && b.y < a.y + a.height && b.y + b.height > a.y);
+let tvSaveTimer = null;
+function saveTvWindow(patch) {
+  config.tvWindow = { ...(config.tvWindow || {}), ...patch };
+  clearTimeout(tvSaveTimer);
+  tvSaveTimer = setTimeout(() => { saveConfig().catch(() => {}); }, 400);
+}
+const tellMain = () => { if (win && !win.isDestroyed()) win.webContents.send('tvwin:changed', Boolean(tvWin)); };
+function openTvWindow() {
+  if (tvWin) { if (tvWin.isMinimized()) tvWin.restore(); tvWin.focus(); return; }
+  const saved = config.tvWindow || {};
+  const bounds = onSomeDisplay(saved.bounds) ? saved.bounds : TV_DEFAULT;
+  tvWin = new BrowserWindow({
+    ...bounds, minWidth: 640, minHeight: 360, backgroundColor: '#0d1016', title: 'Lab Queue Board — TV screen',
+    autoHideMenuBar: true,
+    webPreferences: { preload: path.join(here, 'preload.cjs'), contextIsolation: true, sandbox: true, nodeIntegration: false, devTools: !app.isPackaged },
+  });
+  tvWin.setMenuBarVisibility(false);
+  // F11 or a double-click (see src/main.js) toggles full screen; Esc leaves it. Reload and DevTools stay off in installed builds.
+  tvWin.webContents.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown') return;
+    const k = (input.key || '').toLowerCase();
+    if (k === 'f11') { e.preventDefault(); tvWin.setFullScreen(!tvWin.isFullScreen()); return; }
+    if (k === 'escape' && tvWin.isFullScreen()) { e.preventDefault(); tvWin.setFullScreen(false); return; }
+    if (app.isPackaged && (k === 'f12' || k === 'f5' || (input.control && (k === 'r' || (input.shift && k === 'i'))))) e.preventDefault();
+  });
+  tvWin.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  tvWin.webContents.on('will-navigate', (e) => e.preventDefault());
+  const keep = () => { if (tvWin && !tvWin.isFullScreen() && !tvWin.isMinimized()) saveTvWindow({ bounds: tvWin.getBounds() }); };
+  tvWin.on('moved', keep);
+  tvWin.on('resized', keep);
+  tvWin.on('enter-full-screen', () => saveTvWindow({ fullScreen: true }));
+  tvWin.on('leave-full-screen', () => saveTvWindow({ fullScreen: false }));
+  tvWin.on('closed', () => {
+    tvWin = null;
+    if (!quitting) saveTvWindow({ open: false }); // closed by hand: don't reopen it next time
+    tellMain();
+  });
+  tvWin.once('ready-to-show', () => { if (saved.fullScreen && onSomeDisplay(saved.bounds)) tvWin.setFullScreen(true); });
+  saveTvWindow({ open: true });
+  tvWin.loadFile(path.join(here, '..', 'dist', 'index.html'), { query: { window: 'tv' } });
+  tellMain();
+}
+ipcMain.handle('tvwin:open', (e) => { if (win && e.sender === win.webContents && config.role !== 'tv') openTvWindow(); return Boolean(tvWin); });
+ipcMain.handle('tvwin:close', (e) => { if (tvWin && (e.sender === win?.webContents || e.sender === tvWin.webContents)) tvWin.close(); return false; });
+ipcMain.handle('tvwin:isOpen', () => Boolean(tvWin));
+ipcMain.handle('tvwin:fullscreen', (e) => { if (tvWin && e.sender === tvWin.webContents) tvWin.setFullScreen(!tvWin.isFullScreen()); });
+if (process.env.LQB_TEST_FOLDER) globalThis.__lqbTv = () => tvWin; // tests: reach the TV window from outside
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:reload', () => { if (win) win.reload(); });
 
@@ -94,8 +206,14 @@ async function createWindow() {
   }
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
+  // The TV window goes with the main one: closing the app's window closes it too (and it reopens next time).
+  win.on('closed', () => { quitting = true; win = null; if (tvWin) tvWin.close(); });
   await win.loadFile(path.join(here, '..', 'dist', 'index.html'));
+  if (config.tvWindow && config.tvWindow.open && config.role !== 'tv') openTvWindow();
 }
+
+// Windows shows notifications only for an app with an id (the installer sets the same one).
+if (process.platform === 'win32') app.setAppUserModelId('com.labqueueboard.app');
 
 // One copy per PC: two copies would share this PC's id and could both do housekeeping at once.
 if (!app.requestSingleInstanceLock()) app.quit();
@@ -106,4 +224,5 @@ app.whenReady().then(async () => {
   bindFolder();
   await createWindow();
 });
+app.on('before-quit', () => { quitting = true; });
 app.on('window-all-closed', () => app.quit());

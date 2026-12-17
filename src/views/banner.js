@@ -17,3 +17,14 @@ export function connectionBanner(state, { timedOut }) {
   }
   return nothing;
 }
+
+/**
+ * When the board shown may be out of date (the same cases the red banner covers): { at } with the time
+ * of the last update (null if none yet); null while updates come in normally.
+ */
+export function notUpdatingSince(state, { timedOut }) {
+  const c = state.connection;
+  if (c.readOnly) return null;
+  if (!c.ok || c.offline || (c.confirmed === false && timedOut)) return { at: c.lastUpdate || null };
+  return null;
+}

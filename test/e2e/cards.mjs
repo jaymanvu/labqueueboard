@@ -1,3 +1,4 @@
+import { item as itemMenu } from './menus.mjs';
 // Task List, card details (dates, description, comments, repeat) and the team member's own items.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 
@@ -34,8 +35,9 @@ export const tests = {
     await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Booked for Friday.');
     await page.click('[data-add-comment]');
     await page.waitForSelector('[data-dialog="card"] .comment >> text=Booked for Friday.');
+    // The due date is saved when you leave the field (or press Enter), not on every change.
     await page.fill('[data-dialog="card"] input[name="dueDate"]', '2026-12-05');
-    await page.dispatchEvent('[data-dialog="card"] input[name="dueDate"]', 'change');
+    await page.press('[data-dialog="card"] input[name="dueDate"]', 'Enter');
     await page.waitForFunction(async () => (await window.__fake.doc('tasks/l1')).dueDate === '2026-12-05');
     await page.waitForSelector('.activity >> text=changed the due date');
     await shot(page, 'card-detail');
@@ -46,9 +48,12 @@ export const tests = {
     await page.waitForSelector('[data-dialog="card"]');
     await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Customer wants this by Thursday.');
     await page.click('[data-add-comment]');
+    // Redesign: the comment count is in the panel's Comments heading (board rows stay one line).
+    await page.waitForSelector('[data-dialog="card"] [data-panel-comment-count]');
+    assert.equal((await page.textContent('[data-dialog="card"] [data-panel-comment-count]')).trim(), '1');
     await page.click('[data-close-card]');
-    await page.waitForSelector('[data-task="m2"] [data-comment-count]');
-    assert.match(await page.textContent('[data-task="m2"] [data-comment-count]'), /1 comment/);
+    await page.click('[data-task="m2"] [data-open-card]');
+    assert.match(await page.textContent('[data-dialog="card"] .comment'), /Customer wants this by Thursday\./);
   },
   'two people edit a description at once: both versions are kept to choose from': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin' });
@@ -69,7 +74,8 @@ export const tests = {
   },
   'team member: due date set by the admin is read-only; their own item they can change': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' });
-    const mine = await page.$$eval('[data-my]', (els) => els.map((e) => e.dataset.my));
+    // Redesign: below the running job, Needs attention lists the overdue and due-today items first.
+    const mine = await page.$$eval('[data-my-section="attention"] [data-my]', (els) => els.map((e) => e.dataset.my));
     assert.deepEqual(mine.slice(0, 2), ['l1', 'l2'], 'overdue and due-today first');
     await shot(page, 'team-tasklist');
     await page.click('[data-my="l1"] [data-open-card]');
@@ -93,12 +99,49 @@ export const tests = {
     assert.equal(next.dueDate, '2027-03-02');
     assert.equal(next.assignee, 'alex');
   },
-  'the "new" dot shows on a card someone else commented on': async ({ open, assert }) => {
+  'the "New" chip shows on a card someone else commented on': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
+    // Clarity round 1 (B8): only news from the last two days is New, and the sample comment on l1 is from 21 Nov: add a fresh one.
+    await page.evaluate(() => window.__fake.write('set', 'comments/kfresh', { taskId: 'l1', by: 'lead', at: '2026-12-02T09:00:00Z', text: 'Booked for Friday', editedAt: null }));
+    await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
     assert.equal(await page.locator('[data-my="l1"] [data-unread]').count(), 1, 'never opened, assigned and commented on by the lead');
-    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 0, 'an item Alex added for themselves has no dot');
+    assert.equal((await page.textContent('[data-my="l1"] [data-unread]')).trim(), 'New');
+    assert.equal(await page.locator('[data-my="l2"] [data-unread]').count(), 0, 'an item Alex added for themselves has no New chip');
     await page.click('[data-my="l1"] [data-open-card]');
     await page.click('[data-close-card]');
     await page.waitForFunction(() => !document.querySelector('[data-my="l1"] [data-unread]'), null, { timeout: 10000 });
+  },
+  'Task List items have a job number: blank means 0000, a new number asks for the part name and a confirm': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.click('[data-tab="tasklist"]');
+    assert.match(await page.textContent('[data-item="l1"] [data-item-job]'), /0000 · General \/ odd jobs/);
+    await page.click('[data-add]');
+    await page.fill('[data-dialog="item"] input[name="title"]', 'Odd job');
+    // r2 #1: the box starts empty (blank = 0000), so typing into it never makes "00002238".
+    assert.equal(await page.inputValue('[data-dialog="item"] input[name="jobNumber"]'), '');
+    assert.equal(await page.getAttribute('[data-dialog="item"] input[name="jobNumber"]', 'placeholder'), '0000 = odd jobs');
+    await page.click('[data-submit-item]');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /Odd job/.test(e.textContent) && /0000/.test(e.textContent)));
+    await page.click('[data-add]');
+    await page.fill('[data-dialog="item"] input[name="title"]', 'FAI report');
+    await page.fill('[data-dialog="item"] input[name="jobNumber"]', '2238');
+    assert.match(await page.textContent('[data-job-hint]'), /Gear/);
+    await page.fill('[data-dialog="item"] input[name="jobNumber"]', '9911');
+    await page.click('[data-submit-item]');
+    assert.match(await page.textContent('[data-form-error]'), /part name/);
+    await page.fill('[data-dialog="item"] input[name="newJobPart"]', 'Cover');
+    await shot(page, 'item-new-job');
+    await page.click('[data-submit-item]');
+    // r2 #26: a new job goes into the shared Job library only after an explicit confirm.
+    await page.waitForSelector('[data-new-job-confirm]');
+    assert.equal(await page.evaluate(() => window.__fake.doc('jobs/9911')), null, 'nothing saved before the confirm');
+    await page.click('[data-confirm-new-job]');
+    await page.waitForFunction(() => [...document.querySelectorAll('[data-item]')].some((e) => /9911 · Cover/.test(e.textContent)));
+    // Change it from the panel.
+    await itemMenu(page, 'l3', '[data-open-details]'); // pass 2: in the row's "⋯" menu
+    await page.click('[data-change-job]');
+    await page.fill('[data-job-edit] input[name="jobNumber"]', '3071');
+    await page.click('[data-save-job]');
+    await page.waitForFunction(() => /3071 · Housing/.test(document.querySelector('[data-job]')?.textContent || ''));
   },
 };

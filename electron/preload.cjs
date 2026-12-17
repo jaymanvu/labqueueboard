@@ -1,5 +1,6 @@
 // The only bridge between the page and this PC: data-folder file operations (limited to the chosen
-// folder by the main process), this PC's settings, and a few window actions.
+// folder by the main process), this PC's settings, a few window actions, opening linked files and
+// pop-up notifications.
 const { contextBridge, ipcRenderer } = require('electron');
 
 const OPS = ['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive'];
@@ -17,8 +18,33 @@ contextBridge.exposeInMainWorld('lab', {
   pickFolder: () => ipcRenderer.invoke('folder:pick'),
   keepFolder: (keep) => ipcRenderer.invoke('folder:keep', keep),
   saveFile: (opts) => ipcRenderer.invoke('file:save', opts),
+  // File links on cards: the main process checks the path; results are {ok, code, message}.
+  links: {
+    pick: (kind) => ipcRenderer.invoke('link:pick', kind === 'folder' ? 'folder' : 'file'),
+    open: (path) => ipcRenderer.invoke('link:open', path),
+    show: (path) => ipcRenderer.invoke('link:show', path),
+  },
+  // Pop-up notifications: show one (the main process checks this PC has them on), and hear which was clicked.
+  notify: {
+    show: (note) => ipcRenderer.invoke('notify:show', note),
+    onClick: (fn) => { ipcRenderer.on('notify:click', (_e, id) => fn(String(id))); },
+  },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
+  // The separate TV window (This PC → Open TV window): open / close it from the main window, and hear when it opens
+  // or closes; inside the TV window, toggle its full screen.
+  tvWindow: {
+    open: () => ipcRenderer.invoke('tvwin:open'),
+    close: () => ipcRenderer.invoke('tvwin:close'),
+    isOpen: () => ipcRenderer.invoke('tvwin:isOpen'),
+    toggleFullScreen: () => ipcRenderer.invoke('tvwin:fullscreen'),
+    onChange: (fn) => { ipcRenderer.on('tvwin:changed', (_e, open) => fn(Boolean(open))); },
+  },
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),
+  // This PC's own copies of the daily backups: {dir, files: [{name, mtimeMs}]}, and reading one ({ok, value}).
+  localBackups: {
+    list: () => ipcRenderer.invoke('backup:local:list'),
+    read: (name) => ipcRenderer.invoke('backup:local:read', name),
+  },
   version: () => ipcRenderer.invoke('app:version'),
   reload: () => ipcRenderer.invoke('app:reload'),
 });

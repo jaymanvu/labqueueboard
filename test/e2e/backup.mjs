@@ -1,12 +1,15 @@
+import { me } from './menus.mjs';
 // Settings: data folder, daily backups, restore, admin PIN.
 export const tests = {
   'Settings shows the folder and backup status; restore needs a confirm and replaces the board': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', backup: '1' });
-    await page.click('[data-tab="settings"]');
+    await me(page, '[data-tab="settings"]');
     assert.equal((await page.textContent('[data-folder]')).trim(), 'S:/Queue');
-    assert.match(await page.textContent('[data-backup-status]'), /Backup today 07:00|Backup /);
+    assert.match(await page.textContent('[data-backup-status]'), /Backup today \d{1,2}:\d\d [ap]m|Backup \w{3} \d/); // r2 #33: 12-hour clock
     await shot(page, 'admin-settings');
     await page.click('[data-restore="board-2026-12-01.json"]');
+    // r2 #33: the backup's time on the same 12-hour clock as the rest of the app (saved 18:00 UTC).
+    assert.match(await page.locator('p', { hasText: 'Replace the whole board' }).textContent(), /from 1 Dec 2026, \d{1,2}:00 [ap]m\?/);
     await page.click('[data-confirm-import]');
     await page.waitForFunction(async () => (await window.__fake.doc('tasks/q1')) === null, null, { timeout: 10000 });
     await page.click('[data-tab="board"]');
@@ -21,7 +24,7 @@ export const tests = {
   },
   'changing the admin PIN needs the current one': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
-    await page.click('[data-tab="settings"]');
+    await me(page, '[data-tab="settings"]');
     await page.fill('input[name="oldPin"]', '9999');
     await page.fill('input[name="newPin"]', '5678');
     await page.fill('input[name="confirm"]', '5678');
@@ -31,7 +34,7 @@ export const tests = {
     await page.fill('input[name="oldPin"]', '1234');
     await page.click('[data-change-pin]');
     await page.waitForFunction(() => /PIN changed/.test(document.querySelector('[data-pin-msg]').textContent));
-    await page.click('[data-lock]');
+    await me(page, '[data-lock]');
     await page.fill('input[name="pin"]', '1234');
     await page.click('[data-pin-submit]');
     assert.match(await page.textContent('[data-pin-error]'), /not right/);

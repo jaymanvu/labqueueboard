@@ -30,9 +30,11 @@ export async function foldFinished(app, store, holder, { finishedBefore, now = n
     const info = isDone(task, task.assignee ? { [task.assignee]: (comp && comp.tasks) || {} } : {}, now);
     if (!info.done) continue;
     if (finishedBefore && new Date(info.at) >= finishedBefore) continue;
+    // Its next item first, if that save was lost: once folded, nothing would make it any more.
+    if (task.repeat) await app.createNextRepeat(task.id);
     const job = state.jobs.get(task.jobNumber);
     const comments = (state.comments || []).filter((c) => c.taskId === task.id);
-    const record = toHistoryRecord(task, job, info, recordEstimate(state, task), comments);
+    const record = toHistoryRecord(task, job, info, recordEstimate(state, task), comments, state.downtime || [], state.hours);
     const path = `history/${isoWeekId(new Date(info.at))}`;
     if (await store.getDoc(path)) await store.updateDoc(path, { records: { [task.id]: record } });
     else await store.setDoc(path, { records: { [task.id]: record } });
@@ -46,6 +48,25 @@ export async function foldFinished(app, store, holder, { finishedBefore, now = n
   }
   await sweepLateComments(app, store);
   return folded;
+}
+
+/**
+ * A finished repeating Task List item whose next item is missing (its save failed, e.g. the data folder dropped out
+ * just then): make it now (n3 E6). The next item's id comes from the series, so this never makes a duplicate.
+ * Runs with the housekeeping on every admin and team PC, and before an item is folded into History.
+ * Returns how many were made.
+ */
+export async function ensureNextRepeats(app) {
+  const state = app.state;
+  if (state.connection && state.connection.confirmed === false) return 0; // never from a cached copy
+  let made = 0;
+  for (const t of state.tasks) {
+    if (!t.repeat || !isDone(t, state.completions).done) continue;
+    const nextId = `${t.seriesId || t.id}-r${(t.occurrence || 1) + 1}`;
+    if (state.tasks.some((x) => x.id === nextId)) continue;
+    if (await app.createNextRepeat(t.id)) made += 1;
+  }
+  return made;
 }
 
 /** Comments added on another PC just as their card was folded: attach them to the history record. */

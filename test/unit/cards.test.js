@@ -5,7 +5,7 @@ import { createApp, historyRecords } from '../../src/app/app.js';
 import { foldFinished } from '../../src/app/fold.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { TASK_LIST } from '../../src/core/constants.js';
-import { dueState, canEditField } from '../../src/core/cards.js';
+import { dueState, canEditField, dueFirst } from '../../src/core/cards.js';
 import { nextOccurrence } from '../../src/core/repeat.js';
 import { hashPin, verifyPin } from '../../src/core/pin.js';
 import { createSession } from '../../src/app/session.js';
@@ -35,6 +35,20 @@ test('dueState: overdue, due today or nothing', () => {
   assert.equal(dueState({ dueDate: '2026-12-01', status: 'done' }, '2026-12-08'), null);
 });
 
+test('dueFirst: overdue, then due today, else queue order; a completion never moves a card (team #12)', () => {
+  const tasks = [
+    { id: 'a', status: 'waiting', dueDate: null },
+    { id: 'b', status: 'waiting', dueDate: '2026-12-08' },
+    { id: 'c', status: 'waiting', dueDate: '2026-12-01' },
+    { id: 'd', status: 'in_progress', dueDate: '2026-12-09' },
+    { id: 'e', status: 'waiting', dueDate: '2026-11-30' },
+  ];
+  assert.deepEqual(dueFirst(tasks, '2026-12-08').map((t) => t.id), ['c', 'e', 'b', 'a', 'd']);
+  // Wrapped items, and the same order whether or not 'c' has just been completed by its assignee.
+  const items = tasks.map((t) => ({ t, done: { done: t.id === 'c' } }));
+  assert.deepEqual(dueFirst(items, '2026-12-08', (x) => x.t).map((x) => x.t.id), ['c', 'e', 'b', 'a', 'd']);
+});
+
 test('canEditField: admin edits all; the due date the admin set is read-only for the assignee', () => {
   const byAdmin = { machine: TASK_LIST, assignee: 'alex', createdBy: 'lead' };
   const own = { machine: TASK_LIST, assignee: 'alex', createdBy: 'alex' };
@@ -45,7 +59,7 @@ test('canEditField: admin edits all; the due date the admin set is read-only for
   assert.equal(canEditField('description', byAdmin, { role: 'team', me: 'alex' }), true);
   assert.equal(canEditField('description', own, { role: 'team', me: 'sam' }), false);
   assert.equal(canEditField('description', machine, { role: 'team', me: 'alex' }), false);
-  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), true, 'their own item: yes');
   assert.equal(canEditField('repeat', own, { role: 'team', me: 'alex' }), true);
   assert.equal(canEditField('repeat', byAdmin, { role: 'team', me: 'alex' }), false);
 });
@@ -245,6 +259,19 @@ test('undoing or reopening a repeating item removes its untouched next item', as
   assert.ok(admin.state.tasks.find((t) => t.id === `${id}-r2`), 'a next item someone already used is kept');
 });
 
+test('r2 #17: the next repeat made by finishing an item is not New for the person who finished it', async () => {
+  const { admin, team, now } = await setup();
+  const id = await admin.addTaskListItem({ title: 'Calibrate', assignee: 'alex', dueDate: '2026-12-08', repeat: { every: 90, unit: 'days', from: 'completion' } });
+  assert.equal(team.isUnread(id), true, 'the lead put it on Alex\'s list');
+  await team.completeOwn(id);
+  assert.ok(team.state.tasks.find((t) => t.id === `${id}-r2`));
+  assert.equal(team.isUnread(`${id}-r2`), false);
+  // A comment on it later still makes it New.
+  now.advance(60000);
+  await admin.addComment(`${id}-r2`, 'Use the new block set');
+  assert.equal(team.isUnread(`${id}-r2`), true);
+});
+
 test('the next item keeps who last wrote the description', async () => {
   const { admin, team } = await setup();
   const id = await admin.addTaskListItem({ title: 'Calibrate', assignee: 'alex', repeat: { every: 1, unit: 'weeks', from: 'completion' } });
@@ -307,4 +334,62 @@ test('the New dot shows on a person\'s own item once someone else comments on it
   const own = await team.addTaskListItem({ title: 'Clean fixture', assignee: 'alex' });
   await admin.addComment(own, 'Use the new cleaner');
   assert.equal(team.isUnread(own), true);
+});
+
+test('drag and drop: reorder, move to another machine at a spot, reassign a Task List item at a spot', async () => {
+  const { admin } = await setup();
+  const { rankAt, orderQueue } = await import('../../src/core/tasks.js');
+  // rankAt keeps urgency groups: a non-urgent task dropped above an urgent one lands first among non-urgent.
+  const q = [
+    { id: 'u', machine: 'CMM', status: 'waiting', urgent: true, rank: 1 },
+    { id: 'a', machine: 'CMM', status: 'waiting', rank: 1 },
+    { id: 'b', machine: 'CMM', status: 'waiting', rank: 2 },
+    { id: 'c', machine: 'CMM', status: 'waiting', rank: 3 },
+  ];
+  const place = (id, before) => { const r = rankAt(q, 'CMM', id, before); return orderQueue(q.map((t) => (t.id === id ? { ...t, rank: r } : t)), 'CMM').map((t) => t.id).join(''); };
+  assert.equal(place('c', 'a'), 'ucab');
+  assert.equal(place('a', null), 'ubca');
+  assert.equal(place('c', 'u'), 'ucab', 'dropped above an urgent task: top of the non-urgent ones');
+  assert.equal(place('b', 'c'), 'uabc', 'dropped where it already is');
+
+  const x = await admin.addTaskListItem({ title: 'X', assignee: 'alex' });
+  const y = await admin.addTaskListItem({ title: 'Y', assignee: 'alex' });
+  const z = await admin.addTaskListItem({ title: 'Z', assignee: 'sam' });
+  const list = (who) => orderQueue(admin.state.tasks.filter((t) => t.machine === TASK_LIST && t.assignee === who), TASK_LIST).map((t) => t.title).join('');
+  await admin.dropTask(y, { to: 'alex', beforeId: x });
+  assert.equal(list('alex'), 'YX');
+  await admin.dropTask(z, { to: 'alex', beforeId: x });
+  assert.equal(list('alex'), 'YZX');
+  assert.equal(list('sam'), '');
+  await admin.dropTask(x, { to: null, beforeId: null });
+  assert.equal(admin.state.tasks.find((t) => t.id === x).assignee, null);
+  await assert.rejects(() => admin.dropTask(x, { to: 'CMM' }), /not-allowed/);
+});
+
+test('title: the admin can rename a Task List item; the assignee only one they added; machine tasks have none', () => {
+  const byAdmin = { machine: TASK_LIST, assignee: 'alex', createdBy: 'lead' };
+  const own = { machine: TASK_LIST, assignee: 'alex', createdBy: 'alex' };
+  assert.equal(canEditField('title', byAdmin, { role: 'admin', me: 'lead' }), true);
+  assert.equal(canEditField('title', byAdmin, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('title', own, { role: 'team', me: 'alex' }), true);
+  assert.equal(canEditField('title', { machine: 'CMM' }, { role: 'admin', me: 'lead' }), false);
+});
+
+test('Task List items carry a job number: 0000 for odd jobs, a new number adds the job', async () => {
+  const { admin, team } = await setup();
+  const a = await admin.addTaskListItem({ title: 'Sweep the lab', assignee: 'alex' });
+  assert.equal(admin.state.tasks.find((t) => t.id === a).jobNumber, '0000');
+  assert.equal(admin.state.jobs.get('0000').partName, 'General / odd jobs');
+  await assert.rejects(() => admin.addTaskListItem({ title: 'FAI report', jobNumber: '9911', assignee: 'alex' }), /job-missing/);
+  const b = await admin.addTaskListItem({ title: 'FAI report', jobNumber: '9911', newJobPart: 'Cover', assignee: 'alex' });
+  assert.equal(admin.state.tasks.find((t) => t.id === b).jobNumber, '9911');
+  assert.equal(admin.state.jobs.get('9911').partName, 'Cover');
+  // Changing it later: the admin on any item; a team member only on one they added.
+  await admin.updateCard(a, { jobNumber: '9911' });
+  assert.equal(admin.state.tasks.find((t) => t.id === a).jobNumber, '9911');
+  await assert.rejects(() => team.updateCard(b, { jobNumber: '0000' }), /not-allowed/);
+  const own = await team.addTaskListItem({ title: 'Mine', assignee: 'alex', jobNumber: '9911' });
+  await team.updateCard(own, { jobNumber: '0000' });
+  assert.equal(team.state.tasks.find((t) => t.id === own).jobNumber, '0000');
+  await assert.rejects(() => admin.updateCard(own, { title: '   ' }), /bad-title/);
 });

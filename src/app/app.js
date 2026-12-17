@@ -1,18 +1,26 @@
-import { DEFAULT_REASONS, TASK_LIST } from '../core/constants.js';
-import { canEditField, isTaskList } from '../core/cards.js';
-import { nextOccurrence } from '../core/repeat.js';
+import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME } from '../core/constants.js';
+import { canEditField, canSetProgress, isTaskList, validDueDate } from '../core/cards.js';
+import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
-import { normalizeJobNumber, jobDocId, jobNeeds, groupFor } from '../core/jobs.js';
-import { estimateFor, historyStats } from '../core/estimate.js';
-import { rankAtEnd, rankForMove, rankBefore, isDone, toHistoryRecord } from '../core/tasks.js';
+import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor } from '../core/jobs.js';
+import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft } from '../core/estimate.js';
+import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
+import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
+import { workingDayFor } from '../core/hours.js';
+import { normalizeDowntime, downProblem } from '../core/downtime.js';
+import { withCheckFlag } from '../core/time.js';
+import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
-/** Flatten history/{week} docs ({records: {taskId: record}}) into records carrying their weekId. */
+/**
+ * Flatten history/{week} docs ({records: {taskId: record}}) into records carrying their weekId. A record more than
+ * 3× its estimate reads as "Check this one — not counted" until the admin counts it (older records too).
+ */
 function flattenHistory(docs) {
   const out = [];
-  for (const d of docs) for (const r of Object.values(d.data.records || {})) out.push({ ...r, weekId: d.id });
+  for (const d of docs) for (const r of Object.values(d.data.records || {})) out.push(withCheckFlag({ ...r, weekId: d.id }));
   return out;
 }
 
@@ -20,6 +28,9 @@ function flattenHistory(docs) {
  * App state from live subscriptions, plus the actions each role may take.
  * @param {{store, me: {userId: string}, role: 'admin'|'team'|'tv', now?: () => Date}} opts
  */
+/** How long a new comment or assignment is marked New for its assignee (until they open the card). */
+export const NEW_FOR_MS = 2 * 86400000;
+
 export function createApp({ store, me, role, now = () => new Date() }) {
   const listeners = new Set();
   let state = {
@@ -32,6 +43,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     reasons: [],
     reasonsLoaded: false,
     settings: {},
+    hours: normalizeHours(null),
+    hoursDoc: null,
+    downtime: [],
+    downtimeDoc: null,
     history: [],
     historyWeeks: [],
     comments: [],
@@ -83,6 +98,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchCol('seen', (docs) => ({ seen: Object.fromEntries(docs.map((d) => [d.id, d.data.tasks || {}])) }));
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
+  watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
+  watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
 
   const iso = () => now().toISOString();
   const task = (id) => {
@@ -93,6 +110,15 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const logEntry = (status) => ({ status, at: iso(), by: me.userId });
   const isAdmin = () => role === 'admin';
   const requirePerson = () => { if (!me.userId) throw err('no-person'); };
+  /**
+   * Marking a machine job complete with fewer parts done recorded than it has: set parts done to the full count, keeping
+   * the number it had (partsDoneWas, 'none' when nothing was recorded) so Undo / Reopen can put it back (C2B12). {} when nothing changes.
+   */
+  const allPartsPatch = (t) => {
+    if (isTaskList(t) || !Number.isInteger(t.parts) || t.parts <= 0 || (t.partsDone || 0) >= t.parts) return {};
+    return { partsDone: t.parts, partsDoneWas: t.partsDone ?? 'none', partsDoneAt: iso(), partsDoneBy: me.userId };
+  };
+  const partsBackPatch = (t) => (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null });
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
   /** Ranks are per machine queue, or per person on the Task List. */
   const queueTasks = (t) => (isTaskList(t) ? state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee) : state.tasks);
@@ -108,6 +134,19 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   }
   /** Fixed-schedule monthly repeats remember the series' first due date (so the 31st comes back after February). */
   const withAnchor = (repeat, dueDate) => (repeat && repeat.from === 'due' && !repeat.anchor && dueDate ? { ...repeat, anchor: dueDate } : repeat);
+  /**
+   * Make sure a Task List item's job number is in the Job library. 0000 (odd jobs) is created on first
+   * use; any other new number needs a part name, and is saved with no machine times and no cavities
+   * ("cavities not set": the first Add task for it asks for them, so shots are never guessed as 1 per shot).
+   */
+  async function ensureJobForItems(jobNumber, partName = null) {
+    const jn = normalizeJobNumber(jobNumber) || GENERAL_JOB;
+    if (state.jobs.get(jn) || (await store.getDoc(`jobs/${jobDocId(jn)}`))) return jn;
+    const name = jn === GENERAL_JOB ? GENERAL_JOB_NAME : (partName || '').trim();
+    if (!name) throw err('job-missing');
+    await store.setDoc(`jobs/${jobDocId(jn)}`, { jobNumber: jn, partName: name, cavities: null, partsPerShot: null, estimateFrom: {} });
+    return jn;
+  }
   async function upsert(path, patch) {
     try { await store.updateDoc(path, patch); } catch (e) {
       if (e && e.code && e.code !== 'invalid_argument') throw e;
@@ -148,6 +187,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     // ---- admin ----
     async ensureDefaults() {
       if (!(await store.getDoc('settings/reasons'))) await store.setDoc('settings/reasons', { list: DEFAULT_REASONS });
+      await ensureJobForItems(GENERAL_JOB);
     },
     async saveJob(job) {
       const jobNumber = normalizeJobNumber(job.jobNumber);
@@ -163,10 +203,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '' }) {
       const jn = normalizeJobNumber(jobNumber);
+      // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
+      if (jn === GENERAL_JOB) throw err('general-job');
       const job = savedJob || (jn && state.jobs.get(jn));
       if (!job) throw err('job-missing');
+      if (!validDueDate(dueDate) || !validDueDate(neededBy)) throw err('bad-date');
       if (jobNeeds(job, machine) !== 'ok') throw err('time-missing');
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
       const id = store.newId('tasks');
@@ -174,9 +217,23 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         machine, jobNumber: jn, parts, reason, reasonOther, assignee, urgent,
         status: 'waiting', rank: rankAtEnd(state.tasks, machine, urgent),
         estimateOverrideMin, excludeFromHistory: false,
+        dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
+        neededBy: neededBy || null, requestedBy: String(requestedBy || '').trim(),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
       });
       return id;
+    },
+    /** True when no task, live or in History, uses this job number (so deleting it loses nothing). */
+    jobUnused(jobNumber) {
+      return !state.tasks.some((t) => (t.jobNumber || (isTaskList(t) ? GENERAL_JOB : null)) === jobNumber)
+        && !state.history.some((r) => r.jobNumber === jobNumber);
+    },
+    /** Delete a job nothing uses (e.g. a mistyped number). 0000 and jobs with tasks or history stay. */
+    async deleteJob(jobNumber) {
+      adminOnly();
+      if (jobNumber === GENERAL_JOB) throw err('not-allowed');
+      if (!app.jobUnused(jobNumber)) throw err('job-in-use');
+      await store.deleteDoc(`jobs/${jobDocId(jobNumber)}`);
     },
     async setStatus(id, status) {
       adminOnly();
@@ -188,19 +245,23 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (wasDone) await removeUntouchedNext(t);
       }
       const patch = { status, statusLog: [...(t.statusLog || []), logEntry(status)] };
-      if (status === 'done') Object.assign(patch, { doneAt: iso(), doneBy: me.userId });
-      else Object.assign(patch, { doneAt: null, doneBy: null });
+      if (status === 'done') Object.assign(patch, { doneAt: iso(), doneBy: me.userId }, allPartsPatch(t));
+      else Object.assign(patch, { doneAt: null, doneBy: null }, partsBackPatch(t));
       await store.updateDoc(`tasks/${id}`, patch);
       if (status === 'done' && t.repeat) await app.createNextRepeat(id);
     },
-    async setAssignee(id, userId) {
+    /** beforeId (Task List items): drop the item just above that one in the new person's list; null = the end. */
+    async setAssignee(id, userId, { beforeId } = {}) {
       adminOnly();
       const t = task(id);
       // Clear the previous assignee's completion entry so it can't count again if the task comes back.
       if (t.assignee && t.assignee !== (userId || null)) await removeCompletion(t);
       const patch = { assignee: userId || null, assignedAt: iso(), assignedBy: me.userId };
       if (isTaskList(t) && (userId || null) !== t.assignee) {
-        patch.rank = rankAtEnd(state.tasks.filter((x) => isTaskList(x) && x.assignee === (userId || null)), TASK_LIST, t.urgent);
+        const theirs = state.tasks.filter((x) => isTaskList(x) && x.assignee === (userId || null) && x.id !== id);
+        patch.rank = beforeId !== undefined && t.status === 'waiting'
+          ? rankAt([...theirs, { ...t, assignee: userId || null }], TASK_LIST, id, beforeId)
+          : rankAtEnd(theirs, TASK_LIST, t.urgent);
       }
       await store.updateDoc(`tasks/${id}`, patch);
     },
@@ -209,7 +270,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, patch);
     },
     /** Move a task to another machine. If its job has no time there, `times` must supply it. */
-    async setMachine(id, machine, { times = null } = {}) {
+    async setMachine(id, machine, { times = null, beforeId } = {}) {
       adminOnly();
       const t = task(id);
       if (isTaskList(t) || machine === TASK_LIST) throw err('not-allowed');
@@ -219,12 +280,45 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (!times) throw err('time-missing');
         await app.updateJob(t.jobNumber, { [groupFor(machine, job)]: times });
       }
-      await store.updateDoc(`tasks/${id}`, { machine, rank: rankAtEnd(state.tasks, machine, t.urgent) });
+      const others = state.tasks.filter((x) => x.id !== id);
+      const rank = beforeId !== undefined && t.status === 'waiting'
+        ? rankAt([...others, { ...t, machine }], machine, id, beforeId)
+        : rankAtEnd(others, machine, t.urgent);
+      // Who moved it and when: the person running the new machine is told if urgent work arrives there.
+      await store.updateDoc(`tasks/${id}`, { machine, rank, movedAt: iso(), movedBy: me.userId });
+    },
+    /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
+    async moveTo(id, beforeId) {
+      adminOnly();
+      const t = task(id);
+      if (t.status !== 'waiting') return false;
+      const rank = rankAt(queueTasks(t), t.machine, id, beforeId);
+      if (rank === null || rank === t.rank) return false;
+      await store.updateDoc(`tasks/${id}`, { rank });
+      return true;
+    },
+    /**
+     * A card dropped by drag and drop. Board: `to` is a machine. Task List: `to` is a person id, or null
+     * for Open. beforeId is the card it was dropped above (null = the end). A job with no time on the new
+     * machine throws 'time-missing' unless `times` is given, as with setMachine.
+     */
+    async dropTask(id, { to, beforeId = null, times = null }) {
+      adminOnly();
+      const t = task(id);
+      if (isDone(t, state.completions).done) return false;
+      if (isTaskList(t)) {
+        if (to === TASK_LIST || MACHINES.includes(to)) throw err('not-allowed');
+        if ((to || null) !== (t.assignee || null)) { await app.setAssignee(id, to || null, { beforeId }); return true; }
+        return app.moveTo(id, beforeId);
+      }
+      if (!MACHINES.includes(to)) throw err('not-allowed');
+      if (to !== t.machine) { await app.setMachine(id, to, { times, beforeId }); return true; }
+      return app.moveTo(id, beforeId);
     },
     async toggleUrgent(id) {
       adminOnly();
       const t = task(id);
-      await store.updateDoc(`tasks/${id}`, { urgent: !t.urgent });
+      await store.updateDoc(`tasks/${id}`, { urgent: !t.urgent, urgentAt: iso(), urgentBy: me.userId });
     },
     async setOverride(id, minutes) {
       task(id);
@@ -254,7 +348,11 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const wasDone = isDone(t, state.completions).done;
       await removeCompletion(t);
       if (t.status === 'done') await app.setStatus(id, 'waiting');
-      else if (wasDone) await removeUntouchedNext(t);
+      else if (wasDone) {
+        const back = partsBackPatch(t);
+        if (Object.keys(back).length) await store.updateDoc(`tasks/${id}`, back);
+        await removeUntouchedNext(t);
+      }
     },
     async deleteTask(id) {
       adminOnly();
@@ -266,30 +364,141 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setEstimateFrom(jobNumber, group, mode) {
       await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, { estimateFrom: { [group]: mode } });
     },
+    /** Count a History record or leave it out. countFlagged keeps "Count it" on a record that needed checking (over 3× its estimate). */
     async setExcluded(weekId, taskId, excluded) {
-      await store.updateDoc(`history/${weekId}`, { records: { [taskId]: { excluded } } });
+      await store.updateDoc(`history/${weekId}`, { records: { [taskId]: { excluded, countFlagged: !excluded } } });
     },
     async setTaskExcluded(id, excluded) {
       task(id);
-      await store.updateDoc(`tasks/${id}`, { excludeFromHistory: excluded });
+      await store.updateDoc(`tasks/${id}`, { excludeFromHistory: excluded, countFlagged: !excluded });
     },
+    /**
+     * Add a person; returns their id. Adding the name of someone who was removed brings them back
+     * (same id, so their past work shows their name again) instead of making a second entry.
+     */
     async addPerson({ userId, label }) {
-      await store.setDoc(`people/${userId}`, { label, active: true });
+      adminOnly();
+      const name = String(label || '').trim();
+      if (!name) throw err('bad-name');
+      const removed = state.people.find((p) => p.active === false && String(p.label || '').toLowerCase() === name.toLowerCase());
+      if (removed) { await store.updateDoc(`people/${removed.id}`, { active: true }); return removed.id; }
+      await store.setDoc(`people/${userId}`, { label: name, active: true });
+      return userId;
     },
     /** Unfinished machine tasks and Task List items assigned to this person. */
     openWorkFor(userId) {
       return state.tasks.filter((t) => t.assignee === userId && !isDone(t, state.completions).done).length;
     },
-    /** Remove a person; their unfinished work goes to Open (default) or to reassignTo. */
-    async removePerson(userId, { reassignTo = null } = {}) {
+    /** The same, split: {jobs: machine tasks, items: Task List items}. */
+    openWorkSplit(userId) {
+      const open = state.tasks.filter((t) => t.assignee === userId && !isDone(t, state.completions).done);
+      return { jobs: open.filter((t) => !isTaskList(t)).length, items: open.filter((t) => isTaskList(t)).length };
+    },
+    /**
+     * Remove a person; their unfinished machine jobs go to Open (default) or to reassignTo, and their Task List items
+     * to itemsTo (when not given, the same as the machine jobs).
+     */
+    async removePerson(userId, { reassignTo = null, itemsTo } = {}) {
       adminOnly();
       for (const t of state.tasks.filter((x) => x.assignee === userId && !isDone(x, state.completions).done)) {
-        await app.setAssignee(t.id, reassignTo);
+        await app.setAssignee(t.id, isTaskList(t) && itemsTo !== undefined ? itemsTo : reassignTo);
       }
       await store.updateDoc(`people/${userId}`, { active: false });
     },
     async setReasons(list) {
       await store.setDoc('settings/reasons', { list });
+    },
+
+    // ---- lab hours (Calendar View) ----
+    /** Normal weekly hours: {0..6: {start:'HH:MM', end:'HH:MM'} | null} by weekday (0 = Sunday); null = off. */
+    async setWeekHours(week) {
+      adminOnly();
+      const clean = {};
+      for (let d = 0; d < 7; d++) clean[d] = week && week[d] ? { start: week[d].start, end: week[d].end } : null;
+      if (weekProblem(clean)) throw err('bad-hours');
+      if (await store.getDoc('settings/hours')) await store.updateDoc('settings/hours', { week: clean });
+      else await store.setDoc('settings/hours', { week: clean, changes: [] });
+    },
+    /** A schedule change: a date or date range, machines ([] = all), hours or closed, and a note. */
+    async addHoursChange({ from, to = null, machines = [], start = null, end = null, closed = false, note = '' }) {
+      adminOnly();
+      const c = { from, to: to || from, machines: allMachines(machines) ? [] : [...machines], start: closed ? null : start, end: closed ? null : end, closed: Boolean(closed), note: String(note || '').trim() };
+      if (changeProblem(c, fmtIsoDate(now()))) throw err('bad-hours');
+      const id = store.newId('hours');
+      const doc = await store.getDoc('settings/hours');
+      const changes = [...((doc && doc.changes) || []), { id, ...c }];
+      if (doc) await store.updateDoc('settings/hours', { changes });
+      else await store.setDoc('settings/hours', { week: { ...state.hours.week }, changes });
+      return id;
+    },
+    /** "Runs unattended (count all hours)": time worked on this machine counts every hour, not only lab hours. */
+    async setUnattended(machine, on) {
+      adminOnly();
+      if (!MACHINES.includes(machine)) throw err('not-allowed');
+      if (await store.getDoc('settings/hours')) await store.updateDoc('settings/hours', { unattended: { [machine]: Boolean(on) } });
+      else await store.setDoc('settings/hours', { week: { ...state.hours.week }, changes: [], unattended: { [machine]: Boolean(on) } });
+    },
+    async removeHoursChange(id) {
+      adminOnly();
+      const doc = await store.getDoc('settings/hours');
+      if (!doc || !(doc.changes || []).some((c) => c.id === id)) return;
+      await store.updateDoc('settings/hours', { changes: doc.changes.filter((c) => c.id !== id) });
+    },
+
+    // ---- machine down time ----
+    /**
+     * Mark a machine down. kind 'now': from now, `to` (ISO) optional — with no back time it is down until
+     * ended. kind 'planned': a window ahead, `from` and `to` (ISO). Returns the new entry's id.
+     */
+    async addDowntime({ kind = 'now', machine, from = null, to = null, reason, note = '' }) {
+      adminOnly();
+      requirePerson();
+      const doc = await store.getDoc('settings/downtime');
+      const list = (doc && doc.list) || [];
+      const at = now();
+      const e = { kind, machine, from: kind === 'now' ? at.toISOString() : from, to: to || null, reason, note: String(note || '').trim() };
+      if (downProblem(e, normalizeDowntime(doc), at)) throw err('bad-downtime');
+      const id = store.newId('down');
+      const entry = { id, machine, from: e.from, to: e.to, reason, note: e.note, by: me.userId, at: at.toISOString() };
+      if (doc) await store.updateDoc('settings/downtime', { list: [...list, entry] });
+      else await store.setDoc('settings/downtime', { list: [entry] });
+      return id;
+    },
+    /** The machine is back: the down time ends now (planned down time that hasn't started is removed instead). */
+    async endDowntime(id) {
+      adminOnly();
+      const doc = await store.getDoc('settings/downtime');
+      const list = (doc && doc.list) || [];
+      const e = list.find((x) => x.id === id);
+      if (!e) return;
+      const at = now();
+      if (Date.parse(e.from) >= at.getTime()) { await app.removeDowntime(id); return; }
+      if (e.to && Date.parse(e.to) <= at.getTime()) return; // already over
+      await store.updateDoc('settings/downtime', { list: list.map((x) => (x.id === id ? { ...x, to: at.toISOString(), endedBy: me.userId } : x)) });
+    },
+    /** Change when a machine that is down now is expected back (null = not known). */
+    async setDowntimeBack(id, to) {
+      adminOnly();
+      const doc = await store.getDoc('settings/downtime');
+      const list = (doc && doc.list) || [];
+      const e = list.find((x) => x.id === id);
+      if (!e) throw err('downtime-missing');
+      const at = now();
+      if (to && (!Number.isFinite(Date.parse(to)) || Date.parse(to) <= at.getTime() || Date.parse(to) <= Date.parse(e.from))) throw err('bad-downtime');
+      await store.updateDoc('settings/downtime', { list: list.map((x) => (x.id === id ? { ...x, to: to || null } : x)) });
+    },
+    /** Remove down time entered by mistake (or planned down time that is off). */
+    async removeDowntime(id) {
+      adminOnly();
+      const doc = await store.getDoc('settings/downtime');
+      if (!doc || !(doc.list || []).some((x) => x.id === id)) return;
+      await store.updateDoc('settings/downtime', { list: doc.list.filter((x) => x.id !== id) });
+    },
+
+    /** "These hours are right" on a new lab's set-up list: the default lab hours are kept, and that is remembered (C2A3). */
+    async confirmLabHours() {
+      adminOnly();
+      await app.saveSettings({ labHoursOk: true, labHoursOkAt: iso(), labHoursOkBy: me.userId });
     },
     async saveSettings(patch) {
       if (await store.getDoc('settings/app')) await store.updateDoc('settings/app', patch);
@@ -316,9 +525,21 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const keepComments = new Set((snap.comments || []).map((c) => c.id));
       for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
-      // The admin PIN belongs to the lab, not to the backup's moment in time: keep the current one.
-      const currentPin = state.settings.adminPin;
-      await store.setDoc('settings/app', { ...(snap.settings || {}), ...(currentPin ? { adminPin: currentPin } : {}) });
+      // Backups from before the Calendar View have no lab hours: keep the current ones.
+      if (snap.hours) await store.setDoc('settings/hours', snap.hours);
+      // Backups from before machine down time have none: keep the current down time.
+      if (snap.downtime) await store.setDoc('settings/downtime', snap.downtime);
+      // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:
+      // keep the current ones (otherwise the header would say no backup has run yet).
+      const cur = state.settings || {};
+      await store.setDoc('settings/app', {
+        ...(snap.settings || {}),
+        ...(cur.adminPin ? { adminPin: cur.adminPin } : {}),
+        ...(cur.lastDailyBackupAt ? { lastDailyBackupAt: cur.lastDailyBackupAt } : {}),
+        lastArchiveError: cur.lastArchiveError ?? null,
+        // Pop-up notifications start over from the restored board instead of reporting all of it as new.
+        restoredAt: iso(),
+      });
       for (const j of s.jobs.values()) if (!keepJobs.has(jobDocId(j.jobNumber))) await store.deleteDoc(`jobs/${jobDocId(j.jobNumber)}`);
       for (const t of s.tasks) if (!keepTasks.has(t.id)) await store.deleteDoc(`tasks/${t.id}`);
       for (const p of s.people) if (!keepPeople.has(p.id)) await store.deleteDoc(`people/${p.id}`);
@@ -343,14 +564,19 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
 
     // ---- Task List and cards ----
-    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false }) {
+    /** jobNumber defaults to 0000 (odd jobs); a new number needs newJobPart (the part name) to add it to the Job library. */
+    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false, jobNumber = GENERAL_JOB, newJobPart = null }) {
       requirePerson();
       if (!isAdmin() && assignee !== me.userId) throw err('not-yours');
       if (!title || !String(title).trim()) throw err('bad-title');
+      if (!validDueDate(dueDate)) throw err('bad-date');
+      const badRepeat = repeatProblem(repeat, dueDate);
+      if (badRepeat) throw err(badRepeat);
+      const jn = await ensureJobForItems(jobNumber, newJobPart);
       const id = store.newId('tasks');
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === (assignee || null));
       await store.setDoc(`tasks/${id}`, {
-        machine: TASK_LIST, title: String(title).trim(), description: description || '', descriptionBy: me.userId,
+        machine: TASK_LIST, jobNumber: jn, title: String(title).trim(), description: description || '', descriptionBy: me.userId,
         dueDate: dueDate || null, dueLog: [], repeat: withAnchor(repeat, dueDate) || null, seriesId: repeat ? id : null, occurrence: 1,
         assignee: assignee || null, urgent: Boolean(urgent), status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, urgent),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, assignedAt: iso(), assignedBy: me.userId, doneAt: null, doneBy: null,
@@ -361,26 +587,49 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     /**
      * Change card fields (title, description, dueDate, repeat) as the role allows. A description save
      * carries the version it started from (descBase), so a clash with someone else's edit is kept.
+     * An unchanged due date is neither saved nor logged; a date outside 2000-2100 is refused.
      */
-    async updateCard(id, patch, { descBase } = {}) {
+    async updateCard(id, patch, { descBase, newJobPart = null } = {}) {
       requirePerson();
       const t = task(id);
       const out = {};
       for (const [k, v] of Object.entries(patch)) {
-        if (!['title', 'description', 'dueDate', 'repeat'].includes(k)) throw err('bad-field');
+        if (!['title', 'description', 'dueDate', 'repeat', 'jobNumber', 'neededBy', 'requestedBy'].includes(k)) throw err('bad-field');
         if (!canEditField(k, t, { role, me: me.userId })) throw err('not-allowed');
         out[k] = v;
       }
+      if ('title' in out) {
+        out.title = String(out.title || '').trim();
+        if (!out.title) throw err('bad-title');
+      }
+      if ('jobNumber' in out) out.jobNumber = await ensureJobForItems(out.jobNumber, newJobPart);
+      if ('neededBy' in out) {
+        out.neededBy = out.neededBy || null;
+        if (!validDueDate(out.neededBy)) throw err('bad-date');
+        if (out.neededBy === (t.neededBy || null)) delete out.neededBy;
+      }
+      if ('requestedBy' in out) {
+        out.requestedBy = String(out.requestedBy || '').trim();
+        if (out.requestedBy === (t.requestedBy || '')) delete out.requestedBy;
+      }
       if ('dueDate' in out) {
         out.dueDate = out.dueDate || null;
-        out.dueLog = [...(t.dueLog || []), { at: iso(), by: me.userId, from: t.dueDate || null, to: out.dueDate }];
+        if (!validDueDate(out.dueDate)) throw err('bad-date');
+        if (out.dueDate === (t.dueDate || null)) delete out.dueDate;
+        else out.dueLog = [...(t.dueLog || []), { at: iso(), by: me.userId, from: t.dueDate || null, to: out.dueDate }];
+      }
+      const dueAfter = 'dueDate' in out ? out.dueDate : (t.dueDate || null);
+      if ('repeat' in out) {
+        const bad = repeatProblem(out.repeat, dueAfter);
+        if (bad) throw err(bad);
       }
       if ('description' in out) {
         out.descBase = descBase !== undefined ? descBase : (t.descriptionRev ?? null);
         out.descriptionBy = me.userId;
       }
       if ('repeat' in out && out.repeat && !t.seriesId) out.seriesId = t.id;
-      if ('repeat' in out) out.repeat = withAnchor(out.repeat, out.dueDate ?? t.dueDate);
+      if ('repeat' in out) out.repeat = withAnchor(out.repeat, dueAfter);
+      if (!Object.keys(out).length) return;
       await store.updateDoc(`tasks/${id}`, out);
     },
     /** After a clash, save the text the person settled on and clear the kept versions. */
@@ -405,14 +654,40 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const info = isDone({ ...t, id }, state.completions);
       const completed = fmtIsoDate(info.done && info.at ? new Date(info.at) : now());
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee);
+      // A due date on a day the lab is closed (Sunday, Christmas) moves to the working day before it (n3 L7). A fixed
+      // schedule carries on from the date it would have had (scheduledDue), so it doesn't drift.
+      const slot = nextOccurrence({ ...t, dueDate: t.scheduledDue || t.dueDate }, completed);
+      const due = workingDayFor(state.hours, slot, completed);
       await store.setDoc(`tasks/${nextId}`, {
-        machine: TASK_LIST, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
-        dueDate: nextOccurrence(t, completed), dueLog: [], repeat: t.repeat, seriesId, occurrence,
+        machine: TASK_LIST, jobNumber: t.jobNumber || GENERAL_JOB, title: t.title, description: t.description || '', descriptionBy: t.descriptionBy ?? t.createdBy,
+        dueDate: due, ...(due !== slot ? { scheduledDue: slot } : {}), dueLog: [], repeat: t.repeat, seriesId, occurrence,
         assignee: t.assignee, urgent: false, status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, false),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,
         excludeFromHistory: true,
       });
       return nextId;
+    },
+
+    // ---- file links (paths on the shared drive; the file itself is never stored) ----
+    /** Add a link to a file or folder. The admin on any card; a team member on cards assigned to them. Returns its id. */
+    async addLink(id, { path, label = '' }) {
+      requirePerson();
+      const t = task(id);
+      if (!canEditLinks(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
+      const p = cleanLinkPath(path);
+      if (linkPathProblem(p)) throw err('bad-path');
+      if (isRunnable(p)) throw err('runnable-link');
+      if (linkList(t).some((l) => samePath(l.path, p))) throw err('link-exists');
+      const linkId = store.newId('links');
+      await store.updateDoc(`tasks/${id}`, { links: { [linkId]: { path: p, label: String(label || '').trim().slice(0, 120), addedBy: me.userId, addedAt: iso() } } });
+      return linkId;
+    },
+    async removeLink(id, linkId) {
+      requirePerson();
+      const t = task(id);
+      if (!canEditLinks(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
+      if (!linkList(t).some((l) => l.id === linkId)) return;
+      await store.updateDoc(`tasks/${id}`, { links: { [linkId]: null } });
     },
 
     // ---- comments ----
@@ -443,18 +718,25 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!me.userId) return;
       await upsert(`seen/${me.userId}`, { tasks: { [taskId]: iso() } });
     },
-    /** True when the card is assigned to the current person and changed for them since they last opened it. */
+    /**
+     * True when the card is assigned to the current person and, since they last opened it, someone else put it on their
+     * list or commented on it within the last NEW_FOR_MS (two days). Older news isn't shown as New: on the first use of a
+     * PC, or after a holiday, every card would otherwise say New and the word would mean nothing (B8).
+     */
     isUnread(taskId) {
       const t = state.tasks.find((x) => x.id === taskId);
       if (!t || !me.userId || t.assignee !== me.userId) return false;
       const seenAt = (state.seen[me.userId] || {})[taskId];
+      const recent = new Date(now().getTime() - NEW_FOR_MS).toISOString();
+      const after = seenAt && seenAt > recent ? seenAt : recent;
+      const commented = state.comments.some((c) => c.taskId === taskId && c.by !== me.userId && c.at > after);
       // Never opened: new only if someone else put it on their list (not an item they added themselves).
       if (!seenAt) {
-        return (t.createdBy !== me.userId && (t.assignedBy ?? t.createdBy) !== me.userId)
-          || state.comments.some((c) => c.taskId === taskId && c.by !== me.userId);
+        const given = t.createdBy !== me.userId && (t.assignedBy ?? t.createdBy) !== me.userId;
+        return (given && (t.assignedAt || t.createdAt || '') > recent) || commented;
       }
-      if (t.assignedAt && t.assignedAt > seenAt && t.assignedBy !== me.userId) return true;
-      return state.comments.some((c) => c.taskId === taskId && c.by !== me.userId && c.at > seenAt);
+      if (t.assignedAt && t.assignedAt > after && t.assignedBy !== me.userId) return true;
+      return commented;
     },
 
     // ---- team ----
@@ -462,6 +744,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       requirePerson();
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
+      // Finished with fewer parts recorded than the job has: the job is done, so all its parts are (C2B12; Undo puts the number back).
+      const parts = allPartsPatch(t);
+      if (Object.keys(parts).length) await store.updateDoc(`tasks/${id}`, parts);
       const entry = { tasks: { [id]: iso() } };
       try {
         await store.updateDoc(`completions/${me.userId}`, entry);
@@ -469,13 +754,54 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (e && e.code && e.code !== 'invalid_argument') throw e;
         await store.setDoc(`completions/${me.userId}`, entry); // first completion: the document doesn't exist yet
       }
-      if (t.repeat) await app.createNextRepeat(id);
+      if (t.repeat) {
+        // The next one comes from finishing this one, so it isn't "New" for the person who finished it.
+        const nextId = await app.createNextRepeat(id);
+        if (nextId) await app.markSeen(nextId);
+      }
+    },
+    /**
+     * Start, Pause or Resume your own machine job (team members; the admin uses setStatus). Only these three steps:
+     * waiting → running, running → paused, paused → running. The status log records who did it.
+     */
+    async setOwnStatus(id, status) {
+      requirePerson();
+      const t = task(id);
+      if (t.assignee !== me.userId) throw err('not-yours');
+      if (isTaskList(t)) throw err('not-allowed');
+      if (isDone(t, state.completions).done) throw err('not-allowed');
+      const ok = (t.status === 'waiting' && status === 'in_progress') || (t.status === 'in_progress' && status === 'paused')
+        || (t.status === 'paused' && status === 'in_progress');
+      if (!ok) throw err('not-allowed');
+      await store.updateDoc(`tasks/${id}`, { status, statusLog: [...(t.statusLog || []), logEntry(status)] });
     },
     async undoOwn(id) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
       await removeCompletion(t);
+      const back = partsBackPatch(t);
+      if (Object.keys(back).length) await store.updateDoc(`tasks/${id}`, back);
       await removeUntouchedNext(t);
+    },
+    /**
+     * Parts done on a running machine task ("3 of 8 parts done"): the admin, or the person it is assigned
+     * to. n is kept to 0..parts; a whole number is needed.
+     */
+    async setPartsDone(id, n) {
+      requirePerson();
+      const t = task(id);
+      if (isTaskList(t)) throw err('not-allowed');
+      if (t.status !== 'in_progress') throw err('not-running');
+      if (!canSetProgress(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
+      if (!Number.isInteger(n) || n < 0) throw err('bad-parts');
+      const done = Math.min(n, t.parts || 0);
+      if (done === (t.partsDone || 0) && t.partsDone !== undefined) return;
+      await store.updateDoc(`tasks/${id}`, { partsDone: done, partsDoneAt: iso(), partsDoneBy: me.userId });
+    },
+    /** +1 / −1 on parts done. */
+    async stepPartsDone(id, dir) {
+      const t = task(id);
+      return app.setPartsDone(id, Math.max(0, Math.min((t.partsDone || 0) + dir, t.parts || 0)));
     },
   };
   return app;
@@ -504,7 +830,7 @@ export function historyRecords(state) {
     const job = state.jobs.get(t.jobNumber);
     if (!job && !isTaskList(t)) continue;
     const comments = (state.comments || []).filter((c) => c.taskId === t.id);
-    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments), weekId: null });
+    live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments, state.downtime || [], state.hours), weekId: null });
   }
   return [...live, ...state.history];
 }
@@ -529,4 +855,37 @@ export function estimateFn(state) {
     if (!job) return null;
     return estimateFor(task, job, statsFor(state, task.jobNumber, groupFor(task.machine, job))).minutes;
   };
+}
+
+/**
+ * The Job library's figures for one job and machine group, and what the Entered / History switch would do,
+ * so the admin sees the effect before choosing:
+ *  - accuracy: how close the last (up to 10) counted tasks were to their own estimates (as on the Stats page);
+ *  - ratio, n: the History estimate is the entered time × ratio (median of actual / entered, current times);
+ *  - change: per machine, minutes of queued work that History adds compared with Entered (live tasks of
+ *    this job without a hand-set estimate; a running task counts what is left of it);
+ *  - suggestMinPerPart: the min per part that would make the entered time match history (setup kept).
+ */
+export function historySwitchEffect(state, jobNumber, group) {
+  const job = state.jobs.get(jobNumber);
+  if (!job) return null;
+  const records = historyRecords(state);
+  const accuracy = estimateAccuracy(historyWindow(records, jobNumber, group, job));
+  const { n, ratio } = statsFor(state, jobNumber, group);
+  const change = {};
+  const now = new Date();
+  if (ratio) {
+    for (const t of state.tasks) {
+      if (t.jobNumber !== jobNumber || !MACHINES.includes(t.machine) || groupFor(t.machine, job) !== group) continue;
+      if (t.estimateOverrideMin != null || isDone(t, state.completions).done) continue;
+      const entered = enteredMinutes(job, t.machine, t.parts);
+      if (entered == null) continue;
+      const a = timeLeft(t, entered, now, state.downtime, state.hours).minutes || 0;
+      const b = timeLeft(t, Math.round(entered * ratio), now, state.downtime, state.hours).minutes || 0;
+      change[t.machine] = (change[t.machine] || 0) + (b - a);
+    }
+  }
+  const times = timesFor(job, group === 'cmm' ? 'CMM' : group === 'atosC' ? 'Atos C' : 'Atos Q');
+  const suggestMinPerPart = ratio && times ? Math.round(Number(times.minPerPart) * ratio * 10) / 10 : null;
+  return { accuracy, n, ratio, change, suggestMinPerPart, times };
 }
