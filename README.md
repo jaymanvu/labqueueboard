@@ -519,7 +519,29 @@ npm run dist:win        # Windows installer + zip into release/
   `?stats=1` twelve-plus weeks of finished work and down time for Stats, `?notify=1` pop-up notifications on;
   `window.__fake.notes` lists the pop-ups asked for and `__fake.clickNote(id)` clicks one)
 
-**Releases:** bump `version` in `package.json` (and add `release-notes/<version>.md`), then merge to `main`. The
+**Releases:** bump `version` in `package.json`, add `release-notes/<version>.md` and that version's compatibility
+fixture (below), then merge to `main`. The
 Release workflow sees a version with no release yet, builds the installer and zip, and publishes release `v<version>`
 with both attached (notes from that file, or written by GitHub from the merged PRs if it's missing). Merges that keep
 the version build nothing. Publishing a release by hand still works: the workflow attaches the files to it.
+
+**Data format (old data must keep working).** Every PC reads and writes the same shared folder, PCs are updated at
+different times, and the folder holds years of history, so a new version must open everything older versions wrote:
+- Only add fields, always optional: code reads a missing field as its old meaning (a Task List item with no job
+  number is the general job, a job with no start time is left out of the wait figures). Never rename a field, change
+  what an existing field means, or delete one that older versions read.
+- Edits merge into a document (`updateDoc`, e.g. `updateJob`, `updateCard`); `setDoc` is only for a new document
+  (and for Restore from a backup), so an older PC's edit never wipes newer fields and a newer PC's edit never wipes
+  older ones.
+- `FORMAT_VERSION` (`src/store/folder/changes.js`) is 1. Raising it makes every PC on an older version show the board
+  read-only until it's updated, so only for a change older versions would misread, and the release notes must say
+  "update every PC". The backup files have their own `SNAPSHOT_VERSION`, with the same rule.
+- `test/fixtures/compat/lqb-<version>.json` holds a data folder written by each release's own code: a week of work on
+  two PCs, then the overnight housekeeping (finished work folded into History, compaction, daily backup).
+  `test/unit/compat.test.js` opens each one with the current code: it must show the same work, run the housekeeping,
+  keep every old field through edits, write only a format older versions read, and import their backups.
+  `test/e2e/compat.mjs` opens each one on every screen as the lead, a technician and the TV.
+- When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
+  (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
+  extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).
+  Never regenerate or edit an existing fixture: it is the data that release really wrote.
