@@ -657,7 +657,11 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .row:hover .grip{display:flex} .row:hover .pos{visibility:hidden}
 .rmain{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
 .row .rmain .card-open.title{font-size:14px}
-.card-open.split-title{display:flex;min-width:0}.split-title .t-jn{flex:none}.split-title .t-part{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* pass 2, #8: on a narrow column (a tablet) a waiting row's flag moves to the parts line, so the job number keeps its room */
+.admin-board .bcol{container-type:inline-size}
+.flag-low{display:none}
+@container (max-width: 330px){.row .flag-side{display:none}.row .flag-low{display:inline-flex;margin-right:6px;vertical-align:middle}.row .flag-low:empty{display:none}}
+.card-open.split-title{display:flex;min-width:0}.split-title .t-jn{flex:none}.split-title .t-part{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
 .row .rmain .r1{gap:0;max-width:100%;min-width:0}
 .row .card-open.title::after{content:"";position:absolute;inset:0;border-radius:8px}
 .rside{display:flex;align-items:center;gap:10px;flex-shrink:0;color:var(--muted);font-size:13px;position:relative;z-index:1}

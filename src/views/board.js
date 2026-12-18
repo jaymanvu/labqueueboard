@@ -297,8 +297,8 @@ function row(ctx, t, est, q, pos, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
-      <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
-    <div class="rside">${oneFlag(state, t, risk)}<span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
+      <div class="meta card-sub"><span class="flag-low">${oneFlag(state, t, risk)}</span>${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
+    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
 }

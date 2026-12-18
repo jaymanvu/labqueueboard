@@ -101,7 +101,8 @@ export const tests = {
   '#8 on a 1024 px tablet the job number of a waiting row is never cut': async ({ open, assert }) => {
     const page = await open({ role: 'team' }, { width: 1024, height: 768 });
     await wholeBoard(page);
-    const cut = await page.$$eval('[data-board] .t-jn', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent));
+    // The number itself, and the button around it (which clips), both have room for it.
+    const cut = await page.$$eval('[data-board] .t-jn', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1 || e.getBoundingClientRect().right > e.closest('.card-open').getBoundingClientRect().right + 0.5).map((e) => e.textContent));
     assert.deepEqual(cut, []);
     assert.ok(await page.locator('[data-board] .t-jn').count() > 5);
   },
