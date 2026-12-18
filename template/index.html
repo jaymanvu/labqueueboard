@@ -86,6 +86,11 @@ button{cursor:pointer}
 .tv-stage .tv{flex-shrink:0;cursor:default}
 /* Leaving TV mode: the PIN asked on the TV itself, dark and large like the board */
 .tv-pin{align-items:center;justify-content:center;cursor:default}
+.tv-controls{position:fixed;right:24px;bottom:24px;z-index:50;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 20px;background:rgba(13,16,22,.92);color:#e8ebf1;border:1px solid rgba(255,255,255,.18);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:16px}
+.tv-controls .btn{min-height:48px;font-size:16px}
+.tv-controls-hint{opacity:.85}
+/* The pointer is hidden on the TV; it comes back while the controls are up. */
+body:has(.tv-controls) .tv{cursor:default}
 .tv-pin-card{width:900px;background:var(--col);border-radius:24px;padding:48px 56px;display:flex;flex-direction:column;gap:24px}
 .tv-pin-card h1{font-size:56px}
 .tv-pin-card p{margin:0;font-size:28px;color:var(--muted)}

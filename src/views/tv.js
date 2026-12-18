@@ -271,3 +271,19 @@ function setMore(more, hidden, mins, tags) {
   flag(tags.risk, 'at risk', 'tv-more-today', 'data-more-risk', 'risk');
   more.replaceChildren(...parts);
 }
+
+/**
+ * The way out, shown for a few seconds when someone moves the mouse or taps the TV (main.js hides it again).
+ * TV mode: "Exit TV mode…" opens the admin PIN screen. The TV window: full screen on/off and Close.
+ */
+export function tvControls({ inWindow = false, onExit, onFullScreen, onClose }) {
+  if (inWindow) {
+    return html`<div class="tv-controls" data-tv-controls role="toolbar" aria-label="TV window">
+      <span class="tv-controls-hint">Double-click or F11: full screen · Esc: leave full screen</span>
+      <button class="btn" type="button" data-tv-fullscreen @click=${onFullScreen}>Full screen on / off</button>
+      <button class="btn" type="button" data-tv-close @click=${onClose}>Close TV window</button></div>`;
+  }
+  return html`<div class="tv-controls" data-tv-controls role="toolbar" aria-label="TV mode">
+    <span class="tv-controls-hint">This PC is in TV mode.</span>
+    <button class="btn" type="button" data-tv-exit @click=${onExit}>Exit TV mode…</button></div>`;
+}

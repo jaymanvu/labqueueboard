@@ -12,7 +12,7 @@ import { activePeople, forecastFor, flushPartsDrafts, saveErrorWords } from './v
 import { putItemAway } from './views/taskList.js';
 import { createNotifier, notifySnapshot, ownChangeScope, OWN_CHANGE_MS } from './core/notify.js';
 import { closeSearch, placeSearchResults } from './views/search.js';
-import { tvView, fitTv } from './views/tv.js';
+import { tvView, fitTv, tvControls } from './views/tv.js';
 import { adminView } from './views/admin.js';
 import { jobsView } from './views/jobs.js';
 import { historyView } from './views/history.js';
@@ -36,6 +36,8 @@ const TEAM_RESET_MS = 10 * 60000;
 const KEEP_PLACE_IDLE_MS = 45000;
 const RETRY_FOLDER_MS = 10000;
 const TV_EXIT_IDLE_MS = 60000;
+// Moving the mouse or tapping the TV shows its controls (Exit TV mode, or the TV window's) for this long.
+const TV_CONTROLS_MS = 10000;
 // Pop-up notifications held back by the burst limit are let out this often.
 const NOTIFY_TICK_MS = 5000;
 
@@ -295,6 +297,16 @@ async function startBoard(probe) {
   window.addEventListener('keydown', (e) => {
     if (role === 'tv' && !TV_WINDOW && e.ctrlKey && e.shiftKey && (e.key === 'Q' || e.key === 'q')) leaveRole();
   });
+  // The TV's way out, visible: any mouse move or tap shows "Exit TV mode…" (or the TV window's buttons) for a
+  // few seconds. Nobody touches the lab TV in passing, so it stays out of sight the rest of the time.
+  let tvControlsTimer = null;
+  const showTvControls = () => {
+    if (role !== 'tv' || ui.tvExit) return;
+    clearTimeout(tvControlsTimer);
+    tvControlsTimer = setTimeout(() => { ui.tvControls = false; draw(); }, TV_CONTROLS_MS);
+    if (!ui.tvControls) { ui.tvControls = true; draw(); }
+  };
+  if (role === 'tv') ['pointermove', 'pointerdown'].forEach((ev) => window.addEventListener(ev, showTvControls));
   // Esc, the same in every dialog: first cancel an edit in progress in the card panel, otherwise close the
   // top-most dialog the way its Cancel / Close button would. Not while dragging: there Esc cancels the drag.
   function onEscape(e) {
@@ -493,7 +505,13 @@ async function startBoard(probe) {
     const body = (role === 'admin' && (ui.locked || !app.hasAdminPin())) || ui.tvExit ? nothing : boardView(now);
     if (focusKeeper) focusKeeper.before();
     flip.before();
-    screen(html`${body}${overlay()}`);
+    const controls = role === 'tv' && ui.tvControls && !ui.tvExit ? tvControls({
+      inWindow: TV_WINDOW,
+      onExit: () => { ui.tvControls = false; leaveRole(); },
+      onFullScreen: () => { if (lab.tvWindow) lab.tvWindow.toggleFullScreen(); },
+      onClose: () => { if (lab.tvWindow) lab.tvWindow.close(); },
+    }) : nothing;
+    screen(html`${body}${controls}${overlay()}`);
     flip.after();
     // The name picker just opened: put focus on the first name, so the keyboard (and Esc) work in it.
     const picker = root.querySelector('[data-who-dialog]');

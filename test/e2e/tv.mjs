@@ -260,3 +260,46 @@ tests['r2 #22 #23 row flags are larger and Overdue differs from Urgent by shape;
   assert.ok(who.h < 40, `name on one line (${who.h} px)`);
   await shot(page, 'tv-long-name');
 };
+// 1.2.1: the way out of TV mode is visible. Moving the mouse (or a tap) shows "Exit TV mode…" for 10 seconds.
+tests['moving the mouse shows Exit TV mode for 10 seconds; it asks for the admin PIN'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'tv' }, { width: 1920, height: 1080 });
+  assert.equal(await page.locator('[data-tv-controls]').count(), 0, 'nothing shows until someone moves the mouse');
+  await page.mouse.move(900, 500);
+  await page.mouse.move(960, 540);
+  await page.waitForSelector('[data-tv-exit]');
+  assert.match(await page.textContent('[data-tv-controls]'), /This PC is in TV mode/);
+  assert.equal(await page.$eval('.tv', (e) => getComputedStyle(e).cursor), 'default', 'the pointer shows while the controls are up');
+  await shot(page, 'tv-controls');
+  // Left alone it goes away after 10 s; more movement keeps it up.
+  await page.clock.runFor(6000);
+  await page.mouse.move(970, 545);
+  await page.clock.runFor(6000);
+  assert.equal(await page.locator('[data-tv-controls]').count(), 1, 'still up 6 s after the last move');
+  await page.clock.runFor(5000);
+  await page.waitForSelector('[data-tv-controls]', { state: 'detached' });
+  assert.equal(await page.$eval('.tv', (e) => getComputedStyle(e).cursor), 'none');
+  // A tap shows it too; Exit TV mode… opens the admin PIN screen, and the right PIN leaves TV mode.
+  await page.mouse.down(); await page.mouse.up();
+  await page.click('[data-tv-exit]');
+  await page.waitForSelector('[data-tv-pin]');
+  assert.equal(await page.locator('[data-tv-controls]').count(), 0, 'hidden behind the PIN screen');
+  await page.fill('input[name="pin"]', '1234');
+  await page.click('[data-pin-submit]');
+  await page.waitForSelector('[data-role="team"]');
+  assert.equal(await page.evaluate(() => window.__fake.tv.on), false);
+  // The TV choice says how to leave it later, and points a shared PC at the TV window.
+  const tvText = await page.textContent('[data-role="tv"]');
+  assert.match(tvText, /move the mouse or tap the screen, then Exit TV mode/);
+  assert.match(tvText, /Open TV window/);
+};
+tests['the TV window: moving the mouse shows Full screen on / off and Close TV window'] = async ({ open, assert }) => {
+  const page = await open({ role: 'tv', window: 'tv' }, { width: 1280, height: 720 });
+  await page.mouse.move(600, 300);
+  await page.mouse.move(640, 360);
+  await page.waitForSelector('[data-tv-fullscreen]');
+  assert.equal(await page.locator('[data-tv-exit]').count(), 0, 'the TV window is closed, not left');
+  assert.match(await page.textContent('[data-tv-controls]'), /Esc: leave full screen/);
+  await page.evaluate(() => { window.__fake.tv.window = true; });
+  await page.click('[data-tv-close]');
+  await page.waitForFunction(() => window.__fake.tv.window === false);
+};
