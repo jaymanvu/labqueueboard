@@ -348,3 +348,27 @@ tests['1.3.0: closed days are thin strips; Expanded names every short job in a c
   await page.click('[data-tab="calendar"]');
   assert.equal(await page.getAttribute('[data-cal-expanded]', 'aria-pressed'), 'true');
 };
+
+tests['1.3.0: no two bars in a lane ever overlap, at every zoom, with or without labels for short jobs'] = async ({ open, assert }) => {
+  const page = await open({ role: 'admin', seed: 'busy' });
+  await page.click('[data-tab="calendar"]');
+  // CMM has two jobs running at once in the sample (one already over its estimate): they sit side by side.
+  for (const zoom of ['hours', 'days', 'weeks']) {
+    for (const labels of [false, true]) {
+      await page.click(`[data-cal-zoom="${zoom}"]`);
+      const pressed = (await page.getAttribute('[data-cal-expanded]', 'aria-pressed')) === 'true';
+      if (pressed !== labels) await page.click('[data-cal-expanded]');
+      const bad = await page.evaluate(() => {
+        const out = [];
+        for (const lane of document.querySelectorAll('[data-lane]')) {
+          const r = [...lane.querySelectorAll(':scope > .cal-block')].map((b) => ({ id: b.dataset.block, l: b.offsetLeft, r: b.offsetLeft + b.offsetWidth })).sort((a, b) => a.l - b.l);
+          for (let i = 1; i < r.length; i++) if (r[i].l < r[i - 1].r - 0.5) out.push(`${lane.dataset.lane}: ${r[i - 1].id} / ${r[i].id}`);
+        }
+        return out;
+      });
+      assert.deepEqual(bad, [], `${zoom}${labels ? ' with labels' : ''}`);
+    }
+  }
+  // The timeline gets the width: the machine column is narrow.
+  assert.ok(await page.$eval('.cal-heads', (e) => e.getBoundingClientRect().width) <= 152);
+};

@@ -32,7 +32,7 @@ const LABEL_MIN_W = 50; // a block (or each day's piece of one) at least this wi
 const CLOSED_W = { hours: 18, days: 18, weeks: 8 };
 // Expanded: each block too narrow for its job number gets a callout under its lane, joined to it by a thin line.
 const CALLOUT_H = 26; // one row of callouts
-const CALLOUT_ROWS = 10;
+const CALLOUT_ROWS = 40; // as many rows as it takes: a label never shares a spot with another
 const EXPANDED_KEY = 'lqb-cal-expanded';
 function savedExpanded() { try { return localStorage.getItem(EXPANDED_KEY) === '1'; } catch { return false; } }
 function saveExpanded(on) { try { localStorage.setItem(EXPANDED_KEY, on ? '1' : '0'); } catch { /* per-PC convenience only */ } }
@@ -375,11 +375,13 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const nowX = x(now);
 
   const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off ${d.span ? '' : 'closed'}" style="left:${geo.left[i]}px;width:${geo.width[i]}px"></div>`));
-  // A running block drawn wider than its time left lies over the start of the next one: that one's label
-  // starts after it, so it stays readable.
-  const coverOf = (fm) => Math.max(0, ...fm.blocks.filter((b) => b.running && !b.noEstimate && (b.segments.length || b.start) && !(onlyMine && !isMine(b.task)))
-    .map((b) => x(b.segments.length ? b.segments[0].start : b.start) + RUN_MIN_W));
-  const block = (b, m, cover = 0, lane = { runRight: 0 }) => {
+  // 1.3.0: bars are laid out strictly in order, each starting where the one before it ends (plus a gap), so none ever
+  // overlaps another, even when a bar is drawn wider than its time (a running job is at least RUN_MIN_W wide, any job at
+  // least 4 px, so it can be seen and tapped). After a run of very short jobs a bar can sit a few pixels later than its
+  // exact time; its end stays at its real end whenever it has the room, so the drift doesn't build up. Its tooltip and
+  // card give the exact times.
+  const GAP = 2;
+  const block = (b, m, lane = { cursor: 0 }) => {
     const t = b.task;
     if (onlyMine && !isMine(t)) return nothing;
     // Down with no back time: nothing after that point can be placed (the lane says so instead).
@@ -394,36 +396,33 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     const tip = `${titleOf(state, t)} · ${nameOf(state, t.assignee)}${mine ? ' (you)' : ''} · ${time}${prog ? ` · ${prog.done} of ${prog.of} parts done` : ''}${b.unknown ? ' · finish unknown while down' : b.beyond ? ' · past the next 4 months' : b.end && !b.noEstimate ? ` · finishes ${fmtWhen(b.end)}` : ''}${risk ? ` · ${riskLabel(risk)}: ${riskText(risk)}` : ''}`;
     const riskCls = risk ? ` risk ${risk.state}` : '';
     if (b.noEstimate) {
-      const left = x(b.start);
-      return html`<button class="cal-block noest${mine ? ' mine' : ''}${riskCls}" data-block=${b.id} data-no-estimate ?data-mine=${mine} data-risk=${risk ? risk.state : ''} title=${tip} style="left:${left - 1}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>?</button>`;
+      const left = Math.max(x(b.start) - 1, lane.cursor);
+      lane.cursor = left + 16 + GAP;
+      return html`<button class="cal-block noest${mine ? ' mine' : ''}${riskCls}" data-block=${b.id} data-no-estimate ?data-mine=${mine} data-risk=${risk ? risk.state : ''} title=${tip} style="left:${left}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>?</button>`;
     }
     // A running (or paused) task that has used up its estimate has no time left, but it still shows (at now) as a block to
     // click. Two of them on one machine (Start asks first, but it is allowed) sit side by side, never one over the other.
     const held = b.running || b.paused;
     const segments = b.segments.length ? b.segments : held ? [{ start: b.start, end: b.start }] : [];
     return segments.map((s, k) => {
-      let left = x(s.start);
-      let w = Math.max(held && k === 0 ? RUN_MIN_W : 4, x(s.end) - left);
-      if (held && k === 0) {
-        if (left < lane.runRight) { const shift = lane.runRight - left; left += shift; w = Math.max(RUN_MIN_W, w - shift); }
-        lane.runRight = left + w;
-      }
+      // In order: never before the end of the bar before it (two running jobs sit side by side, never one over the other).
+      const left = Math.max(x(s.start), lane.cursor);
+      const w = Math.max((held && k === 0 ? RUN_MIN_W : 4), x(s.end) - left - GAP);
+      lane.cursor = left + w + GAP;
       // Each day's piece of a job that runs over several days carries the label, when it is wide enough.
-      const covered = Math.max(cover, lane.runRight);
-      const pad = !held && left < covered ? covered - left + 3 : 0;
-      const label = w - pad >= LABEL_MIN_W || (onlyMine && w - pad >= 12);
-      const vlabel = label && w - pad < LABEL_MIN_W;
+      const label = w >= LABEL_MIN_W || (onlyMine && w >= 12);
+      const vlabel = label && w < LABEL_MIN_W;
       if (expanded && !label && k === 0 && lane.callouts) {
         const part = job ? job.partName : '';
         lane.callouts.push({ id: b.id, cx: left + w / 2, cls, mine, risk: risk ? risk.state : '', tip,
           // Short, so they sit right under their bars: the job and its time (the part name is in the tooltip and the panel).
           text: `${t.jobNumber} · ${time}`, part });
       }
-      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
+      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${w < 14 ? ' thin' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
           ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
-          style="left:${left}px;width:${w > 8 && !(held && k === 0) ? w - 2 : w}px;top:6px;height:${laneH - 12}px${pad ? `;padding-left:${pad}px` : ''}" @click=${() => open(b.id)}>
+          style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>
         ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
-        ${label ? html`<span class="cal-job">${t.jobNumber}${big && w - pad >= 110 && job ? html` · ${job.partName}` : nothing}</span>${big && w - pad >= 64 ? html`<span class="cal-who">${running && w - pad >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
+        ${label ? html`<span class="cal-job">${t.jobNumber}${big && w >= 110 && job ? html` · ${job.partName}` : nothing}</span>${big && w >= 64 ? html`<span class="cal-who">${running && w >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
       </button>`;
     });
   };
@@ -435,10 +434,10 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   // Each lane's blocks first (they say which need a callout), then its height: the blocks, plus the callout rows.
   const lanes = machines.map((m) => {
     const fm = f.machines[m];
-    const lane = { runRight: 0, callouts: expanded ? [] : null };
-    const blocks = fm.blocks.map((b) => block(b, m, coverOf(fm), lane));
+    const lane = { cursor: 0, callouts: expanded ? [] : null };
+    const blocks = fm.blocks.map((b) => block(b, m, lane));
     const placed = expanded ? placeCallouts(lane.callouts, width, coarse ? 7.4 : 6.6) : { items: [], rows: 0 };
-    const top = laneH + (fm.unknown && !big ? 50 : 0); // a machine down with no back time gets room for its "N waiting" line
+    const top = laneH + (fm.unknown && !big ? 90 : 0); // a machine down with no back time gets room for its "N waiting" line (narrow column: more lines)
     const band = placed.rows ? placed.rows * rowH + 10 : 0;
     return { m, fm, blocks, placed, top, h: top + band };
   });

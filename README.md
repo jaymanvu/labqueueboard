@@ -44,6 +44,10 @@ shown as "past the next 4 months". A task with no estimate gets a "?" mark and t
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
   and the Task List. Days the lab is closed are a thin plain strip (1.3.0; stripes only ever mean a machine is down),
   bars have a darker fill, an edge and a gap between them, and a bar shows its job number only when it fits whole.
+  Bars are laid out strictly in order, each starting where the one before it ends, so none ever overlaps another (a
+  bar drawn wider than its time, to be seen and tapped, pushes the next along; after a run of very short jobs a bar can
+  sit a few pixels after its exact time, and its tooltip and card give the exact times). The machine column on the left
+  is narrow (150 px), so the timeline gets the width.
   **Label short jobs** (remembered on that PC; off with Show only mine, which writes the numbers up the bars) names every bar too short for that in a callout under its machine ("2894 ·
   1 h 20 min"), joined to its bar by a line; callouts are laid out from the right so no line crosses a callout, and a
   tap on one opens the job. Closed days are greyed, days with a schedule change are marked with its note, and
