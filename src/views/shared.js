@@ -189,7 +189,7 @@ export function doneByText(state, t, by) {
 // ---- forecast, Needed by risk, parts done and down time: shared by the board, team view, TV and calendar ----
 import { forecast as _forecast } from '../core/calendar.js';
 import { risksIn as _risksIn, riskLabel as _riskLabel, riskText as _riskText } from '../core/risk.js';
-import { progressOf as _progressOf } from '../core/estimate.js';
+import { progressOf as _progressOf, progressCount as _progressCount, progressWords as _progressWords, hasSetups } from '../core/estimate.js';
 import { canSetProgress as _canSetProgress } from '../core/cards.js';
 import { downText as _downText } from '../core/downtime.js';
 import { estimateFn as _estimateFn } from '../app/app.js';
@@ -220,9 +220,10 @@ export function progressBar(t, { words = true } = {}) {
   const p = _progressOf(t);
   if (!p) return _nothing;
   const pct = Math.round((p.done / p.of) * 100);
-  return _html`<div class="progress" data-progress=${`${p.done}/${p.of}`} title=${`${p.done} of ${p.of} parts done`}>
-    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${p.of} aria-valuenow=${p.done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
-    ${words ? _html`<span class="progress-words">${p.done} of ${p.of} parts done</span>` : _nothing}</div>`;
+  const label = p.unit === 'setups' ? 'Setups done' : 'Parts done';
+  return _html`<div class="progress" data-progress=${`${p.done}/${p.of}`} title=${`${_progressWords(p)} done`}>
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${p.of} aria-valuenow=${p.done} aria-label=${label}><span style="width:${pct}%"></span></div>
+    ${words ? _html`<span class="progress-words">${_progressWords(p)} done</span>` : _nothing}</div>`;
 }
 
 /**
@@ -234,8 +235,11 @@ export function progressControls(ctx, t, { onComplete = null } = {}) {
   const state = app.state;
   if (t.status !== 'in_progress' || t.machine === TASK_LIST) return progressBar(t);
   if (!_canSetProgress(t, { role: app.role, me: state.me.userId })) return progressBar(t);
-  const done = Math.min(t.partsDone || 0, t.parts || 0);
-  const of = t.parts || 0;
+  // Parts, or setups for a job with several (1.6.0): the same counter.
+  const pc = _progressCount(t) || { done: 0, of: 0 };
+  const done = pc.done;
+  const of = pc.of;
+  const unit = pc.unit === 'setups' ? 'setup' : 'part';
   const pct = of ? Math.round((done / of) * 100) : 0;
   const set = (e) => {
     clearPartsDraft(t.id);
@@ -258,14 +262,14 @@ export function progressControls(ctx, t, { onComplete = null } = {}) {
     input.blur(); input.focus(); input.select();
   };
   return _html`<div class="progress edit" data-progress-edit=${t.id} data-progress=${`${done}/${of}`}>
-    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${of} aria-valuenow=${done} aria-label="Parts done"><span style="width:${pct}%"></span></div>
+    <div class="progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax=${of} aria-valuenow=${done} aria-label=${unit === 'setup' ? 'Setups done' : 'Parts done'}><span style="width:${pct}%"></span></div>
     <span class="progress-set">
-      <button class="btn small" data-parts-minus aria-label=${`One part fewer done on ${titleOf(state, t)}`} ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−</button>
-      <input name="partsDone" type="number" inputmode="numeric" min="0" max=${of} aria-label=${`Parts done on ${titleOf(state, t)}`} .value=${partsDrafts.has(t.id) ? String(done) : _live(String(done))}
+      <button class="btn small" data-parts-minus aria-label=${`One ${unit} fewer done on ${titleOf(state, t)}`} ?disabled=${done <= 0} @click=${() => run(app.stepPartsDone(t.id, -1))}>−</button>
+      <input name="partsDone" type="number" inputmode="numeric" min="0" max=${of} aria-label=${`${unit === 'setup' ? 'Setups' : 'Parts'} done on ${titleOf(state, t)}`} .value=${partsDrafts.has(t.id) ? String(done) : _live(String(done))}
         @input=${typed} @change=${set} @keydown=${partsEnter}>
-      <span class="progress-words">of ${of} parts done</span>
-      <button class="btn small" data-parts-plus aria-label=${`One more part done on ${titleOf(state, t)}`} ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+</button>
-    </span>${of > 0 && done >= of ? allPartsDone(of, onComplete) : _nothing}</div>`;
+      <span class="progress-words">of ${of} ${unit}${of === 1 ? '' : 's'} done</span>
+      <button class="btn small" data-parts-plus aria-label=${`One more ${unit} done on ${titleOf(state, t)}`} ?disabled=${done >= of} @click=${() => run(app.stepPartsDone(t.id, 1))}>+</button>
+    </span>${hasSetups(t) && done < of ? _html`<div class="next-setup" data-next-setup>Next: <strong>${t.setups[done].name}</strong></div>` : _nothing}${of > 0 && done >= of ? allPartsDone(of, onComplete, unit) : _nothing}</div>`;
 }
 
 /** Parts-done numbers typed but not saved yet, by task id: {timer, save}. */
@@ -281,8 +285,8 @@ export function flushPartsDrafts() {
 }
 
 /** At N of N parts done the job is still In progress until someone marks it complete: say so. */
-function allPartsDone(of, onComplete) {
-  return _html`<div class="all-parts-done" data-all-parts-done>All ${of} parts done —
+function allPartsDone(of, onComplete, unit = 'part') {
+  return _html`<div class="all-parts-done" data-all-parts-done>All ${of} ${unit}${of === 1 ? '' : 's'} done —
     ${onComplete ? _html`<button class="btn small complete-sm" data-all-done-complete @click=${onComplete}>Mark complete</button>` : 'mark it complete when the job is finished.'}</div>`;
 }
 
@@ -359,3 +363,17 @@ export function startWarning(state, t) {
 }
 import { orderQueue as _orderQueue } from '../core/tasks.js';
 
+
+/**
+ * One request on several machines (1.6.0): the other cards added with this one, live or done, and the words for it
+ * on a card ("· also CMM", "· CMM done").
+ */
+export function requestSiblings(state, t) {
+  if (!t || !t.requestId) return [];
+  return state.tasks.filter((x) => x.id !== t.id && x.requestId === t.requestId);
+}
+export function requestWords(state, t) {
+  const sib = requestSiblings(state, t);
+  if (!sib.length) return '';
+  return sib.map((x) => (isDone(x, state.completions).done ? ` · ${x.machine} done` : ` · also ${x.machine}`)).join('');
+}

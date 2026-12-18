@@ -13,6 +13,17 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.6.0: setups.** A part measured in several setups (for example 3 on the CMM and 3 on the Atos) has them listed on
+its job in the Job library: "CMM: several setups…" (or Atos), each with a name, minutes per part and setup minutes
+(`job.setups = {cmm: [...], atos: [...]}`; the group's own time is kept as their sum, so versions before 1.6.0 see all
+of them). Add task for such a job shows **Machines & setups** instead of the machine choice: every setup ticked to
+start; untick the ones not needed (for example only Setup 2). Each machine with any ticked gets **one card** (the Atos
+card on Atos Q or Atos C), its time the sum of its ticked setups (each: its setup minutes + the parts at its pace); two
+cards are linked as one request (`requestId`) and say so ("· also CMM", "Same request on 2 machines · 1 of 2 done",
+with a link to the other). On the card the counter counts setups ("1 of 3 setups done · Next: Flipped", + / −, the
+same as parts done), and the panel lists them, done ones struck through. A card's setups belong to its kind of
+machine: it moves between the Atos scanners but not to the CMM or to Unassigned. Stats count each card as a machine job.
+
 **1.5.0: Unassigned — tasks with no machine yet.** Add task's **Decide later** (and, later, imports such as MR tag
 photos) puts a machine task in **Unassigned** (`machine: "Unassigned"`), above the machine columns. It waits there
 until someone moves it to a machine: drag it onto one, ⋯ → **Choose a machine…**, or one of the machine buttons in its

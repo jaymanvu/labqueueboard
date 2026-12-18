@@ -9,7 +9,7 @@ import {
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
 import { nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts } from './shared.js';
-import { progressOf } from '../core/estimate.js';
+import { progressOf, progressWords } from '../core/estimate.js';
 import { ico } from './icons.js';
 import { riskText, riskLabel } from '../core/risk.js';
 import {
@@ -393,7 +393,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     const time = b.noEstimate ? 'no estimate' : running || fmtMinutes(b.minutes);
     const risk = risks.get(b.id);
     const prog = progressOf(t);
-    const tip = `${titleOf(state, t)} · ${nameOf(state, t.assignee)}${mine ? ' (you)' : ''} · ${time}${prog ? ` · ${prog.done} of ${prog.of} parts done` : ''}${b.unknown ? ' · finish unknown while down' : b.beyond ? ' · past the next 4 months' : b.end && !b.noEstimate ? ` · finishes ${fmtWhen(b.end)}` : ''}${risk ? ` · ${riskLabel(risk)}: ${riskText(risk)}` : ''}`;
+    const tip = `${titleOf(state, t)} · ${nameOf(state, t.assignee)}${mine ? ' (you)' : ''} · ${time}${prog ? ` · ${progressWords(prog)} done` : ''}${b.unknown ? ' · finish unknown while down' : b.beyond ? ' · past the next 4 months' : b.end && !b.noEstimate ? ` · finishes ${fmtWhen(b.end)}` : ''}${risk ? ` · ${riskLabel(risk)}: ${riskText(risk)}` : ''}`;
     const riskCls = risk ? ` risk ${risk.state}` : '';
     if (b.noEstimate) {
       const left = Math.max(x(b.start) - 1, lane.cursor);
@@ -556,7 +556,7 @@ function machineTable(ctx, f, m, { me, onlyMine, risks }) {
           ${t.neededBy ? html`<div class="status-note" data-needed-cell>Needed by ${fmtDay(t.neededBy)}${t.requestedBy ? ` · for ${t.requestedBy}` : ''}</div>` : nothing}</td>
         <td class=${t.assignee ? '' : 'muted'}>${nameOf(state, t.assignee)}</td>
         <td>${b.noEstimate ? html`<span class="noest-note" data-no-estimate>no estimate</span>` : html`${fmtMinutes(b.estimate)}${running ? html` <span class=${b.over ? 'over-note' : 'status-note'} data-left>(${running})</span>` : nothing}`}
-          ${progressOf(t) ? html`<div class="status-note" data-table-progress>${progressOf(t).done} of ${progressOf(t).of} parts done</div>` : nothing}</td>
+          ${progressOf(t) ? html`<div class="status-note" data-table-progress>${progressWords(progressOf(t))} done</div>` : nothing}</td>
         <td data-start>${b.start === null ? 'unknown while down' : b.start < f.end ? fmtWhen(b.start) : `after ${horizon}`}</td>
         <td data-finish>${b.unknown ? 'unknown while down' : b.beyond ? `after ${horizon}` : b.noEstimate ? '—' : fmtWhen(b.end)}</td>
       </tr>`;

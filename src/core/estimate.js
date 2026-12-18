@@ -67,10 +67,24 @@ export function historyStats(records, jobNumber, group, job) {
   return { n: ratios.length, ratio: ratios.length ? median(ratios) : null };
 }
 
+/**
+ * Setups (1.6.0): a job can list its setups per machine group (job.setups = {atos: [...], cmm: [...]}, each
+ * {id, name, minPerPart, setupMin}); a task carries the setups ticked for it (task.setups, copied when it is added) and
+ * how many are done (task.setupsDone). Its time is the sum of its setups: each one's setup plus the parts at its pace.
+ */
+export const hasSetups = (task) => Boolean(task) && Array.isArray(task.setups) && task.setups.length > 0;
+export function setupsMinutes(setups, parts) {
+  return setups.reduce((sum, s) => sum + (Number(s.setupMin) || 0) + parts * (Number(s.minPerPart) || 0), 0);
+}
+/** The job group's times for a list of setups (sum of each): kept on the job, so versions before 1.6.0 see all of them. */
+export function setupsTotals(setups) {
+  return { minPerPart: setups.reduce((s, x) => s + (Number(x.minPerPart) || 0), 0), setupMin: setups.reduce((s, x) => s + (Number(x.setupMin) || 0), 0) };
+}
+
 /** @returns {{minutes:number|null, source:'entered'|'history'|'override'}} */
 export function estimateFor(task, job, stats) {
   if (task.estimateOverrideMin != null) return { minutes: task.estimateOverrideMin, source: 'override' };
-  const entered = enteredMinutes(job, task.machine, task.parts);
+  const entered = hasSetups(task) ? setupsMinutes(task.setups, Number(task.parts) || 0) : enteredMinutes(job, task.machine, task.parts);
   if (entered == null) return { minutes: null, source: 'entered' };
   const group = groupFor(task.machine, job);
   const wantsHistory = job.estimateFrom && job.estimateFrom[group] === 'history';
@@ -85,11 +99,28 @@ export function estimateFor(task, job, stats) {
  * task with no part count). `done` is kept within 0..of.
  */
 export function progressOf(task) {
-  const of = Number(task && task.parts);
-  const done = Number(task && task.partsDone);
-  if (!Number.isInteger(of) || of <= 0 || !Number.isInteger(done) || done <= 0) return null;
-  return { done: Math.min(done, of), of };
+  const p = progressCount(task);
+  return p && p.done > 0 ? p : null;
 }
+
+/**
+ * Progress as {done, of, unit} even when nothing is done yet (null for a task with nothing to count). A task with
+ * setups (1.6.0) counts setups ("1 of 3 setups"), any other machine task counts parts.
+ */
+export function progressCount(task) {
+  if (hasSetups(task)) {
+    const of = task.setups.length;
+    const done = Number(task.setupsDone) || 0;
+    return { done: Math.max(0, Math.min(done, of)), of, unit: 'setups' };
+  }
+  const of = Number(task && task.parts);
+  const done = Number(task && task.partsDone) || 0;
+  if (!Number.isInteger(of) || of <= 0 || !Number.isInteger(done) || done < 0) return null;
+  return { done: Math.min(done, of), of }; // parts (no unit)
+}
+
+/** "3 of 8 parts" / "1 of 3 setups". */
+export const progressWords = (p) => `${p.done} of ${p.of} ${p.unit === 'setups' ? (p.of === 1 ? 'setup' : 'setups') : (p.of === 1 ? 'part' : 'parts')}`;
 
 /** The rate per part is only used once this many parts are done (or RATE_MIN_SHARE of them): one part is too few to go by. */
 export const RATE_MIN_PARTS = 2;

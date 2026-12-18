@@ -3,7 +3,7 @@ import { connectionBanner } from './banner.js';
 import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
 import { ico } from './icons.js';
-import { nameOf, panelOpen, avatar, titleOf, liveTasks, ordinal } from './shared.js';
+import { nameOf, panelOpen, avatar, titleOf, liveTasks, ordinal, requestSiblings } from './shared.js';
 import { orderQueue } from '../core/tasks.js';
 
 /**
@@ -33,7 +33,7 @@ export function addedNote(ctx) {
       if (b) b.focus({ preventScroll: true });
     }, 0);
   };
-  return html`<div class="toast undo-toast added-toast" role="status" data-added-toast><span><strong>${titleOf(app.state, t)}</strong> added to ${t.machine}${pos >= 0 ? ` · ${ordinal(pos + 1)} in line` : ''}</span>
+  return html`<div class="toast undo-toast added-toast" role="status" data-added-toast><span><strong>${titleOf(app.state, t)}</strong> added to ${t.machine}${pos >= 0 ? ` · ${ordinal(pos + 1)} in line` : ''}${n.more ? ` · and ${n.more} more ${n.more === 1 ? 'card' : 'cards'} (${requestSiblings(app.state, t).map((x) => x.machine).join(', ')})` : ''}</span>
     <button class="link-btn" data-show-added @click=${show}>Show it</button>
     <button class="icon-x" aria-label="Close" data-added-close @click=${() => { ui.added = null; draw(); }}>×</button></div>`;
 }

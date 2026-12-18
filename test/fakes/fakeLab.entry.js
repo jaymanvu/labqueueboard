@@ -64,9 +64,22 @@ async function seed() {
   if (q.get('seed') === 'busy') seedBusy(docs);
   if (q.get('stats') === '1') seedStats(docs);
   if (q.get('unassigned') === '1') seedUnassigned(docs);
+  if (q.get('setups') === '1') seedSetups(docs);
   if (q.get('pin') !== 'none') docs['settings/app'] = { adminPin: await hashPin('1234'), lastDailyBackupAt: '2026-12-02T07:00:00Z' };
   if (q.get('backup') === '1') fs._files.set('backups/board-2026-12-01.json', { text: JSON.stringify(backupSnapshot()), mtimeMs: 1 });
   fs._files.set('board.json', { text: JSON.stringify({ formatVersion: FORMAT_VERSION, savedAt: null, docs, folded: {} }), mtimeMs: 1 });
+}
+/** ?setups=1 (1.6.0): job 6100 with three CMM and three Atos setups, added once: an Atos Q card and a running CMM card. */
+function seedSetups(docs) {
+  const cmm = [{ id: 'c1', name: 'Datum A up', minPerPart: 5, setupMin: 20 }, { id: 'c2', name: 'Flipped', minPerPart: 4, setupMin: 15 }, { id: 'c3', name: 'Side bores', minPerPart: 3, setupMin: 10 }];
+  const atos = [{ id: 'a1', name: 'Top', minPerPart: 2, setupMin: 10 }, { id: 'a2', name: 'Bottom', minPerPart: 2, setupMin: 10 }, { id: 'a3', name: 'Side', minPerPart: 1, setupMin: 5 }];
+  const sum = (l) => ({ minPerPart: l.reduce((a, x) => a + x.minPerPart, 0), setupMin: l.reduce((a, x) => a + x.setupMin, 0) });
+  docs['jobs/6100'] = { jobNumber: '6100', partName: 'Housing', cavities: 1, partsPerShot: 1, estimateFrom: {}, setups: { cmm, atos }, cmm: sum(cmm), atos: sum(atos) };
+  const base = { jobNumber: '6100', parts: 4, reason: 'First article', reasonOther: null, urgent: false, estimateOverrideMin: null, excludeFromHistory: false, requestId: 'r6100',
+    createdAt: '2026-12-02T08:00:00Z', createdBy: 'lead', doneAt: null, doneBy: null };
+  docs['tasks/s1'] = { ...base, machine: 'Atos Q', assignee: 'sam', status: 'waiting', rank: 50, setups: atos, setupsDone: 0, statusLog: [{ status: 'waiting', at: '2026-12-02T08:00:00Z', by: 'lead' }] };
+  docs['tasks/s2'] = { ...base, machine: 'CMM', assignee: 'alex', status: 'in_progress', rank: 1, setups: cmm, setupsDone: 1,
+    statusLog: [{ status: 'waiting', at: '2026-12-02T08:00:00Z', by: 'lead' }, { status: 'in_progress', at: '2026-12-02T09:50:00Z', by: 'alex' }] };
 }
 /** ?unassigned=1 (1.5.0): tasks with no machine yet, as an import or "Decide later" would leave them; one job has no times. */
 function seedUnassigned(docs) {

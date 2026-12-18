@@ -6,7 +6,7 @@ import { itemJobInfo } from '../core/jobs.js';
 import { canEditField, canSetProgress, canRunQueue, canDeleteTask, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone, orderQueue } from '../core/tasks.js';
 import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
-import { timeLeft, progressOf } from '../core/estimate.js';
+import { timeLeft, progressOf, hasSetups, setupsMinutes } from '../core/estimate.js';
 import { estimateFn } from '../app/app.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
 import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning } from './shared.js';
@@ -15,7 +15,7 @@ import { ico } from './icons.js';
 import { canEditLinks } from '../core/links.js';
 import { filesSection } from './links.js';
 import { savedSelect } from './select.js';
-import { panelNotice } from './shared.js';
+import { panelNotice, requestSiblings } from './shared.js';
 import { menuTrigger, menuList } from './menu.js';
 import { pickMachine } from './board.js';
 import { riskLabel, riskText } from '../core/risk.js';
@@ -427,6 +427,20 @@ export function cardDetail(ctx) {
   // ---- the sections under the fields. For a team member Comments come first (what they use most on a shared tablet), and
   // an empty description they can't change is left out, so Comments aren't pushed below the fold (C2B6). ----
   const teamOrder = !isLead;
+  // Setups and the other cards of the same request (1.6.0).
+  const setupsBlock = () => {
+    if (!hasSetups(t) && !t.requestId) return nothing;
+    const doneN = hasSetups(t) ? Math.min(Number(t.setupsDone) || 0, t.setups.length) : 0;
+    const sib = requestSiblings(state, t);
+    const machinesDone = [t, ...sib].filter((x) => isDone(x, state.completions).done).length;
+    return html`<section class="block detail-block" data-setups-block>
+      ${hasSetups(t) ? html`<div class="bh"><h3>Setups · ${doneN} of ${t.setups.length} done</h3></div>
+        <ol class="setup-list" data-setup-list>${t.setups.map((x, i) => html`<li class=${i < doneN || done.done ? 'done' : i === doneN ? 'next' : ''} data-setup=${x.id}>
+          ${i + 1}. ${x.name}<span class="status-note"> · ${fmtMinutes(setupsMinutes([x], Number(t.parts) || 0))}${i === doneN && !done.done ? ' · next' : ''}</span></li>`)}</ol>` : nothing}
+      ${sib.length ? html`<div class="request-line" data-request>Same request on ${sib.length + 1} machines · ${machinesDone} of ${sib.length + 1} done:
+        ${sib.map((x) => html` <button class="link-btn" data-open-sibling=${x.id} @click=${() => { ui.card = { id: x.id }; draw(); }}>${x.machine} (${isDone(x, state.completions).done ? 'done' : statusLabel(x)})</button>`)}</div>` : nothing}
+    </section>`;
+  };
   const descBlock = () => (!t.description && !can('description') && !conflicts.length ? nothing : html`
         <section class="block detail-block">
           <div class="bh panel-head"><h3>Description</h3>
@@ -511,6 +525,7 @@ export function cardDetail(ctx) {
           ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} More: ${hidden.join(', ')}</button></dd>` : nothing}
         </dl></div>
 
+        ${setupsBlock()}
         ${teamOrder ? html`${commentsBlock()}${descBlock()}${filesBlock()}${activityBlock()}` : html`${descBlock()}${filesBlock()}${activityBlock()}${commentsBlock()}`}
       </div>
     </div></div>`;
