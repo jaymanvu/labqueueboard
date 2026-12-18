@@ -106,6 +106,19 @@ export function oneFlag(state, t, risk) {
   return nothing;
 }
 
+/**
+ * The same flag drawn on a waiting row's parts line, shown instead of the one on the right when the column is narrow
+ * (pass 2, #8). Only its look: the one on the right keeps the class and data attributes the rest of the app reads.
+ */
+function lowFlag(state, t, risk) {
+  if (risk) return html`<span class="flag-look ${risk.state === 'late' ? 'late' : 'risk'}" title=${riskText(risk)}>${riskLabel(risk)}</span>`;
+  if (t.urgent) return html`<span class="flag-look urgent">Urgent</span>`;
+  const ds = dueState(t, todayIso(), state.completions);
+  if (ds === 'overdue') return html`<span class="flag-look late">Overdue</span>`;
+  if (ds === 'today') return html`<span class="flag-look due">Due today</span>`;
+  return nothing;
+}
+
 /** The first waiting card of the same urgency above this one (Move to top puts it just above), or null. */
 function topOfGroup(q, t) {
   const same = q.filter((x) => x.status === 'waiting' && Boolean(x.urgent) === Boolean(t.urgent));
@@ -297,7 +310,7 @@ function row(ctx, t, est, q, pos, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
-      <div class="meta card-sub"><span class="flag-low">${oneFlag(state, t, risk)}</span>${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
+      <div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
     <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
