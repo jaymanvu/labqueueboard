@@ -27,8 +27,8 @@ const NORMAL_SPAN = { start: 480, end: 990 };
 /** Short weekday names above the days ("Mon 7"), never one letter, which can't tell Tue from Thu (C2A11). */
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const RUN_MIN_W = 24; // a running task is always at least this wide, so it can be seen and clicked
-const LABEL_MIN_W = 50; // a block (or each day's piece of one) at least this wide shows its whole job number (1.3.0: was 30, which gave "2…")
-// 1.3.0: a day the lab is closed (weekends) is a thin strip, so the working days get the room.
+const LABEL_MIN_W = 50; // a block (or each day's piece of one) at least this wide shows its whole job number (1.4.0: was 30, which gave "2…")
+// 1.4.0: a day the lab is closed (weekends) is a thin strip, so the working days get the room.
 const CLOSED_W = { hours: 18, days: 18, weeks: 8 };
 // Expanded: each block too narrow for its job number gets a callout under its lane, joined to it by a thin line.
 const CALLOUT_H = 26; // one row of callouts
@@ -375,7 +375,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const nowX = x(now);
 
   const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off ${d.span ? '' : 'closed'}" style="left:${geo.left[i]}px;width:${geo.width[i]}px"></div>`));
-  // 1.3.0: bars are laid out strictly in order, each starting where the one before it ends (plus a gap), so none ever
+  // 1.4.0: bars are laid out strictly in order, each starting where the one before it ends (plus a gap), so none ever
   // overlaps another, even when a bar is drawn wider than its time (a running job is at least RUN_MIN_W wide, any job at
   // least 4 px, so it can be seen and tapped). After a run of very short jobs a bar can sit a few pixels later than its
   // exact time; its end stays at its real end whenever it has the room, so the drift doesn't build up. Its tooltip and
@@ -672,7 +672,7 @@ function downtimePanel(ctx, now, focusForm = false) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
   const v = ui.cal;
-  // The lead plans, changes and removes down time; since 1.3.0 a team member (under their name) marks a machine down
+  // The lead plans, changes and removes down time; since 1.4.0 a team member (under their name) marks a machine down
   // now and ends it, as they are usually the first to see a breakdown.
   const admin = app.role === 'admin';
   const runs = canRunQueue({ role: app.role, me: state.me.userId });

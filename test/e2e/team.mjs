@@ -21,7 +21,7 @@ export const tests = {
     assert.match(await page.textContent('[data-my="q1"]'), /In progress/);
     assert.ok(!(await page.evaluate(() => window.__fake.doc('completions/alex'))).tasks.q1, 'completion entry cleared');
   },
-  '1.3.0: the whole board is the working board (a "⋯" on every card); own cards marked': async ({ open, assert }) => {
+  '1.4.0: the whole board is the working board (a "⋯" on every card); own cards marked': async ({ open, assert }) => {
     const page = await open({ role: 'team', taskList: '0' });
     await wholeBoard(page);
     const cards = await page.locator('[data-board] [data-task]').count();
@@ -282,7 +282,7 @@ tests['tablet: header with Search, Calendar and "<name> ▾"; My tasks / Whole b
   await shot(page, 'redesign-team-mytasks');
   // The "Alex ▾" menu: Switch person… and This PC…, 48 px items on touch.
   await page.click('[data-me-menu]');
-  assert.deepEqual(await page.$$eval('[data-menu="me"] .mi-label', (els) => els.map((e) => e.textContent.trim())), ['Switch person…', 'This PC…']);
+  assert.deepEqual(await page.$$eval('[data-menu="me"] .mi-label', (els) => els.map((e) => e.textContent.trim())), ['Print MR tags…', 'Switch person…', 'This PC…']);
   assert.ok(await page.$eval('[data-menu="me"] [data-who-switch]', (e) => e.getBoundingClientRect().height) >= 48);
   await page.click('[data-menu="me"] [data-open-pc]');
   await page.waitForSelector('[data-pc-menu]');

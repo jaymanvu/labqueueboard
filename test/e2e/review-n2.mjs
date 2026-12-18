@@ -53,7 +53,7 @@ export const tests = {
     // Put the history time in as the entered time.
     assert.match(await cmm.locator('[data-adopt-history]').textContent(), /^Update entered time to 14\.1 min\/part…$/);
     await cmm.locator('[data-adopt-history]').click();
-    // 1.3.0 (pass 1, #10): it says what changes and asks first.
+    // 1.4.0 (pass 1, #10): it says what changes and asks first.
     assert.match(await cmm.locator('[data-adopt-confirm]').textContent(), /Change 2238 from .* to 14\.1 min a part \(setup stays as it is\)\? Queued work: CMM/);
     await cmm.locator('[data-adopt-yes]').click();
     // Clarity round 1 (A5): "14.1 min a part · 20 min setup" (was "14.1 min/part · setup 20 min").

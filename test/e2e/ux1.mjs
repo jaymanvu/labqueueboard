@@ -1,5 +1,5 @@
 import { me, openCard, openCol, labSetup, myTasks, wholeBoard } from './menus.mjs';
-// Usability pass 1 (1.3.0): things that worked but couldn't be found or figured out by looking.
+// Usability pass 1 (1.4.0): things that worked but couldn't be found or figured out by looking.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const text = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
 async function until(fn, ok, tries = 50) {

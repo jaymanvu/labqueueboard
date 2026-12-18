@@ -85,7 +85,7 @@ export const tests = {
     await page.click('[data-submit-item]');
     await page.waitForSelector('[data-dialog="item"]', { state: 'detached' });
   },
-  '#1 #18 (1.3.0) a team member changes the repeat on any item, the lead\'s too': async ({ open, assert }) => {
+  '#1 #18 (1.4.0) a team member changes the repeat on any item, the lead\'s too': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-my="l1"] [data-open-card]');
     assert.equal(await page.locator('[data-change-repeat]').count(), 1, 'the lead set this one, and Alex may change it now');
@@ -329,7 +329,7 @@ export const tests = {
     await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
     assert.equal(await page.evaluate(() => document.activeElement.closest('[data-task]')?.dataset.task), 'q1');
   },
-  'drawer (1.3.0): a team member has the lead\'s Status / Assigned to / Machine controls and who things are saved as; Delete only on cards they added': async ({ open, assert }) => {
+  'drawer (1.4.0): a team member has the lead\'s Status / Assigned to / Machine controls and who things are saved as; Delete only on cards they added': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-my="q1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"]');

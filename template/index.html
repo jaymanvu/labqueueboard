@@ -313,6 +313,22 @@ body.is-dragging,body.is-dragging *{cursor:grabbing!important;user-select:none}
 .card.item{padding-left:12px}.card.item.overdue{border-color:#E7A396}
 .desc-preview{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dialog.wide{max-width:820px}
+/* Print MR tags */
+.dialog.mr-dialog:not(.drawer){max-width:940px}
+.mr-body{display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start}
+.mr-form{flex:1 1 320px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.mr-num{display:flex;align-items:center;gap:6px;font-size:15px;font-weight:600;color:var(--text)}
+.mr-num input{flex:1;min-width:0}
+.mr-run{font-size:15px;margin:0}
+.mr-done{background:#E7F6EC;border:1px solid #9DD3AE;color:#14532D;border-radius:10px;padding:10px 12px;margin:0;font-size:14px}
+.mr-actions{justify-content:flex-start}
+.mr-preview{margin:0;flex:0 0 auto;display:flex;flex-direction:column;gap:6px;align-items:center}
+.mr-paper{background:#fff;box-shadow:0 1px 6px rgba(20,24,31,.25);line-height:0}
+.mr-paper .mrs{line-height:1.3}
+.mr-recent h3{font-size:16px;margin:0 0 6px}
+.mr-recent ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.mr-recent li{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:14px;padding:6px 0;border-top:1px solid #E6E9EE}
+.mr-recent li span{color:var(--muted)}
 .facts{display:grid;grid-template-columns:max-content minmax(0,1fr);gap:6px 16px;margin:0;font-size:15px;align-items:baseline}
 .facts .due-input{min-height:44px;min-width:180px;font-size:16px;padding:0 10px;border:1px solid #B9C1CC;border-radius:10px;background:var(--surface);color:var(--text)}
 .job-edit{display:flex;flex-direction:column;gap:6px}
@@ -364,7 +380,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-note{font-size:11px;color:var(--warn);font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .cal-lane{position:relative;border-bottom:1px solid #E4E7EB}
 .cal-off{position:absolute;top:0;bottom:0;background:#F1F3F6}
-/* 1.3.0: closed days are a thin plain strip (stripes now only mean a machine is down) */
+/* 1.4.0: closed days are a thin plain strip (stripes now only mean a machine is down) */
 .cal-off.closed{background:#E6E9EE}
 .cal-dnum.closed-day{font-size:10px;font-weight:700;color:var(--faint)}
 .cal-block{position:absolute;border:1px solid rgba(20,24,31,.18);border-radius:6px;padding:2px 5px;font:inherit;font-size:12px;text-align:left;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:1px;white-space:nowrap;line-height:1.2;color:#3B4350;background:var(--wait-bg)}
@@ -373,7 +389,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-block.paused{background:var(--warn-bg);color:var(--warn);border-color:#EBCB80}
 .cal-block.urgent{background:var(--urgent-bg);color:var(--urgent);border-color:#F0A58C}
 .cal-block.waiting{background:#D3D9E1;border-color:#8E99A8;color:#1F2630}
-/* 1.3.0: bars stand out from the lane, with a gap between neighbours */
+/* 1.4.0: bars stand out from the lane, with a gap between neighbours */
 .cal-block{box-shadow:0 1px 2px rgba(20,24,31,.12)}
 .cal-job{font-size:13px}
 .cal-expand[aria-pressed="true"]{background:var(--run-bg);border-color:#3D6FD0;color:var(--run)}
@@ -387,7 +403,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-callout:hover{outline:2px solid var(--accent)}
 @media (pointer: coarse){.cal-callout{height:32px;line-height:30px;font-size:13px}}
 .cal-block.beyond{border-style:dashed}
-/* A bar narrower than its padding would be drawn wider than its time and run into the next one (1.3.0): no padding */
+/* A bar narrower than its padding would be drawn wider than its time and run into the next one (1.4.0): no padding */
 .cal-block.thin{padding:0;min-width:0}
 .cal-block.noest{width:16px;padding:0;align-items:center;background:var(--surface);border:2px dashed var(--urgent);color:var(--urgent);font-weight:700;z-index:1}
 .cal-job{font-weight:700;overflow:hidden;text-overflow:ellipsis}
@@ -960,7 +976,7 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .cal .cal-note{color:var(--risk-ink);font-weight:500}
 .cal .cal-off{background:#F5F6F8}
 .cal .cal-off.closed{background:#ECEEF2}
-/* 1.3.0: bars stand out from the lane (they used to be the lane's own grey) */
+/* 1.4.0: bars stand out from the lane (they used to be the lane's own grey) */
 .cal .cal-block{border:1px solid #9AA4B2;border-radius:5px;background:#DAE0E8;color:#232A33;font-weight:600;box-shadow:0 1px 2px rgba(20,24,31,.14)}
 .cal .cal-block.waiting{background:#DAE0E8}
 .cal .cal-block.in_progress{background:#CFDDF8;color:var(--run);border:2px solid var(--accent);font-weight:700}

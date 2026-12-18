@@ -155,6 +155,31 @@ await step('TV window: This PC opens a second, read-only window with the TV boar
   await new Promise((r) => setTimeout(r, 800));
 });
 
+await step('MR tags: a technician saves a PDF of one sheet (A4, 6 tags); the admin PC sees the print run', async () => {
+  const pdfPath = path.join(mkdtempSync(path.join(tmpdir(), 'lqb-pdf-')), 'tags.pdf');
+  // The Save dialog is the system's own: answer it with a path.
+  await b.app.evaluate(({ dialog }, p) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: p }); }, pdfPath);
+  if (await b.win.locator('[data-tv-window-close]').count()) await b.win.keyboard.press('Escape');
+  await b.win.click('[data-me-menu]');
+  await b.win.click('[data-open-mr-tags]');
+  await b.win.waitForSelector('[data-dialog="mr-tags"]');
+  await b.win.click('[data-mr-pdf]');
+  await b.win.waitForSelector('[data-mr-done]', { timeout: 20000 });
+  assert.match(await b.win.textContent('[data-mr-done]'), /Saved: MR-000001 to MR-000006/);
+  const pdf = readFileSync(pdfPath);
+  assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
+  const text = pdf.toString('latin1');
+  assert.equal((text.match(/\/Type\s*\/Page[^s]/g) || []).length, 1, 'one page');
+  assert.match(text, /\/MediaBox\s*\[0 0 59[45]\.\d+ 84[12]\.\d+\]/, 'A4');
+  await b.win.screenshot({ path: path.join(out, 'electron-mr-tags.png') });
+  await b.win.keyboard.press('Escape');
+  await a.win.click('[data-me-menu]');
+  await a.win.click('[data-open-mr-tags]');
+  await a.win.waitForFunction(() => document.querySelector('[data-mr-start]')?.value === '7', null, { timeout: 15000 });
+  assert.match(await a.win.textContent('[data-mr-recent]'), /MR-000001 – MR-000006.*Alex/s);
+  await a.win.keyboard.press('Escape');
+});
+
 await a.app.close();
 await b.app.close();
 

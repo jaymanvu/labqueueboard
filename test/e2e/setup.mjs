@@ -53,7 +53,7 @@ export const tests = {
     const page = await open({ role: 'team' });
     await me(page, '[data-open-pc]');
     await page.click('[data-change-folder]');
-    // 1.3.0 (pass 1, #8): on a team PC another folder needs the admin PIN, as the role does.
+    // 1.4.0 (pass 1, #8): on a team PC another folder needs the admin PIN, as the role does.
     await page.fill('input[name="pin"]', '1234');
     await page.click('[data-pin-submit]');
     await page.waitForSelector('[data-pick-folder]');
@@ -79,7 +79,7 @@ export const tests = {
     await page.waitForSelector('[data-who-switch]');
     assert.equal((await page.evaluate(() => window.lab.config.get())).role, 'team');
   },
-  '#27 (1.3.0) a working admin PC (name chosen) offers Team or TV to someone who isn\'t the lab lead, on its start-up and lock screens': async ({ open, assert }) => {
+  '#27 (1.4.0) a working admin PC (name chosen) offers Team or TV to someone who isn\'t the lab lead, on its start-up and lock screens': async ({ open, assert }) => {
     const page = await open({ role: 'admin', noUnlock: '1' });
     await page.waitForSelector('input[name="pin"]');
     assert.match(await page.textContent('.switch-role'), /Not the lab lead\?/, 'start-up unlock');

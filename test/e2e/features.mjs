@@ -42,7 +42,7 @@ export const tests = {
     await page.click('[data-exit-preview]');
     // Back up: the column is normal again and the past list has it.
     await page.click('[data-end-down]');
-    // 1.3.0 (pass 2, #6): it asks first, naming who marked it down.
+    // 1.4.0 (pass 2, #6): it asks first, naming who marked it down.
     await page.waitForSelector('[data-end-down-confirm]');
     assert.match(await text(page, '[data-end-down-confirm]'), /CMM back up now\? Down since/);
     await page.click('[data-end-down-yes]');
@@ -92,7 +92,7 @@ export const tests = {
     await page.click('[data-save-back]');
     await page.waitForFunction(() => document.querySelector('[data-lane-head="CMM"] [data-booked-until]').textContent.includes('Booked until'));
   },
-  'team (1.3.0): sees a machine is down, ends it, and marks a machine down now; planning and removing stay with the lead': async ({ open, assert }) => {
+  'team (1.4.0): sees a machine is down, ends it, and marks a machine down now; planning and removing stay with the lead': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     const list = [{ id: 'd1', machine: 'Atos C', from: new Date(2026, 11, 2, 9).toISOString(), to: null, reason: 'Calibration', note: '', by: 'lead' }];
     await page.evaluate((l) => window.__fake.write('set', 'settings/downtime', { list: l }), list);
@@ -172,7 +172,7 @@ export const tests = {
     assert.equal(await text(page, '[data-tv-preview] [data-col="CMM"] [data-more-late]'), '1 late: 1513 Lever');
     assert.equal(await page.locator('[data-tv-preview] [data-row="m4"] [data-risk="late"]').count(), 1, 'the row keeps its chip');
   },
-  'a team member (1.3.0) sees Needed by and Requested by and can change them': async ({ open, assert }) => {
+  'a team member (1.4.0) sees Needed by and Requested by and can change them': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await write(page, 'tasks/q1', { neededBy: '2026-12-01', requestedBy: 'Engineer' });
     await page.waitForSelector('[data-my="q1"] [data-risk="late"]', { timeout: 10000 });
@@ -205,7 +205,7 @@ export const tests = {
     // Clarity round 2 (C2B2): from the rate per part, so with "~" on every screen (was '44 min left').
     assert.equal(await text(page, '[data-my="q1"] [data-left]'), '~44 min left');
     await shot(page, 'features-progress-team');
-    // Someone else's running job is not in My tasks, but since 1.3.0 Alex can record its parts from its panel (covering).
+    // Someone else's running job is not in My tasks, but since 1.4.0 Alex can record its parts from its panel (covering).
     assert.equal(await page.locator('[data-my="m1"]').count(), 0);
     await wholeBoard(page);
     await page.click('[data-board] [data-task="m1"] .card-open');

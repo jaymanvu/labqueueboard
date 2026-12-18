@@ -73,7 +73,7 @@ export function cardDetail(ctx) {
   const comments = state.comments.filter((x) => x.taskId === t.id);
   const isItem = t.machine === TASK_LIST;
   const isLead = app.role === 'admin';
-  // Runs the queue (status, assignee, machine, urgent): the lead, and since 1.3.0 a team member under their name.
+  // Runs the queue (status, assignee, machine, urgent): the lead, and since 1.4.0 a team member under their name.
   const admin = canRunQueue(who);
   const mayDelete = canDeleteTask(t, who);
   const name = cardTitle(state, t);
@@ -380,7 +380,7 @@ export function cardDetail(ctx) {
       ${t.scheduledDue && t.scheduledDue !== t.dueDate ? html`<span class="field-hint" data-due-moved>Moved from ${dateLabel(t.scheduledDue)}: the lab is closed that day.</span>` : nothing}`
     : html`<div class="dd wrap"><span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${t.scheduledDue && t.scheduledDue !== t.dueDate ? html` <span class="status-note" data-due-moved>(moved from ${dateLabel(t.scheduledDue)}: the lab is closed that day)</span>` : nothing}${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}</div>`}</dd>`;
   // On a technician's tablet, empty optional dates sit behind one "Add Needed by, Requested by or Due" line, so Comments
-  // (what they use most) still start on screen now that they can change every field (C2B6, 1.3.0).
+  // (what they use most) still start on screen now that they can change every field (C2B6, 1.4.0).
   const hideEmpty = !isLead && !c.moreFields;
   const hidden = hideEmpty ? [
     !isItem && can('neededBy') && !t.neededBy ? 'Needed by' : null,

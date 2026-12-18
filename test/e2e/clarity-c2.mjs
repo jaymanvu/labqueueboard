@@ -210,7 +210,7 @@ export const tests = {
     assert.ok((await doc(page, 'seen/alex')).tasks.q3, 'seen by Alex');
     assert.equal(await doc(page, 'seen/sam'), null, 'not by anyone else');
   },
-  'C2B6 (1.3.0): a technician\'s drawer has no long help line, and Comments start on screen': async ({ open, assert }) => {
+  'C2B6 (1.4.0): a technician\'s drawer has no long help line, and Comments start on screen': async ({ open, assert }) => {
     const page = await open({ role: 'team' }, { width: 1024, height: 768 });
     await page.click('[data-my="q1"] [data-open-details]');
     const body = await text(page, '[data-dialog="card"]');

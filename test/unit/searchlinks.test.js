@@ -135,7 +135,7 @@ async function setup() {
 }
 const taskIn = (app, id) => app.state.tasks.find((t) => t.id === id);
 
-test('canEditLinks (1.3.0): the admin or any team member under their name, on any card; TV never', () => {
+test('canEditLinks (1.4.0): the admin or any team member under their name, on any card; TV never', () => {
   const t = { assignee: 'alex' };
   assert.equal(canEditLinks(t, { role: 'admin', me: 'lead' }), true);
   assert.equal(canEditLinks({ assignee: null }, { role: 'admin', me: 'lead' }), true);

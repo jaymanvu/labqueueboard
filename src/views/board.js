@@ -214,7 +214,7 @@ function cardMenu(ctx, t, q, name) {
       stuckBelowUrgent ? { info: 'Urgent jobs stay first. Mark this urgent to put it ahead of them.' } : null,
     ] : []),
     { label: 'Move to machine…', icon: ico('move'), attr: 'data-machine-menu', sub: t.machine, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'machine') },
-    // Deleting: the lead, or the team member who added the task (1.3.0).
+    // Deleting: the lead, or the team member who added the task (1.4.0).
     ...(canDeleteTask(t, { role: app.role, me: state.me.userId }) ? ['sep',
       { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } }]
       // Said, not just missing (pass 2, #11).

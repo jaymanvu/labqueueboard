@@ -212,7 +212,7 @@ test('the forecast lays out what parts done leave', () => {
 
 // ---- who may do what ----
 
-test('role checks (1.3.0): Needed by / Requested by on machine tasks and parts done for the admin or any team member under their name', () => {
+test('role checks (1.4.0): Needed by / Requested by on machine tasks and parts done for the admin or any team member under their name', () => {
   const machineTask = { machine: 'CMM', assignee: 'alex', status: 'in_progress' };
   const item = { machine: 'Task List', assignee: 'alex', createdBy: 'alex', status: 'in_progress' };
   assert.equal(canEditField('neededBy', machineTask, { role: 'admin', me: 'lead' }), true);
@@ -274,7 +274,7 @@ test('parts done: the admin or any team member, only while In progress, kept wit
   assert.equal((await store.getDoc(`tasks/${id}`)).partsDone, 4);
   await alex.stepPartsDone(id, -1);
   assert.equal((await store.getDoc(`tasks/${id}`)).partsDone, 3);
-  await sam.setPartsDone(id, 4); // covering for Alex (1.3.0)
+  await sam.setPartsDone(id, 4); // covering for Alex (1.4.0)
   assert.equal((await store.getDoc(`tasks/${id}`)).partsDoneBy, 'sam');
   await alex.setPartsDone(id, 3);
   await assert.rejects(() => tv.setPartsDone(id, 5), /no-person/);
@@ -343,7 +343,7 @@ test('down time goes into backups; restoring an older backup keeps the current d
   assert.ok(parseSnapshot(JSON.stringify({ ...snap, downtime: { list: [{ id: 'x', machine: 'Lathe', from: iso(2, 9) }] } })).error);
 });
 
-test('1.3.0: a machine task\'s parts and reason can be corrected after it is added; a smaller count brings parts done down', async () => {
+test('1.4.0: a machine task\'s parts and reason can be corrected after it is added; a smaller count brings parts done down', async () => {
   const { admin, alex, store } = await apps();
   const id = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
   await admin.setStatus(id, 'in_progress');

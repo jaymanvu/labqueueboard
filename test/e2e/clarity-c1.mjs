@@ -193,7 +193,7 @@ export const tests = {
     assert.equal(await text(tv, '[data-card="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
     assert.equal(await text(tv, '[data-card="c2"] [data-left]'), 'over by 21 min');
   },
-  'B2 (1.3.0): the team\'s whole board is the working board, with Now and Waiting; my cards marked with a blue edge': async ({ open, shot, assert }) => {
+  'B2 (1.4.0): the team\'s whole board is the working board, with Now and Waiting; my cards marked with a blue edge': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' }, { width: 1024, height: 768 });
     await wholeBoard(page);
     assert.deepEqual(await page.$$eval('[data-board] [data-col="Atos Q"] .sec', (els) => els.map((e) => e.textContent.trim())), ['Now', 'Waiting']);
@@ -241,7 +241,7 @@ export const tests = {
     await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
     assert.equal(await text(page, '[data-my="l1"] [data-unread]'), 'New');
   },
-  // B10 (a read-only Due lining up in the drawer) is gone in 1.3.0: everyone who can open a card can now change its Due.
+  // B10 (a read-only Due lining up in the drawer) is gone in 1.4.0: everyone who can open a card can now change its Due.
   'B11: the paperclip on a card opens the card at its Files': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await write(page, 'update', 'tasks/q3', { links: { k1: { id: 'k1', path: 'S:\\Jobs\\3071\\report.pdf', label: 'Report', addedBy: 'lead', addedAt: '2026-12-01T09:00:00Z' } } });

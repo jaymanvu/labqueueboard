@@ -90,7 +90,7 @@ export const tests = {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
   },
-  'team: adds a link on their own card; since 1.3.0 on someone else\'s too': async ({ open, shot, assert }) => {
+  'team: adds a link on their own card; since 1.4.0 on someone else\'s too': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team', who: 'alex' });
     await page.click('[data-my="q1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"] [data-files]');
@@ -104,7 +104,7 @@ export const tests = {
     await shot(page, 'links-team');
     await page.click('[data-close-card]');
     assert.match(await page.textContent('[data-my="q1"] [data-link-count]'), /1/);
-    // m1 is Priya's: since 1.3.0 Alex can add and remove links on it too (covering), and Open works.
+    // m1 is Priya's: since 1.4.0 Alex can add and remove links on it too (covering), and Open works.
     await page.evaluate(() => window.__fake.write('update', 'tasks/m1', { links: { x1: { path: 'S:\\Jobs\\3071\\CAD.step', label: '', addedBy: 'lead', addedAt: '2026-12-02T08:00:00Z' } } }));
     await wholeBoard(page);
     await page.click('[data-board] [data-task="m1"] .card-open');

@@ -11,6 +11,7 @@ import { workingDayFor } from '../core/hours.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
+import { MR_PREFIX, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -47,6 +48,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     hoursDoc: null,
     downtime: [],
     downtimeDoc: null,
+    mrBatches: [],
     history: [],
     historyWeeks: [],
     comments: [],
@@ -100,6 +102,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
   watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
+  watchCol('mrBatches', (docs) => ({ mrBatches: normalizeBatches(docs) }));
 
   const iso = () => now().toISOString();
   const task = (id) => {
@@ -120,7 +123,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   };
   const partsBackPatch = (t) => (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null });
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
-  /** Running the queue (1.3.0): the admin, or a team member under their own name. */
+  /** Running the queue (1.4.0): the admin, or a team member under their own name. */
   const runsQueue = () => {
     if (isAdmin()) return;
     if (role !== 'team') throw err('not-allowed');
@@ -511,6 +514,24 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       adminOnly();
       await app.saveSettings({ labHoursOk: true, labHoursOkAt: iso(), labHoursOkBy: me.userId });
     },
+    /**
+     * Record a print run of MR tags (after it was printed or saved as a PDF), so every PC starts the next run after it.
+     * The admin and technicians can print tags; the TV can't. A run that repeats numbers already printed is only
+     * recorded with replace: true (replacing lost or damaged tags) and is marked as a reprint.
+     */
+    async recordMrBatch({ from, sheets, replace = false }) {
+      if (role !== 'admin' && role !== 'team') throw err('not-allowed');
+      requirePerson();
+      const run = runFor({ from, sheets });
+      if (run.problem) throw err(run.problem);
+      const repeats = printedOverlap(state.mrBatches, run.from, run.to);
+      if (repeats && !replace) throw err('mr-repeats');
+      const id = store.newId('mrBatches');
+      await store.setDoc(`mrBatches/${id}`, {
+        from: run.from, to: run.to, prefix: MR_PREFIX, sheets: run.sheets, at: iso(), by: me.userId, reprint: repeats > 0,
+      });
+      return { id, ...run, repeats };
+    },
     async saveSettings(patch) {
       if (await store.getDoc('settings/app')) await store.updateDoc('settings/app', patch);
       else await store.setDoc('settings/app', patch);
@@ -540,6 +561,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (snap.hours) await store.setDoc('settings/hours', snap.hours);
       // Backups from before machine down time have none: keep the current down time.
       if (snap.downtime) await store.setDoc('settings/downtime', snap.downtime);
+      // MR tag print runs are added back but never removed: a run printed after the backup is still on tags in the lab,
+      // so its numbers must not be handed out again.
+      for (const { id, ...b } of snap.mrBatches || []) if (!s.mrBatches.some((x) => x.id === id)) await store.setDoc(`mrBatches/${id}`, b);
       // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:
       // keep the current ones (otherwise the header would say no backup has run yet).
       const cur = state.settings || {};

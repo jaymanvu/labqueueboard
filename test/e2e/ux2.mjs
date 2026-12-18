@@ -1,7 +1,7 @@
 import { me, openCard, openCol, labSetup, wholeBoard } from './menus.mjs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
-// Usability pass 2 (1.3.0): the new technician rights and the calendar, tried on a tablet.
+// Usability pass 2 (1.4.0): the new technician rights and the calendar, tried on a tablet.
 const doc = (page, p) => page.evaluate((x) => window.__fake.doc(x), p);
 const text = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
 async function until(fn, ok, tries = 50) {

@@ -9,6 +9,7 @@ import { connectionBanner } from './banner.js';
 import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
+import { mrTagsDialog, openMrTags } from './mrTags.js';
 import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
@@ -231,6 +232,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
       })}${menuList(ctx, 'me', [
         { info: html`Using this PC: <strong>${me_.label}</strong>`, icon: ico('user', 14) },
         'sep',
+        { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); draw(); } },
+        'sep',
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },
         { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
       ], { cls: 'me-menu', label: 'This PC' })}</span>
@@ -295,7 +298,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         <div class="meta">${statusLabel(t)}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}</div></div>
       <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
 
-  // Whole board (1.3.0): the same board the lead works on (Start / Pause, Assign, Move, drag and drop, Mark down now),
+  // Whole board (1.4.0): the same board the lead works on (Start / Pause, Assign, Move, drag and drop, Mark down now),
   // then the Task List, so a technician can run the queue from a shared tablet.
   const wholeBoard = html`<section class="whole team-board" data-board>${boardView(ctx)}</section>
   <section class="panel whole" data-team-tasklist>
@@ -341,5 +344,6 @@ export function teamView(ctx, { previewAs = null } = {}) {
     ${preview ? nothing : addedNote(ctx)}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
+    ${ui.mrTags && me && !preview ? mrTagsDialog(ctx) : nothing}
   </div>`;
 }

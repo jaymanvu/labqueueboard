@@ -50,7 +50,7 @@ export function splitDone(items, { isDone, idOf, placed = {} }) {
  */
 /**
  * Who runs the queue: adds and changes tasks, assigns, reorders, moves, starts, pauses and completes any of them. The admin,
- * and since 1.3.0 a team member who has chosen their name (every change is logged under it). Setup (jobs library, people,
+ * and since 1.4.0 a team member who has chosen their name (every change is logged under it). Setup (jobs library, people,
  * lab hours, planned down time, settings) stays with the admin.
  */
 export function canRunQueue({ role, me }) {

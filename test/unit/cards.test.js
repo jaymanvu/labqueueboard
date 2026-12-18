@@ -49,7 +49,7 @@ test('dueFirst: overdue, then due today, else queue order; a completion never mo
   assert.deepEqual(dueFirst(items, '2026-12-08', (x) => x.t).map((x) => x.t.id), ['c', 'e', 'b', 'a', 'd']);
 });
 
-test('canEditField (1.3.0): the admin and any team member under their name edit every field; TV and no name never', () => {
+test('canEditField (1.4.0): the admin and any team member under their name edit every field; TV and no name never', () => {
   const byAdmin = { machine: TASK_LIST, assignee: 'alex', createdBy: 'lead' };
   const own = { machine: TASK_LIST, assignee: 'alex', createdBy: 'alex' };
   const machine = { machine: 'CMM', assignee: 'alex', createdBy: 'lead' };
@@ -128,7 +128,7 @@ test('Task List: admin assigns to anyone; a team member adds only for themselves
   assert.equal(team.state.tasks.find((x) => x.id === b).createdBy, 'alex');
 });
 
-test('team members (1.3.0) change any Task List item, but delete only the ones they added', async () => {
+test('team members (1.4.0) change any Task List item, but delete only the ones they added', async () => {
   const { admin, team } = await setup();
   const fromLead = await admin.addTaskListItem({ title: 'Calibrate gauge', assignee: 'alex', dueDate: '2026-12-10' });
   await team.updateCard(fromLead, { description: 'Use block set B' });
@@ -397,7 +397,7 @@ test('Task List items carry a job number: 0000 for odd jobs, a new number adds t
   const b = await admin.addTaskListItem({ title: 'FAI report', jobNumber: '9911', newJobPart: 'Cover', assignee: 'alex' });
   assert.equal(admin.state.tasks.find((t) => t.id === b).jobNumber, '9911');
   assert.equal(admin.state.jobs.get('9911').partName, 'Cover');
-  // Changing it later: the admin or a team member, on any item (1.3.0).
+  // Changing it later: the admin or a team member, on any item (1.4.0).
   await admin.updateCard(a, { jobNumber: '9911' });
   assert.equal(admin.state.tasks.find((t) => t.id === a).jobNumber, '9911');
   await team.updateCard(b, { jobNumber: '0000' });

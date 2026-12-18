@@ -203,7 +203,7 @@ tests['r2 #27: a job that runs over several days is labelled on each day it is w
   for (const zoom of ['hours', 'days']) {
     await page.click(`[data-cal-zoom="${zoom}"]`);
     const blank = await page.$$eval('.cal-block:not(.noest)', (els) => els.filter((e) => e.getBoundingClientRect().width - (parseFloat(e.style.paddingLeft) || 0) >= 50 && !e.querySelector('.cal-job')).length);
-    assert.equal(blank, 0, `${zoom}: every block with 50 px or more (1.3.0: room for the whole job number) showing has a label`);
+    assert.equal(blank, 0, `${zoom}: every block with 50 px or more (1.4.0: room for the whole job number) showing has a label`);
     const repeated = await page.$$eval('[data-lane] .cal-block', (els) => {
       const n = new Map();
       for (const e of els) if (e.querySelector('.cal-job')) n.set(e.dataset.block, (n.get(e.dataset.block) || 0) + 1);
@@ -244,7 +244,7 @@ tests['r2 #14 #27: a team member sees their own jobs outlined and can show only 
   assert.equal(await admin.locator('[data-only-mine], [data-block][data-mine]').count(), 0);
 };
 
-tests['r2 #2: unsaved weekly hours say so and can be discarded; leaving the tab asks first (1.3.0)'] = async ({ open, shot, assert }) => {
+tests['r2 #2: unsaved weekly hours say so and can be discarded; leaving the tab asks first (1.4.0)'] = async ({ open, shot, assert }) => {
   const page = await open({ role: 'admin', seed: 'busy' });
   await page.click('[data-tab="calendar"]');
   const before = await until(page, 'CMM');
@@ -262,7 +262,7 @@ tests['r2 #2: unsaved weekly hours say so and can be discarded; leaving the tab 
   assert.equal(await page.locator('[data-week-unsaved]').count(), 0);
   // Changed again, then left for another tab: back on the Calendar View it shows the saved hours.
   await page.uncheck('[data-week-open="5"]');
-  // Pass 2: closing the drawer keeps the draft (still marked unsaved); 1.3.0: leaving the Calendar View asks, and Discard drops it.
+  // Pass 2: closing the drawer keeps the draft (still marked unsaved); 1.4.0: leaving the Calendar View asks, and Discard drops it.
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-dialog="lab-setup"]', { state: 'detached' });
   await labSetup(page);
@@ -308,7 +308,7 @@ tests['r2 #9: a schedule change that is already over is refused; Remove asks fir
   await page.waitForFunction(() => !document.querySelector('[data-change]'));
 };
 
-tests['1.3.0: closed days are thin strips; Expanded names every short job in a callout joined by a line, never overlapping'] = async ({ open, shot, assert }) => {
+tests['1.4.0: closed days are thin strips; Expanded names every short job in a callout joined by a line, never overlapping'] = async ({ open, shot, assert }) => {
   const page = await open({ role: 'admin', seed: 'busy' });
   await page.click('[data-tab="calendar"]');
   await page.click('[data-cal-zoom="days"]');
@@ -349,7 +349,7 @@ tests['1.3.0: closed days are thin strips; Expanded names every short job in a c
   assert.equal(await page.getAttribute('[data-cal-expanded]', 'aria-pressed'), 'true');
 };
 
-tests['1.3.0: no two bars in a lane ever overlap, at every zoom, with or without labels for short jobs'] = async ({ open, assert }) => {
+tests['1.4.0: no two bars in a lane ever overlap, at every zoom, with or without labels for short jobs'] = async ({ open, assert }) => {
   const page = await open({ role: 'admin', seed: 'busy' });
   await page.click('[data-tab="calendar"]');
   // CMM has two jobs running at once in the sample (one already over its estimate): they sit side by side.

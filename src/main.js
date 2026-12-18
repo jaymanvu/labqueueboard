@@ -194,6 +194,8 @@ async function startBoard(probe) {
     tabs: { tasklist: taskListView, calendar: calendarView, jobs: jobsView, history: historyView, stats: statsView, people: peopleView, settings: settingsView },
     backup: null,
     saveFile: (opts) => lab.saveFile(opts),
+    // MR tags: print the sheet or save it as a PDF (electron/main.mjs lays it out in a hidden window).
+    tags: lab.tags || null,
     // File links on cards: Browse, Open and Show in folder (electron/main.mjs checks every path).
     links: lab.links || null,
     listBackups: async () => {
@@ -283,7 +285,7 @@ async function startBoard(probe) {
     if (!before || who) return false;
     // The name timed out: close everything that belonged to that person, so the next person to walk up
     // can't send it under their own name.
-    // Add task too (pass 2, #3): technicians use it since 1.3.0.
+    // Add task too (pass 2, #3): technicians use it since 1.4.0.
     const open = Boolean(ui.card || ui.addItem || (role === 'team' && ui.add));
     putAway = open ? { who: before, card: ui.card, addItem: ui.addItem, add: role === 'team' ? ui.add : null } : null;
     if (role === 'team') ui.add = null;
@@ -355,6 +357,7 @@ async function startBoard(probe) {
     if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
     // The Lab hours & down time drawer over the Calendar View (admin Calendar tab, or the team's Calendar).
     if (ui.cal && ui.cal.setup && !c && ((role === 'admin' && ui.tab === 'calendar') || (role === 'team' && ui.teamCal))) return close(() => closeLabSetup(ui));
+    if (ui.mrTags) return close(() => { ui.mrTags = null; });
     if (ui.add) return close(() => { ui.add = null; });
     if (ui.addItem) return close(() => { putItemAway(ui, app.state.me.userId); });
     if (c) {

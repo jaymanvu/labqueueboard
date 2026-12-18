@@ -210,7 +210,7 @@ export const tests = {
     await page.click('[data-detail-complete]');
     await page.waitForSelector('[data-detail-reopen]');
   },
-  'team member (1.3.0): Open button and Mark complete in the detail panel; rename any item, the lead\'s too': async ({ open, assert }) => {
+  'team member (1.4.0): Open button and Mark complete in the detail panel; rename any item, the lead\'s too': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-my="l1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"]');
