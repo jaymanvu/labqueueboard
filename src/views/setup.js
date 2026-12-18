@@ -27,7 +27,7 @@ export function roleScreen({ onPick, current, onCancel = null, cancelLabel = 'Ba
     <div class="role-opts">
       ${opt('team', 'Team member', 'See my tasks and the board, mark work complete, comment. Shared PCs ask "Who are you?".')}
       ${opt('admin', 'Admin', 'Add and route tasks, manage jobs, people and settings. Unlocked with the admin PIN.')}
-      ${opt('tv', 'TV', 'Full-screen board, no controls. To leave TV mode later: move the mouse or tap the screen, then Exit TV mode (needs the admin PIN). A TV plugged into a PC that people also work on? Use This PC → Open TV window instead.')}
+      ${opt('tv', 'TV', 'Full-screen board, no controls. It starts with Windows, so the TV comes back by itself after a restart. To leave TV mode later: move the mouse or tap the screen, then Exit TV mode (needs the admin PIN). A TV plugged into a PC that people also work on? Use This PC → Open TV window instead.')}
     </div>
     ${onCancel ? html`<div class="actions"><button class="btn" data-cancel-role @click=${onCancel}>${cancelLabel}</button></div>` : nothing}`);
 }
@@ -58,7 +58,11 @@ export function whoScreen({ people, title = 'Who are you?', note, allowAdd, onPi
  * admin screens). onSwitchRole: offer "Use this PC as Team or TV instead" — a role with fewer rights,
  * so it needs no PIN (for a PC that chose Admin by mistake).
  */
-export function pinScreen({ mode, error, message, onSubmit, onCancel, onSwitchRole = null }) {
+/** Said on every PIN prompt (usability pass 1, #1): what to do about a forgotten PIN. */
+const FORGOT_PIN = html`<p class="status-note forgot-pin" data-forgot-pin>Forgot the PIN? Whoever set up the lab can clear it in the shared data folder
+  (see "Forgotten PIN" in the app's README), and the next Admin PC sets a new one.</p>`;
+
+export function pinScreen({ mode, error, message, onSubmit, onCancel, onSwitchRole = null, switchWords = 'Chose Admin by mistake?' }) {
   const submit = (e) => {
     e.preventDefault();
     const f = e.target;
@@ -77,8 +81,9 @@ export function pinScreen({ mode, error, message, onSubmit, onCancel, onSwitchRo
       <div class="actions">${onCancel ? html`<button class="btn" type="button" @click=${onCancel}>Cancel</button>` : nothing}
         <button class="btn primary" type="submit" data-pin-submit>${mode === 'set' ? 'Set PIN' : 'Unlock'}</button></div>
     </form>
-    ${onSwitchRole ? html`<p class="status-note switch-role">Chose Admin by mistake?
-      <button class="link-btn" type="button" data-switch-role @click=${onSwitchRole}>Use this PC as Team or TV instead</button></p>` : nothing}`);
+    ${onSwitchRole ? html`<p class="status-note switch-role">${switchWords}
+      <button class="link-btn" type="button" data-switch-role @click=${onSwitchRole}>Use this PC as Team or TV instead</button></p>` : nothing}
+    ${mode === 'set' ? nothing : FORGOT_PIN}`);
 }
 
 /**
@@ -98,6 +103,7 @@ export function tvExitScreen({ error, onSubmit, onCancel }) {
           <button class="btn primary" type="submit" data-pin-submit>Leave TV mode</button></div>
       </form>
       <p class="tv-pin-note">The board comes back by itself after a minute without typing.</p>
+      <p class="tv-pin-note" data-forgot-pin>Forgot the PIN? Whoever set up the lab can clear it in the shared data folder (see "Forgotten PIN" in the app's README).</p>
     </div></div>`;
 }
 
@@ -109,7 +115,7 @@ export function pcPanel({ config, version, needsPin = false, onRole, onFolder, o
       <p class="status-note">Data folder: <strong>${config.folder || '—'}</strong> · app version ${version || '—'}</p>
       <div class="controls">
         <button class="btn" data-change-role @click=${onRole}>Change how this PC is used${needsPin ? html` <span class="muted">(needs the admin PIN)</span>` : nothing}</button>
-        <button class="btn" data-change-folder @click=${onFolder}>Change data folder…</button>
+        <button class="btn" data-change-folder @click=${onFolder}>Change data folder…${needsPin ? html` <span class="muted">(needs the admin PIN)</span>` : nothing}</button>
       </div>
       ${tvWindow ? html`<div class="tv-window-row" data-tv-window-row>
         ${tvWindow.open

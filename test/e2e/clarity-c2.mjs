@@ -219,8 +219,9 @@ export const tests = {
     const top = await page.$eval('[data-dialog="card"] [name="comment"]', (e) => e.getBoundingClientRect().top);
     assert.ok(top < 768, `the comment box starts on screen (${Math.round(top)} px)`);
     // The empty dates they may now set are one tap away.
-    assert.match(await text(page, '[data-more-fields]'), /Add Needed by, Requested by or Due/);
+    assert.match(await text(page, '[data-more-fields]'), /More: Needed by, Requested by, Due, parts & reason/);
     await page.click('[data-more-fields]');
+    assert.equal(await page.locator('[data-dialog="card"] [data-change-work]').count(), 1);
     for (const n of ['neededBy', 'requestedBy', 'dueDate']) assert.equal(await page.locator(`[data-dialog="card"] input[name="${n}"]`).count(), 1, n);
   },
   'C2B7 C2B9 C2B10: the TV names a hidden at-risk job, uses whole hours, keeps paused names and Booked until on one line': async ({ open, shot, assert }) => {

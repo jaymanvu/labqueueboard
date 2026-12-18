@@ -218,7 +218,7 @@ export const tests = {
     assert.equal(await page.evaluate(() => 'openDetails' in document.activeElement.dataset), true, 'focus on Open details');
     assert.deepEqual(await page.$$eval('[data-menu="card:q4"] .mi-label', (els) => els.map((e) => e.textContent.trim())),
       // Clarity round 2 (C2A2): "Start…" — the Atos Q is already running q1, so Start asks first (was 'Start').
-      ['Open details', 'Start…', 'Assign to…', 'Mark urgent', 'Move up', 'Move down', 'Move to top', 'Move to machine…', 'Delete…']);
+      ['Open details', 'Start…', 'Assign to…', 'Mark urgent', 'Move up', 'Move down', 'Move to top (below urgent)', 'Move to machine…', 'Delete…']);
     await shot(page, 'redesign-card-menu');
     // Move to top: above q3 (not above the urgent q2), then the menu stays open.
     await page.click('[data-task="q4"] [data-move-top]');

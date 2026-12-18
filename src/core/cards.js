@@ -69,6 +69,8 @@ export function canEditField(field, task, { role, me }) {
   if (field === 'neededBy' || field === 'requestedBy') return Boolean(task) && !isTaskList(task);
   // Only Task List items have their own title (a machine task shows its job and part).
   if (field === 'title' || field === 'jobNumber') return isTaskList(task);
+  // A machine task's part count and reason can be corrected after it is added (pass 1, #6).
+  if (field === 'parts' || field === 'reason' || field === 'reasonOther') return Boolean(task) && !isTaskList(task);
   return true;
 }
 

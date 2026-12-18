@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { unsafeStatic, html as staticHtml } from 'lit-html/static.js';
-import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, MACHINES, STATUSES, STATUS_LABEL } from '../core/constants.js';
+import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, MACHINES, STATUSES, STATUS_LABEL, OTHER_REASON } from '../core/constants.js';
 import { itemJobInfo } from '../core/jobs.js';
 import { canEditField, canSetProgress, canRunQueue, canDeleteTask, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone, orderQueue } from '../core/tasks.js';
@@ -250,6 +250,10 @@ export function cardDetail(ctx) {
     if (done.done) {
       if (mine && done.by === state.me.userId && t.status !== 'done') actions = html`<button class="btn ghost" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>${ico('undo')} Undo</button>`;
       else if (admin) actions = html`<button class="btn ghost" data-detail-reopen @click=${() => run(app.reopen(t.id))}>${ico('undo')} Reopen</button>`;
+    } else if (admin && !isLead && !t.assignee && state.me.userId && ui.card && !c.skipTake) {
+      // Unassigned work on a technician's tablet: taking it is the first step (pass 1, #2); Start and the rest follow.
+      actions = html`<button class="btn primary" data-take @click=${() => run(app.setAssignee(t.id, state.me.userId))}>${ico('user')} ${isItem ? 'Take this item' : 'Take this job'}</button>
+        <button class="btn ghost" data-take-skip @click=${() => { c.skipTake = true; draw(); }}>Other actions…</button>`;
     } else if (admin) {
       const next = t.status === 'in_progress' ? ['paused', 'Pause', 'pause'] : t.status === 'paused' ? ['in_progress', 'Resume', 'play'] : ['in_progress', 'Start', 'play'];
       // Waiting work: Start is what comes next, so it is the primary button; on running or paused work it is Mark complete (A4).
@@ -307,6 +311,34 @@ export function cardDetail(ctx) {
     ? html`<dt>Machine</dt><dd>${selectField(html`<span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span>`,
       savedSelect({ key: `machine:${t.id}`, stored: t.machine, attrs: 'data-machine', label: `${name}: machine`, onSave: (v, el) => pickMachine(ctx, t, { target: el }), options: MACHINES.map((m) => [m, m]) }))}</dd>`
     : html`<dt>Machine</dt><dd><div class="dd"><span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span></div></dd>`;
+  // Parts, reason and estimate of a machine task: shown, with Change… to correct a typo from Add task (pass 1, #6).
+  const workRow = isItem ? nothing : html`<dt>Work</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${reasonText(t)} · est. ${fmtMinutes(est(t))}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
+      ${can('parts') ? html` <button class="link-btn" data-change-work @click=${() => { c.workEdit = { parts: String(t.parts), reason: t.reason, reasonOther: t.reasonOther || '', est: t.estimateOverrideMin == null ? '' : String(t.estimateOverrideMin), error: null }; draw(); }}>Change…</button>` : nothing}</div>`}</dd>`;
+  function workEditor() {
+    const w = c.workEdit;
+    const set = (k) => (e) => { w[k] = e.target.value; w.error = null; draw(); };
+    const save = async () => {
+      const parts = Number(w.parts);
+      if (!Number.isInteger(parts) || parts <= 0) { w.error = 'Enter how many parts, a whole number above 0.'; draw(); return; }
+      if (w.reason === OTHER_REASON && !w.reasonOther.trim()) { w.error = 'Describe the reason.'; draw(); return; }
+      const estMin = w.est.trim() === '' ? null : Number(w.est);
+      if (estMin !== null && (!Number.isFinite(estMin) || estMin <= 0)) { w.error = 'The estimate is in minutes, above 0 (or blank to work it out from the job).'; draw(); return; }
+      c.workEdit = null;
+      const patch = { parts, reason: w.reason, ...(w.reason === OTHER_REASON ? { reasonOther: w.reasonOther } : {}) };
+      run(app.updateCard(t.id, patch).then(() => (estMin === (t.estimateOverrideMin ?? null) ? null : app.setOverride(t.id, estMin))));
+    };
+    return html`<div class="work-edit" data-work-edit>
+      <div class="controls">
+        <label class="field">Parts<input name="workParts" type="number" min="1" step="1" inputmode="numeric" .value=${w.parts} @input=${set('parts')}></label>
+        <label class="field">Reason<select name="workReason" .value=${w.reason} @change=${set('reason')}>
+          ${[...new Set([...state.reasons, t.reason, OTHER_REASON])].map((r) => html`<option value=${r} ?selected=${r === w.reason}>${r}</option>`)}</select></label>
+        <label class="field">Estimate, min (blank = from the job)<input name="workEst" type="number" min="1" inputmode="numeric" placeholder=${String(est({ ...t, estimateOverrideMin: null }))} .value=${w.est} @input=${set('est')}></label>
+      </div>
+      ${w.reason === OTHER_REASON ? html`<label class="field grow">Describe the reason<input name="workReasonOther" .value=${w.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
+      ${w.error ? html`<p class="form-error" role="alert" data-work-error>${w.error}</p>` : nothing}
+      <div class="controls"><button class="btn small primary" data-save-work @click=${save}>Save</button>
+        <button class="btn small" data-cancel-work @click=${() => { c.workEdit = null; draw(); }}>Cancel</button></div></div>`;
+  }
   const block = f.machines[t.machine] && f.machines[t.machine].blocks ? f.machines[t.machine].blocks.find((b) => b.id === t.id) : null;
   const expected = block && block.end ? block.end : null;
   // Late / At risk gets its own line under the date, so it is never cut short beside it (A3).
@@ -341,6 +373,7 @@ export function cardDetail(ctx) {
     !isItem && can('neededBy') && !t.neededBy ? 'Needed by' : null,
     !isItem && can('requestedBy') && !t.requestedBy ? 'Requested by' : null,
     can('dueDate') && !t.dueDate ? 'Due' : null,
+    !isItem && can('parts') && !c.workEdit ? 'parts & reason' : null,
   ].filter(Boolean) : [];
   const urgentRow = admin ? html`<dt>Urgent</dt><dd><div class="dd"><button class="toggle urgent-btn" role="switch" aria-checked=${t.urgent ? 'true' : 'false'} aria-pressed=${t.urgent ? 'true' : 'false'}
       aria-label=${`Urgent: ${name}`} data-panel-urgent @click=${() => run(app.toggleUrgent(t.id))}></button><span class="dnote">${t.urgent ? 'Goes before the rest of the line' : ''}</span></div></dd>` : nothing;
@@ -455,8 +488,8 @@ export function cardDetail(ctx) {
         ${deleteConfirm}
         ${statusBlock()}
         <div class="block"><dl class="facts dl">
-          ${statusRow}${assignRow}${machineRow}${jobRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${urgentRow}${repeatRow}${completedRow}
-          ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} Add ${hidden.join(', ').replace(/, ([^,]*)$/, ' or $1')}</button></dd>` : nothing}
+          ${statusRow}${assignRow}${machineRow}${hideEmpty && !c.workEdit ? nothing : workRow}${jobRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${urgentRow}${repeatRow}${completedRow}
+          ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} More: ${hidden.join(', ')}</button></dd>` : nothing}
         </dl></div>
 
         ${teamOrder ? html`${commentsBlock()}${descBlock()}${filesBlock()}${activityBlock()}` : html`${descBlock()}${filesBlock()}${activityBlock()}${commentsBlock()}`}

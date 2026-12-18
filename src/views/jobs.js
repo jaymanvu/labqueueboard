@@ -52,8 +52,14 @@ function switchEffect(ctx, job, key, mode, effect) {
   // The long explanation is behind a "?" beside the history figure (A5); the Update action stays in sight below.
   return {
     tip: html`<span class="g-effect-q" data-switch-effect><span class="q q-css" tabindex="0" role="note" aria-label=${text}><span class="tip" role="tooltip">${text}</span></span></span>`,
-    offer: offer ? html`<div class="g-effect status-note"><button class="link-btn" data-adopt-history title=${`Changes the entered time from ${t.minPerPart} to ${effect.suggestMinPerPart} min per part (setup stays as it is)`}
-      @click=${() => run(app.updateJob(job.jobNumber, { [key]: { minPerPart: effect.suggestMinPerPart } }))}>Update entered time to ${effect.suggestMinPerPart} min/part</button></div>` : nothing,
+    // One click used to change the job straight away (pass 1, #10): now it says what changes and asks first.
+    offer: !offer ? nothing : ctx.ui.adopt === `${job.jobNumber}:${key}`
+      ? html`<div class="g-effect confirm" role="alertdialog" aria-label="Change the entered time?" data-adopt-confirm>
+          <span>Change ${job.jobNumber} from ${t.minPerPart} to ${effect.suggestMinPerPart} min a part (setup stays as it is)? Queued work: ${queued || changes(1)}.</span>
+          <span class="menu-confirm-btns"><button class="btn small primary" data-adopt-yes @click=${() => { ctx.ui.adopt = null; run(app.updateJob(job.jobNumber, { [key]: { minPerPart: effect.suggestMinPerPart } })); }}>Change</button>
+            <button class="btn small" data-adopt-no data-confirm-cancel @click=${() => { ctx.ui.adopt = null; ctx.draw(); }}>Cancel</button></span></div>`
+      : html`<div class="g-effect status-note"><button class="link-btn" data-adopt-history title=${`Changes the entered time from ${t.minPerPart} to ${effect.suggestMinPerPart} min per part (setup stays as it is)`}
+      @click=${() => { ctx.ui.adopt = `${job.jobNumber}:${key}`; ctx.draw(); }}>Update entered time to ${effect.suggestMinPerPart} min/part…</button></div>`,
   };
 }
 

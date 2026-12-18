@@ -342,3 +342,23 @@ test('down time goes into backups; restoring an older backup keeps the current d
   assert.ok(parseSnapshot(JSON.stringify({ ...snap, downtime: { list: [{ id: '../x', machine: 'CMM', from: iso(2, 9) }] } })).error);
   assert.ok(parseSnapshot(JSON.stringify({ ...snap, downtime: { list: [{ id: 'x', machine: 'Lathe', from: iso(2, 9) }] } })).error);
 });
+
+test('1.3.0: a machine task\'s parts and reason can be corrected after it is added; a smaller count brings parts done down', async () => {
+  const { admin, alex, store } = await apps();
+  const id = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
+  await admin.setStatus(id, 'in_progress');
+  await alex.setPartsDone(id, 6);
+  await alex.updateCard(id, { parts: 4, reason: 'Re-check' });
+  let t = await store.getDoc(`tasks/${id}`);
+  assert.deepEqual([t.parts, t.reason, t.partsDone], [4, 'Re-check', 4]);
+  await assert.rejects(() => admin.updateCard(id, { parts: 0 }), /bad-parts/);
+  await assert.rejects(() => admin.updateCard(id, { parts: 2.5 }), /bad-parts/);
+  await assert.rejects(() => admin.updateCard(id, { reason: 'Other' }), /bad-reason/);
+  await admin.updateCard(id, { reason: 'Other', reasonOther: ' Supplier query ' });
+  t = await store.getDoc(`tasks/${id}`);
+  assert.deepEqual([t.reason, t.reasonOther], ['Other', 'Supplier query']);
+  await admin.updateCard(id, { reason: 'First article' });
+  assert.equal((await store.getDoc(`tasks/${id}`)).reasonOther, null);
+  const item = await admin.addTaskListItem({ title: 'Report', assignee: 'alex' });
+  await assert.rejects(() => admin.updateCard(item, { parts: 3 }), /not-allowed/, 'Task List items have no parts');
+});

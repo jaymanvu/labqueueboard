@@ -210,6 +210,7 @@ window.lab = {
 window.__fake = {
   fs, downloads, tv, ready, links, notes,
   clickNote: (id) => { if (noteClick) noteClick(id); },
+  config: () => ({ ...config }),
   setMissing: (p) => { links.missing.add(p); },
   denyWrites: (prefix) => { deny = { prefix }; },
   setPresent: (v) => fs.setPresent(v),

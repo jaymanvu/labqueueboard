@@ -235,10 +235,15 @@ export function teamView(ctx, { previewAs = null } = {}) {
       ], { cls: 'me-menu', label: 'This PC' })}</span>
       <button class="tb switch-now" data-switch-now aria-label=${`Not ${me_.label}? Switch person`} @click=${() => ctx.whoSwitch()}><span class="sw-long">Not you? </span>Switch</button>`
     : html`<button class="tb primary who-bar" data-who-switch @click=${ctx.whoSwitch}>${ico('user', 18)} Who are you?</button>
-      <button class="tb" data-open-pc aria-label="This PC" title="This PC" @click=${ctx.openPcMenu}>${ico('pc', 18)}</button>`;
+      <button class="tb" data-open-pc title="This PC: how it is used, notifications, start with Windows" @click=${ctx.openPcMenu}>${ico('pc', 18)} This PC</button>`;
 
+  // Nothing of mine: say what is waiting with nobody on it, and where to take it from (pass 1, #2).
+  const unassigned = live.filter((t) => !t.assignee && t.status !== 'done');
+  const emptyMine = html`<p class="empty" data-empty-mine>Nothing assigned to you right now.${unassigned.length ? html`
+    ${unassigned.length === 1 ? '1 job is' : `${unassigned.length} jobs are`} waiting with nobody assigned.
+    <button class="link-btn" data-see-unassigned @click=${() => { ui.teamView = 'board'; draw(); }}>See the whole board</button> and tap one to take it.` : nothing}</p>`;
   const myTasks = html`<h2 class="sr-only">My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
-    ${!me ? html`<p class="empty" data-need-name>Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
+    ${!me ? html`<p class="empty" data-need-name>Choose who you are to see your tasks.</p>` : mine.length ? nothing : emptyMine}
     ${bySec.now.map((x) => nowCard(x, 'open', 'now'))}
     ${group('attention', 'Needs attention', bySec.attention, bySec.attention.map((x) => row(x, 'open', 'attention')))}
     ${group('next', `Up next · ${bySec.next.length}`, bySec.next, nextShown.map((x) => row(x, 'open', 'next')),

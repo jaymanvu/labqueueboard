@@ -63,8 +63,24 @@ export function showMachine(ui, machine) {
  * Leaving the Calendar View drops what wasn't saved there (a weekly-hours draft, an open Remove question),
  * so a draft never comes back later looking as if it were saved.
  */
+/** The normal weekly hours were changed in the drawer but not saved. */
+export function weekUnsaved(ui, state) {
+  return Boolean(ui.cal && ui.cal.week && !sameWeek(ui.cal.week, state.hours.week));
+}
+
+/**
+ * Leaving the Calendar with unsaved weekly hours (pass 1, #4): instead of dropping them, open the drawer at the hours and
+ * ask Save / Discard / Keep editing; `go` runs once saved or discarded. True when it asked (the caller waits).
+ */
+export function askBeforeLeaving(ui, state, go) {
+  if (!weekUnsaved(ui, state)) return false;
+  openLabSetup(ui, 'hours');
+  ui.cal.askSave = { go };
+  return true;
+}
+
 export function leaveCalendar(ui) {
-  if (ui.cal) Object.assign(ui.cal, { setup: false, week: null, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null, added: null, returnTo: null });
+  if (ui.cal) Object.assign(ui.cal, { setup: false, week: null, weekMsg: null, askSave: null, confirmRemove: null, confirmDown: null, backEdit: null, added: null, returnTo: null });
 }
 
 /**
@@ -96,7 +112,7 @@ export function calendarView(ctx, { me = null } = {}) {
           ${me ? html`<button class="btn small" data-only-mine aria-pressed=${onlyMine ? 'true' : 'false'} @click=${() => { v.onlyMine = !v.onlyMine; draw(); }}>Show only mine</button>` : nothing}
           <button class="btn" data-jump-down data-lab-setup aria-haspopup="dialog" aria-expanded=${v.setup ? 'true' : 'false'}
             title=${admin ? 'Mark a machine down or plan down time; the lab hours, schedule changes and machines that run unattended' : 'Machine down time and the lab hours'}
-            @click=${jump}>${ico('sliders')} Lab hours &amp; down time${nDown ? html`<span class="count-flag" data-down-count>${nDown} down</span>` : nothing}</button>
+            @click=${jump}>${ico('sliders')} Lab hours &amp; down time${nDown ? html`<span class="count-flag" data-down-count>${nDown} down</span>` : nothing}${weekUnsaved(ui, state) ? html`<span class="count-flag unsaved-flag" data-hours-unsaved>unsaved</span>` : nothing}</button>
         </div></div>
       ${timeline(ctx, f, machines, W, now, opts)}
       ${legend(Boolean(me), v.mode === 'all')}
@@ -472,6 +488,19 @@ function labHoursPanel(ctx) {
     run(app.setWeekHours(w).then(() => { v.week = null; v.weekMsg = { bad: false, text: 'Weekly hours saved.' }; draw(); }));
   };
   const discardWeek = () => { v.week = null; v.weekMsg = null; draw(); };
+  // Asked on leaving the Calendar with unsaved hours: save (if they are valid) or discard, then go on.
+  const ask = v.askSave;
+  const askBlock = ask ? html`<div class="confirm ask-save" role="alertdialog" aria-label="Save the new weekly hours?" data-ask-save-week>
+      <span><strong>You changed the normal weekly hours but didn't save them.</strong> Save them before you go?</span>
+      <span class="menu-confirm-btns">
+        <button class="btn small primary" data-ask-save @click=${() => {
+          const w = v.week; const problem = weekProblem(w);
+          if (problem) { v.askSave = null; v.weekMsg = { bad: true, text: problem }; draw(); return; }
+          v.askSave = null;
+          run(app.setWeekHours(w).then(() => { v.week = null; ask.go(); }));
+        }}>Save and continue</button>
+        <button class="btn small" data-ask-discard @click=${() => { v.askSave = null; v.week = null; v.weekMsg = null; ask.go(); }}>Discard changes</button>
+        <button class="btn small ghost" data-ask-keep data-confirm-cancel @click=${() => { v.askSave = null; draw(); }}>Keep editing</button></span></div>` : nothing;
   const a = v.add;
   const setA = (k) => (e) => { a[k] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; a.error = null; draw(); };
   const toggleMachine = (m) => (e) => {
@@ -494,6 +523,7 @@ function labHoursPanel(ctx) {
 
   return html`<section class="block ls-sec" data-lab-hours>
     <div class="bh"><h3>Lab hours</h3>${admin ? nothing : html`<span class="right status-note">Set by the admin</span>`}</div>
+    ${askBlock}
     <div class="hours-grid">
       <div class="hours-week" data-week>
         <h4>Normal weekly hours</h4>

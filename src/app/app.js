@@ -1,4 +1,4 @@
-import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME } from '../core/constants.js';
+import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME, OTHER_REASON } from '../core/constants.js';
 import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate } from '../core/cards.js';
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
@@ -605,10 +605,23 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       const out = {};
       for (const [k, v] of Object.entries(patch)) {
-        if (!['title', 'description', 'dueDate', 'repeat', 'jobNumber', 'neededBy', 'requestedBy'].includes(k)) throw err('bad-field');
+        if (!['title', 'description', 'dueDate', 'repeat', 'jobNumber', 'neededBy', 'requestedBy', 'parts', 'reason', 'reasonOther'].includes(k)) throw err('bad-field');
         if (!canEditField(k, t, { role, me: me.userId })) throw err('not-allowed');
         out[k] = v;
       }
+      if ('parts' in out) {
+        if (!Number.isInteger(out.parts) || out.parts <= 0) throw err('bad-parts');
+        if (out.parts === t.parts) delete out.parts;
+        // Fewer parts than are already recorded done: the done count comes down with it.
+        else if ((t.partsDone || 0) > out.parts) out.partsDone = out.parts;
+      }
+      if ('reason' in out) {
+        out.reason = String(out.reason || '').trim();
+        if (!out.reason) throw err('bad-reason');
+        if (out.reason !== OTHER_REASON) out.reasonOther = null;
+        else if (!String(out.reasonOther ?? t.reasonOther ?? '').trim()) throw err('bad-reason');
+      }
+      if ('reasonOther' in out && out.reasonOther !== null) out.reasonOther = String(out.reasonOther).trim();
       if ('title' in out) {
         out.title = String(out.title || '').trim();
         if (!out.title) throw err('bad-title');

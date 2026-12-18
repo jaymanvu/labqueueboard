@@ -39,7 +39,7 @@ function addedNote(ctx) {
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
-import { leaveCalendar } from './calendar.js';
+import { leaveCalendar, askBeforeLeaving } from './calendar.js';
 import { menuTrigger, menuList } from './menu.js';
 
 /** The five tabs in the header; Job library, People & reasons and Settings are in the "<name> ▾" menu. */
@@ -53,6 +53,7 @@ const filteredPerson = (ui) => (ui.tl && ui.tl.person && ui.tl.person !== 'open'
 /** Go to a tab (leaving the Calendar View drops what wasn't saved there). */
 function goTab(ctx, k) {
   const { ui, draw } = ctx;
+  if (k !== ui.tab && ui.tab === 'calendar' && askBeforeLeaving(ui, ctx.app.state, () => { leaveCalendar(ui); ui.tab = k; draw(); })) { draw(); return; }
   if (k !== ui.tab) leaveCalendar(ui);
   ui.tab = k;
   draw();

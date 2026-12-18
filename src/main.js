@@ -124,11 +124,27 @@ async function chooseFolder(error = null, { fromBoard = false } = {}) {
 
 // fromBoard: opened from a running board (This PC, leaving TV, or "Use this PC as Team or TV instead"
 // on the PIN screen): stop the board so it doesn't draw over this screen, and offer the way back.
+/**
+ * The admin PIN was just typed to change how this PC is used: remembered for a minute across the reload, so choosing
+ * Admin opens unlocked instead of asking for the same PIN again (pass 1, #1). Kept in this window's session only.
+ */
+const PIN_OK_KEY = 'lqb-pin-ok';
+const PIN_OK_MS = 60000;
+function rememberPinOk() { try { sessionStorage.setItem(PIN_OK_KEY, String(Date.now())); } catch { /* no storage: ask again */ } }
+function takePinOk() {
+  try {
+    const t = Number(sessionStorage.getItem(PIN_OK_KEY));
+    sessionStorage.removeItem(PIN_OK_KEY);
+    return Boolean(t) && Date.now() - t < PIN_OK_MS;
+  } catch { return false; }
+}
+
 function chooseRole({ fromBoard = false, cancelLabel } = {}) {
   if (stopBoard) { stopBoard(); stopBoard = null; }
   screen(roleScreen({
     current: config.role,
-    onPick: async (role) => { config = await lab.config.set({ role }); lab.reload(); },
+    // A TV PC starts with Windows, so the wall TV comes back by itself after a power cut or an update (pass 1, #3).
+    onPick: async (role) => { config = await lab.config.set(role === 'tv' ? { role, startWithWindows: true } : { role }); lab.reload(); },
     onCancel: fromBoard ? () => lab.reload() : null, cancelLabel,
   }));
 }
@@ -170,7 +186,7 @@ async function startBoard(probe) {
 
   const ui = {
     timedOut: false, tab: 'board', add: null, toast: null, confirmDelete: null, drag: null,
-    locked: role === 'admin', pinError: null, pcMenu: false, who: false, tvExit: false, view: role,
+    locked: role === 'admin' && !takePinOk(), lockedIdle: false, pinError: null, pcMenu: false, who: false, tvExit: false, view: role,
   };
   let lastActivity = Date.now();
   const ctx = {
@@ -245,7 +261,7 @@ async function startBoard(probe) {
     clearTimeout(tvExitTimer);
     tvExitTimer = ui.tvExit && role === 'tv' ? setTimeout(() => { if (ui.tvExit) closeTvExit(); }, TV_EXIT_IDLE_MS) : null;
   };
-  function closeTvExit() { ui.tvExit = false; ui.pinError = null; armTvExitTimer(); draw(); }
+  function closeTvExit() { ui.tvExit = false; ui.pinThen = null; ui.pinError = null; armTvExitTimer(); draw(); }
   async function leaveRole() {
     if (!app.hasAdminPin()) { if (role === 'tv') await lab.setTvMode(false); chooseRole({ fromBoard: true }); return; }
     ui.tvExit = true; ui.pinError = null; armTvExitTimer(); draw();
@@ -397,13 +413,16 @@ async function startBoard(probe) {
     if (ui.tvExit) {
       const onSubmit = async (pin) => {
         if (await app.checkAdminPin(pin)) {
+          if (ui.pinThen === 'folder') { ui.tvExit = false; ui.pinThen = null; armTvExitTimer(); chooseFolder(null, { fromBoard: true }); return; }
+          rememberPinOk();
           await lab.setTvMode(false);
           ui.tvExit = false; armTvExitTimer(); chooseRole({ fromBoard: true });
         } else { ui.pinError = 'That PIN is not right.'; draw(); }
       };
       if (role === 'tv') return tvExitScreen({ error: ui.pinError, onCancel: closeTvExit, onSubmit });
       return pinScreen({
-        mode: 'unlock', error: ui.pinError, message: 'Changing how this PC is used needs the admin PIN.',
+        mode: 'unlock', error: ui.pinError,
+        message: ui.pinThen === 'folder' ? 'Changing the data folder needs the admin PIN: every lab PC must use the same folder.' : 'Changing how this PC is used needs the admin PIN.',
         onCancel: closeTvExit, onSubmit,
       });
     }
@@ -422,9 +441,12 @@ async function startBoard(probe) {
     }
     if (role === 'admin' && ui.locked) {
       return pinScreen({
-        mode: 'unlock', error: ui.pinError, onSwitchRole: config.person ? null : switchRole,
+        // Always a way to fewer rights (pass 1, #1): a shared tablet left in Admin and locked is not a dead end for the team.
+        mode: 'unlock', error: ui.pinError, onSwitchRole: switchRole,
+        switchWords: config.person ? 'Not the lab lead?' : 'Chose Admin by mistake?',
+        message: ui.lockedIdle ? 'Locked after 30 minutes without use. Enter the admin PIN to carry on.' : null,
         onSubmit: async (pin) => {
-          if (await app.checkAdminPin(pin)) { ui.locked = false; ui.pinError = null; lastActivity = Date.now(); } else ui.pinError = 'That PIN is not right.';
+          if (await app.checkAdminPin(pin)) { ui.locked = false; ui.lockedIdle = false; ui.pinError = null; lastActivity = Date.now(); } else ui.pinError = 'That PIN is not right.';
           draw();
         },
       });
@@ -455,7 +477,12 @@ async function startBoard(probe) {
           ui.pcMenu = false;
           if (role === 'admin') chooseRole({ fromBoard: true }); else leaveRole();
         },
-        onFolder: () => { ui.pcMenu = false; chooseFolder(null, { fromBoard: true }); },
+        // Another folder is another lab: on a team PC it needs the admin PIN, as the role does (pass 1, #8).
+        onFolder: () => {
+          ui.pcMenu = false;
+          if (role !== 'admin' && app.hasAdminPin()) { ui.tvExit = true; ui.pinThen = 'folder'; ui.pinError = null; draw(); return; }
+          chooseFolder(null, { fromBoard: true });
+        },
         tvWindow: lab.tvWindow && role !== 'tv' ? {
           open: tvWindowOpen,
           onOpen: () => { Promise.resolve(lab.tvWindow.open()).catch(() => {}); },
@@ -486,6 +513,14 @@ async function startBoard(probe) {
       flip.hint(id, rect);
       if (kind === 'item' && ui.tl && ui.tl.byDue && from === to) { draw(); return; } // sorted by due date: order is fixed
       const target = kind === 'item' && to === 'open' ? null : to;
+      // Dropped above an urgent job it can't pass (pass 1, #5): it lands below them, and the note says why.
+      const moved = app.state.tasks.find((x) => x.id === id);
+      const before = beforeId ? app.state.tasks.find((x) => x.id === beforeId) : null;
+      if (kind === 'machine' && moved && before && before.urgent && !moved.urgent) {
+        const note = 'Urgent jobs stay first, so it went below them. Mark it urgent to put it ahead.';
+        ui.toast = note;
+        setTimeout(() => { if (ui.toast === note) { ui.toast = null; draw(); } }, 8000);
+      }
       app.dropTask(id, { to: target, beforeId }).then(() => draw(), (e) => {
         if (e && e.code === 'time-missing') { ui.moveTime = { id, machine: to, tpp: '', setup: '', beforeId }; draw(); return; }
         ctx.run(Promise.reject(e));
@@ -566,7 +601,7 @@ async function startBoard(probe) {
   stopBoard = () => { stopped = true; onNoteClick = null; clearTimeout(tvExitTimer); unsubscribe(); timers.forEach(clearInterval); store.stop(); window.removeEventListener('resize', draw); window.removeEventListener('keydown', onEscape, { capture: true }); window.removeEventListener('keydown', onSearchKey); };
   setTimeout(() => { if (!stopped) { ui.timedOut = true; draw(); } }, LOADING_LIMIT_MS);
   timers.push(setInterval(() => {
-    if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) ui.locked = true;
+    if (role === 'admin' && !ui.locked && Date.now() - lastActivity > ADMIN_IDLE_MS) { ui.locked = true; ui.lockedIdle = true; }
     // Nobody is touching the screen: finished cards can move down to "Done today" without moving under a finger.
     if (ui.placed && Object.keys(ui.placed).length && Date.now() - lastActivity >= KEEP_PLACE_IDLE_MS) ui.placed = {};
     draw();

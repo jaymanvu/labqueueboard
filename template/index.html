@@ -480,6 +480,11 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
   .progress-set .btn{min-width:48px;min-height:48px}.progress-set input{min-height:48px}
   .field select,.field input{min-height:48px}
   .qs input{min-height:48px}
+  /* pass 1, #9: the technician's own forms and the name picker are finger-sized too */
+  .check,.switch-row{min-height:48px;align-items:center}
+  .check input[type=checkbox]{width:24px;height:24px}
+  .ib,.icon-x,.dialog .top .icon-btn{min-width:48px;min-height:48px}
+  .q{position:relative}.q::after{content:'';position:absolute;inset:-14px}
 }
 
 /* n3 E7: long names and paths never widen a card or run off it */

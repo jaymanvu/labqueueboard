@@ -244,7 +244,7 @@ tests['r2 #14 #27: a team member sees their own jobs outlined and can show only 
   assert.equal(await admin.locator('[data-only-mine], [data-block][data-mine]').count(), 0);
 };
 
-tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on leaving the tab'] = async ({ open, shot, assert }) => {
+tests['r2 #2: unsaved weekly hours say so and can be discarded; leaving the tab asks first (1.3.0)'] = async ({ open, shot, assert }) => {
   const page = await open({ role: 'admin', seed: 'busy' });
   await page.click('[data-tab="calendar"]');
   const before = await until(page, 'CMM');
@@ -262,7 +262,7 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
   assert.equal(await page.locator('[data-week-unsaved]').count(), 0);
   // Changed again, then left for another tab: back on the Calendar View it shows the saved hours.
   await page.uncheck('[data-week-open="5"]');
-  // Pass 2: closing the drawer keeps the draft (still marked unsaved); leaving the Calendar View drops it.
+  // Pass 2: closing the drawer keeps the draft (still marked unsaved); 1.3.0: leaving the Calendar View asks, and Discard drops it.
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-dialog="lab-setup"]', { state: 'detached' });
   await labSetup(page);
@@ -270,6 +270,8 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
   assert.match(await page.textContent('[data-week-unsaved]'), /Unsaved changes/);
   await closeLabSetup(page);
   await page.click('[data-tab="history"]');
+  await page.click('[data-ask-discard]');
+  await page.waitForSelector('[data-tab="history"][aria-pressed="true"]');
   await page.click('[data-tab="calendar"]');
   await labSetup(page);
   assert.equal(await page.isChecked('[data-week-open="5"]'), true, 'the draft was dropped');

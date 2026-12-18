@@ -9,7 +9,7 @@ import { nameOf, todayIso, shortDate, jobLine, activePeople, statusLabel, doneBy
 import { repeatLabel } from '../core/repeat.js';
 import { closeIcon, ico } from './icons.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
-import { oneFlag } from './board.js';
+import { oneFlag, completeWithUndo, undoNote } from './board.js';
 
 export function newItemForm(state, assignee = '') {
   // The job number starts blank (blank = 0000, odd jobs), so typing never makes "00002238".
@@ -241,7 +241,7 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
   return html`<article class="row item draggable ${ds || ''} ${open ? 'menu-open' : ''}" data-item=${t.id} data-status=${done ? 'done' : t.status}
       data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id} aria-label=${`${t.title}, ${status}`} @keydown=${altMove(ctx, t, movable)}>
     <span class="grip" title="Drag to move or reassign" aria-hidden="true">${ico('grip')}</span>
-    <button class="tick" data-item-complete aria-label=${`Mark ${t.title} complete`} title="Mark complete" @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check', 14)}</button>
+    <button class="tick" data-item-complete aria-label=${`Mark ${t.title} complete`} title="Mark complete" @click=${() => completeWithUndo(ctx, t)}>${ico('check', 14)}</button>
     <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${t.title}</button>${app.isUnread(t.id) && !done ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing}</div>
       <div class="meta tags">${odd ? html`<span class="sr-only" data-item-job>${jobLine(state, t)}${bits.length ? ' · ' : ''}</span>` : nothing}${bits.map((b, i) => (i ? dot(b) : b))}${bits.length || !odd ? nothing : t.description ? html`<span class="desc-preview">${t.description.split('\n')[0]}</span>` : t.dueDate ? nothing : html`<span>No due date</span>`}</div></div>
     <div class="rside">${working ? html`<span class="state-word ${t.status === 'in_progress' ? 'run' : ''}"><span class="dot ${t.status === 'in_progress' ? 'run' : 'hollow'}" aria-hidden="true"></span>${status}</span>` : nothing}
@@ -267,7 +267,7 @@ export function taskListView(ctx) {
     ? [...list].sort((a, b) => (a.dueDate || '9999') .localeCompare(b.dueDate || '9999'))
     : orderQueue(list, TASK_LIST));
   const overdueAll = items.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length;
-  return html`<section class="screen tl-page" data-task-list>
+  return html`${undoNote(ctx)}<section class="screen tl-page" data-task-list>
     <div class="screen-head"><div><h2>Task List</h2>
       <p class="screen-sub">${items.length} to do${overdueAll ? html` · <span class="t-late">${overdueAll} overdue</span>` : nothing}${finished.length ? ` · ${finished.length} done, moving to History overnight` : ''}</p></div>
       <div class="filter-bar" role="group" aria-label="Show">

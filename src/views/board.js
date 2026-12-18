@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB } from '../core/constants.js';
+import { TASK_LIST, MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB } from '../core/constants.js';
 import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
@@ -118,15 +118,15 @@ function topOfGroup(q, t) {
  */
 export function completeWithUndo(ctx, t) {
   const { app, ui, run, draw } = ctx;
-  const note = { id: t.id, machine: t.machine, title: titleOf(app.state, t), prev: t.status };
+  const note = { id: t.id, machine: t.machine, title: t.machine === TASK_LIST ? t.title : titleOf(app.state, t), prev: t.status };
   ui.undoDone = note;
   run(app.setStatus(t.id, 'done'));
   clearTimeout(completeWithUndo.timer);
   completeWithUndo.timer = setTimeout(() => { if (ui.undoDone === note) { ui.undoDone = null; draw(); } }, 10000);
 }
 
-/** The "2238 · Gear marked complete · Undo · Done today" note after Mark complete on the board. */
-function undoNote(ctx) {
+/** The "2238 · Gear marked complete · Undo · Done today" note after Mark complete on the board (and on the Task List). */
+export function undoNote(ctx) {
   const { app, ui, run, draw } = ctx;
   const n = ui.undoDone;
   if (!n) return nothing;
@@ -138,7 +138,7 @@ function undoNote(ctx) {
   };
   return html`<div class="toast undo-toast" role="status" data-undo-toast><span><strong>${n.title}</strong> marked complete</span>
     <button class="link-btn" data-undo-complete @click=${() => { ui.undoDone = null; run(app.setStatus(n.id, n.prev || 'waiting')); }}>Undo</button>
-    <button class="link-btn" data-show-done @click=${showDone}>Done today</button>
+    ${n.machine === TASK_LIST ? nothing : html`<button class="link-btn" data-show-done @click=${showDone}>Done today</button>`}
     <button class="icon-x" aria-label="Close" data-undo-close @click=${() => { ui.undoDone = null; draw(); }}>×</button></div>`;
 }
 
@@ -179,6 +179,9 @@ function cardMenu(ctx, t, q, name) {
       : [{ label: startWarning(state, t) ? 'Start…' : 'Start', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress',
         onSelect: () => { if (startWarning(state, t)) { ui.card = { id: t.id, confirmStart: true }; } else run(app.setStatus(t.id, 'in_progress')); } }];
   const top = waiting ? topOfGroup(q, t) : null;
+  // Urgent jobs always go first (pass 1, #5): say so where Move up / Move to top stop, instead of only greying them out.
+  const urgentAbove = waiting && !t.urgent && q.some((x) => x.status === 'waiting' && x.urgent);
+  const stuckBelowUrgent = urgentAbove && !canMove(q, t.machine, t.id, -1);
   const extra = confirming ? html`<div class="menu-confirm confirm" role="alertdialog" aria-label=${`Delete ${name}?`} data-confirm-id=${`delete-${t.id}`} data-return-to="data-delete">
       <span>Delete this task?</span>
       <span class="menu-confirm-btns"><button class="btn small danger" data-confirm-delete @click=${(e) => { e.stopPropagation(); ui.confirmDelete = null; ui.menu = null; run(app.deleteTask(t.id)); }}>Delete task</button>
@@ -194,7 +197,8 @@ function cardMenu(ctx, t, q, name) {
     ...(waiting ? [
       { label: 'Move up', icon: ico('arrow'), attr: 'data-up', aria: `Move ${name} up`, sub: 'Alt ↑', keepOpen: true, disabled: !canMove(q, t.machine, t.id, -1), onSelect: () => run(app.move(t.id, -1)) },
       { label: 'Move down', icon: ico('down'), attr: 'data-down', aria: `Move ${name} down`, sub: 'Alt ↓', keepOpen: true, disabled: !canMove(q, t.machine, t.id, 1), onSelect: () => run(app.move(t.id, 1)) },
-      { label: 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
+      { label: urgentAbove ? 'Move to top (below urgent)' : 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
+      stuckBelowUrgent ? { info: 'Urgent jobs stay first. Mark this urgent to put it ahead of them.' } : null,
     ] : []),
     { label: 'Move to machine…', icon: ico('move'), attr: 'data-machine-menu', sub: t.machine, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'machine') },
     // Deleting: the lead, or the team member who added the task (1.3.0).
