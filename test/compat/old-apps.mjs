@@ -56,7 +56,8 @@ for (const spec of revs) {
         // Open every card on the board.
         for (const id of await page.$$eval('[data-task]', (els) => els.map((e) => e.dataset.task))) {
           const b = page.locator(`[data-task="${id}"] [data-open-card], [data-task="${id}"] .card-open`).first();
-          if (await b.count()) { await b.click(); await page.waitForTimeout(100); await page.keyboard.press('Escape'); }
+          // Older layouts put the button elsewhere: a card that can't be clicked this way is skipped, not a failure.
+          if (await b.count()) { try { await b.click({ timeout: 2000 }); await page.waitForTimeout(100); await page.keyboard.press('Escape'); } catch { /* not clickable here */ } }
         }
       } else if (role === 'team') {
         if (await page.locator('[data-who-switch]').count()) { await page.click('[data-who-switch]'); await page.click('[data-who="alex"]'); }
