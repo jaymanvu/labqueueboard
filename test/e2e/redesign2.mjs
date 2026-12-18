@@ -119,7 +119,7 @@ export const tests = {
     await page.mouse.click(40, 500);
     await page.waitForSelector('[data-dialog="lab-setup"]', { state: 'detached' });
   },
-  'Calendar: a column\'s "Plan down time…" opens the drawer on the form; the team sees it read-only': async ({ open, assert }) => {
+  'Calendar: a column\'s "Plan down time…" opens the drawer on the form; the team marks down now but cannot plan or change the hours': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await openCol(page, 'Atos C');
     await page.click('[data-plan-down="Atos C"]');
@@ -129,7 +129,8 @@ export const tests = {
     const team = await open({ role: 'team' });
     await team.click('[data-calendar-view]');
     await labSetup(team);
-    assert.equal(await team.locator('[data-dialog="lab-setup"] input, [data-dialog="lab-setup"] select, [data-add-down], [data-end-down]').count(), 0);
+    assert.equal(await team.locator('[data-dialog="lab-setup"] [data-add-down]').count(), 1, 'Mark down now (1.4.0)');
+    assert.equal(await team.locator('[data-dialog="lab-setup"] [data-down-kind], [data-dialog="lab-setup"] [data-add-change-form], [data-dialog="lab-setup"] [data-remove-down]').count(), 0, 'no planning, hours or removing');
     await team.keyboard.press('Escape');
     await team.waitForSelector('[data-dialog="lab-setup"]', { state: 'detached' });
     assert.equal(await team.locator('[data-calendar]').count(), 1, 'Esc closes only the drawer');

@@ -86,6 +86,15 @@ button{cursor:pointer}
 .tv-stage .tv{flex-shrink:0;cursor:default}
 /* Leaving TV mode: the PIN asked on the TV itself, dark and large like the board */
 .tv-pin{align-items:center;justify-content:center;cursor:default}
+.tv-controls{position:fixed;right:24px;bottom:24px;z-index:50;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 20px;background:rgba(13,16,22,.92);color:#e8ebf1;border:1px solid rgba(255,255,255,.18);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:16px}
+.tv-controls .btn{min-height:48px;font-size:16px}
+.tv-controls-hint{opacity:.85}
+.team-adds{display:flex;gap:8px;align-items:center;margin-left:auto}
+.team-board{margin-bottom:16px}
+/* A technician's own cards on the shared board: a blue edge, as their rows in My tasks. */
+.team-board .row.mine{box-shadow:inset 4px 0 0 var(--run, #2f6fde)}
+/* The pointer is hidden on the TV; it comes back while the controls are up. */
+body:has(.tv-controls) .tv{cursor:default}
 .tv-pin-card{width:900px;background:var(--col);border-radius:24px;padding:48px 56px;display:flex;flex-direction:column;gap:24px}
 .tv-pin-card h1{font-size:56px}
 .tv-pin-card p{margin:0;font-size:28px;color:var(--muted)}
@@ -349,13 +358,13 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-seg{display:flex;width:auto;grid-template-columns:none}
 .cal-seg button{min-height:40px}
 .cal-frame{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
-.cal-heads{flex:0 0 220px;border-right:1px solid var(--line);background:var(--surface);z-index:1}
+.cal-heads{flex:0 0 150px;border-right:1px solid var(--line);background:var(--surface);z-index:1}
 .cal-corner{border-bottom:1px solid var(--line);background:#F7F8FA}
-.cal-head{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 10px;border-bottom:1px solid #E4E7EB;font-size:13px;overflow:hidden}
-.cal-head strong{font-family:'Space Grotesk',Inter,sans-serif;font-size:16px}
-.cal-until{font-weight:600;color:var(--text);line-height:1.2}
+.cal-head{display:flex;flex-direction:column;justify-content:center;gap:2px;padding:4px 8px;border-bottom:1px solid #E4E7EB;font-size:13px;overflow:hidden}
+.cal-head strong{font-family:'Space Grotesk',Inter,sans-serif;font-size:15px}
+.cal-until{font-weight:600;color:var(--text);line-height:1.2;font-size:12px}
 .nowrap{white-space:nowrap}.cal-until.bad{color:var(--bad)}
-.cal-head .status-note{font-size:12px}
+.cal-head .status-note{font-size:11px}
 .cal-head .down-waiting.bad{color:var(--bad);font-weight:600}.cal-head .down-waiting .link-btn{font-size:12px}
 .noest-note{color:var(--urgent);font-weight:600}
 .cal-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
@@ -370,14 +379,32 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-dnum{font-weight:600}
 .cal-note{font-size:11px;color:var(--warn);font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .cal-lane{position:relative;border-bottom:1px solid #E4E7EB}
-.cal-off{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(135deg,#ECEEF2 0 6px,#E4E7EB 6px 12px)}
+.cal-off{position:absolute;top:0;bottom:0;background:#F1F3F6}
+/* 1.4.0: closed days are a thin plain strip (stripes now only mean a machine is down) */
+.cal-off.closed{background:#E6E9EE}
+.cal-dnum.closed-day{font-size:10px;font-weight:700;color:var(--faint)}
 .cal-block{position:absolute;border:1px solid rgba(20,24,31,.18);border-radius:6px;padding:2px 5px;font:inherit;font-size:12px;text-align:left;overflow:hidden;display:flex;flex-direction:column;justify-content:center;gap:1px;white-space:nowrap;line-height:1.2;color:#3B4350;background:var(--wait-bg)}
 .cal-block:hover,.cal-mark:hover{outline:2px solid var(--accent);z-index:2}
 .cal-block.in_progress{background:var(--run-bg);color:var(--run);border-color:#9DB8EA}
 .cal-block.paused{background:var(--warn-bg);color:var(--warn);border-color:#EBCB80}
 .cal-block.urgent{background:var(--urgent-bg);color:var(--urgent);border-color:#F0A58C}
-.cal-block.waiting{background:#E4E7EB}
+.cal-block.waiting{background:#D3D9E1;border-color:#8E99A8;color:#1F2630}
+/* 1.4.0: bars stand out from the lane, with a gap between neighbours */
+.cal-block{box-shadow:0 1px 2px rgba(20,24,31,.12)}
+.cal-job{font-size:13px}
+.cal-expand[aria-pressed="true"]{background:var(--run-bg);border-color:#3D6FD0;color:var(--run)}
+.cal-leaders{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1}
+.cal-leader{fill:none;stroke:#8E99A8;stroke-width:1.5}
+.cal-leader.in_progress{stroke:#3D6FD0}.cal-leader.paused{stroke:#C99A2E}.cal-leader.urgent{stroke:#D9683F}
+.cal-callout{position:absolute;height:20px;padding:0 8px 0 6px;border:1px solid #C5CCD6;border-left:4px solid #8E99A8;border-radius:5px;background:var(--surface);font:inherit;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2;cursor:pointer;line-height:18px}
+.cal-callout.in_progress{border-left-color:#3D6FD0}.cal-callout.paused{border-left-color:#C99A2E}.cal-callout.urgent{border-left-color:#D9683F}
+.cal-callout.mine{box-shadow:0 0 0 2px var(--accent)}
+.cal-callout.risk{border-color:#E0A030}.cal-callout.risk.late{border-color:#B42318}
+.cal-callout:hover{outline:2px solid var(--accent)}
+@media (pointer: coarse){.cal-callout{height:32px;line-height:30px;font-size:13px}}
 .cal-block.beyond{border-style:dashed}
+/* A bar narrower than its padding would be drawn wider than its time and run into the next one (1.4.0): no padding */
+.cal-block.thin{padding:0;min-width:0}
 .cal-block.noest{width:16px;padding:0;align-items:center;background:var(--surface);border:2px dashed var(--urgent);color:var(--urgent);font-weight:700;z-index:1}
 .cal-job{font-weight:700;overflow:hidden;text-overflow:ellipsis}
 .cal-who{overflow:hidden;text-overflow:ellipsis;opacity:.85}
@@ -410,14 +437,14 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-key{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-top:10px;font-size:13px;color:var(--muted)}
 .cal-key-item{display:inline-flex;align-items:center;gap:6px}
 .cal-key-sep{font-weight:700;color:var(--text)}
-.cal-swatch{display:inline-block;width:18px;height:12px;border-radius:3px;border:1px solid rgba(20,24,31,.18);background:#E4E7EB}
+.cal-swatch{display:inline-block;width:18px;height:12px;border-radius:3px;border:1px solid #8E99A8;background:#D3D9E1}
 .cal-swatch.in_progress{background:var(--run-bg);border:2px solid #3D6FD0}
 .cal-swatch.overrun{background:repeating-linear-gradient(135deg,var(--run-bg) 0 4px,#FFE7B8 4px 8px);border:2px solid #C77700}
 .cal-swatch.paused{background:var(--warn-bg);border-color:#EBCB80}
 .cal-swatch.urgent{background:var(--urgent-bg);border-color:#F0A58C}
 .cal-swatch.noest{background:var(--surface);border:2px dashed var(--urgent)}
 .cal-swatch.mine{background:linear-gradient(var(--accent) 0 4px,var(--surface) 4px);box-shadow:0 0 0 2px var(--accent)}
-.cal-swatch.off{background:repeating-linear-gradient(135deg,#ECEEF2 0 3px,#D5DAE1 3px 6px)}
+.cal-swatch.off{background:#E6E9EE}
 .cal-swatch.mark{background:#DCE4F2;border:0}.cal-swatch.mark.today{background:#F2C85B}.cal-swatch.mark.overdue{background:#B42318}
 .cal-table tr.mine td{background:#E8F0FF}
 .btn[data-only-mine][aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
@@ -433,7 +460,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .tv-until.bad{color:#FFB4A0}
 /* A card waiting for a machine time, shown where it will land */
 .card.pending{border:2px dashed #C77700;background:#FFFBF0}
-@media (max-width:700px){.cal-heads{flex-basis:130px}.cal-head .status-note{display:none}}
+@media (max-width:700px){.cal-heads{flex-basis:112px}.cal-head .status-note{display:none}}
 /* Machine down time, Needed by risk, parts done */
 .chip.atrisk{background:#FFEFCC;color:#6E4300;box-shadow:inset 0 0 0 2px #C77700}.chip.late{background:#B42318;color:#FFFFFF}
 .tv .chip.atrisk{background:transparent;color:#FFD58A;box-shadow:inset 0 0 0 3px #E0A030}.tv .chip.late{background:#B42318;color:#FFFFFF}
@@ -487,7 +514,19 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
   .progress-set .btn{min-width:48px;min-height:48px}.progress-set input{min-height:48px}
   .field select,.field input{min-height:48px}
   .qs input{min-height:48px}
+  /* pass 1, #9: the technician's own forms and the name picker are finger-sized too */
+  .check,.switch-row{min-height:48px;align-items:center}
+  .check input[type=checkbox]{width:24px;height:24px}
+  .ib,.icon-x,.dialog .top .icon-btn{min-width:48px;min-height:48px}
+  .q{position:relative}.q::after{content:'';position:absolute;inset:-14px}
+  /* pass 2, #12: no keyboard on a tablet, so no key hints in the menus */
+  .menu .mi .sub.key{display:none}
+  .menu .mi{min-height:44px}
 }
+.touch-tip{display:none}
+@media (pointer: coarse){.touch-tip{display:block;margin:8px 0 0;font-size:13px;color:var(--muted)}}
+/* pass 2, #13: a menu with no room below opens upward */
+.menu.right.up{top:auto;bottom:calc(100% + 6px)}
 
 /* n3 E7: long names and paths never widen a card or run off it */
 .card .field select,.card-actions select{max-width:190px;text-overflow:ellipsis}
@@ -636,6 +675,11 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .row:hover .grip{display:flex} .row:hover .pos{visibility:hidden}
 .rmain{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
 .row .rmain .card-open.title{font-size:14px}
+/* pass 2, #8: on a narrow column (a tablet) a waiting row's flag moves to the parts line, so the job number keeps its room */
+.admin-board .bcol{container-type:inline-size}
+.flag-low{display:none}
+@container (max-width: 330px){.row .flag-side{display:none}.row .flag-low{display:inline-flex;margin-right:6px;vertical-align:middle}.row .flag-low:empty{display:none}}
+.card-open.split-title{display:flex;min-width:0}.split-title .t-jn{flex:none}.split-title .t-part{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:pre}
 .row .rmain .r1{gap:0;max-width:100%;min-width:0}
 .row .card-open.title::after{content:"";position:absolute;inset:0;border-radius:8px}
 .rside{display:flex;align-items:center;gap:10px;flex-shrink:0;color:var(--muted);font-size:13px;position:relative;z-index:1}
@@ -646,10 +690,10 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .now-card .kebab{margin-right:-6px;opacity:0}
 .now-card:hover .kebab,.now-card:focus-within .kebab,.now-card.menu-open .kebab{opacity:1}
 @media (pointer:coarse){.now-card .kebab{opacity:1}}
-.flag{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;line-height:1.35}
-.flag.late{background:var(--late-soft);color:var(--late-ink)}
-.flag.risk,.flag.due{background:var(--risk-soft);color:var(--risk-ink)}
-.flag.urgent{background:none;color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2)}
+.flag,.flag-look{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;white-space:nowrap;line-height:1.35}
+.flag.late,.flag-look.late{background:var(--late-soft);color:var(--late-ink)}
+.flag.risk,.flag.due,.flag-look.risk,.flag-look.due{background:var(--risk-soft);color:var(--risk-ink)}
+.flag.urgent,.flag-look.urgent{background:none;color:var(--text);box-shadow:inset 0 0 0 1px var(--line-2)}
 .row > .menu,.now-card > .menu{right:8px;top:calc(100% - 8px)}
 .row.menu-open,.now-card.menu-open{z-index:25}
 .card-menu{width:250px}
@@ -916,12 +960,12 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 @media (pointer:coarse){.app-page .cal-seg button,.team-page .cal-seg button{min-height:42px}}
 .count-flag{margin-left:4px;font-size:12px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--late-soft);color:var(--late-ink)}
 .cal .cal-frame{border-color:var(--hair);border-radius:12px}
-.cal .cal-heads{border-right-color:var(--hair);flex-basis:210px}
+.cal .cal-heads{border-right-color:var(--hair);flex-basis:150px}
 .cal .cal-corner,.cal .cal-months,.cal .cal-dates,.cal .cal-hours{background:var(--surface)}
 .cal .cal-corner,.cal .cal-dates,.cal .cal-hours{border-bottom-color:var(--hair)}
-.cal .cal-head{border-bottom-color:var(--hair);padding:6px 12px}
+.cal .cal-head{border-bottom-color:var(--hair);padding:6px 8px}
 .cal .cal-head strong{font-size:15px}
-.cal .cal-until{font-weight:500;font-size:13px}
+.cal .cal-until{font-weight:500;font-size:12px}
 .cal .cal-until.bad{color:var(--late-ink)}
 .cal .cal-lane{border-bottom-color:var(--hair)}
 .cal .cal-month{color:var(--faint-2);font-weight:600;letter-spacing:.06em;font-size:11px;border-left-color:var(--hair)}
@@ -930,18 +974,20 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .cal .cal-date.today .cal-dnum{color:var(--text);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .cal .cal-date.changed{box-shadow:inset 0 2px 0 var(--risk-dot);background:var(--surface)}
 .cal .cal-note{color:var(--risk-ink);font-weight:500}
-.cal .cal-off{background:repeating-linear-gradient(135deg,#F4F5F7 0 6px,#ECEEF2 6px 12px)}
-.cal .cal-block{border:1px solid var(--line-2);border-radius:5px;background:#E9ECF0;color:var(--muted);font-weight:500}
-.cal .cal-block.waiting{background:#E9ECF0}
-.cal .cal-block.in_progress{background:#DCE7FB;color:var(--run);border:1.5px solid var(--accent);font-weight:600}
+.cal .cal-off{background:#F5F6F8}
+.cal .cal-off.closed{background:#ECEEF2}
+/* 1.4.0: bars stand out from the lane (they used to be the lane's own grey) */
+.cal .cal-block{border:1px solid #9AA4B2;border-radius:5px;background:#DAE0E8;color:#232A33;font-weight:600;box-shadow:0 1px 2px rgba(20,24,31,.14)}
+.cal .cal-block.waiting{background:#DAE0E8}
+.cal .cal-block.in_progress{background:#CFDDF8;color:var(--run);border:2px solid var(--accent);font-weight:700}
 .cal .cal-block.overrun{background:repeating-linear-gradient(135deg,#DCE7FB 0 6px,#C8D8F6 6px 12px);border-color:var(--accent)}
 .cal .cal-block.paused{background:var(--surface);border:1.5px dashed var(--faint-2);color:var(--muted)}
-.cal .cal-block.urgent{background:#E9ECF0;border:1.5px solid var(--ink);color:var(--text)}
+.cal .cal-block.urgent{background:#DAE0E8;border:2px solid var(--ink);color:var(--text)}
 .cal .cal-block.noest{background:var(--surface);border:1.5px dashed var(--faint-2);color:var(--muted)}
 .cal .cal-block.risk{outline:2px solid #E0A030;outline-offset:-1px}
 .cal .cal-block.risk.late{outline-color:#B42318}
 .cal .cal-block:hover,.cal .cal-mark:hover{outline:2px solid var(--ink)}
-.cal .cal-job{font-weight:600}
+.cal .cal-job{font-weight:700}
 .cal .cal-mark{background:#E9ECF0;color:var(--text);font-weight:500}
 .cal .cal-mark.today{background:var(--risk-soft);color:var(--risk-ink)}
 .cal .cal-mark.overdue{background:var(--late-soft);color:var(--late-ink);box-shadow:inset 3px 0 0 var(--late-dot)}
@@ -1271,7 +1317,7 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
   .switch{forced-color-adjust:none;border:1px solid CanvasText}.switch:checked{background:Highlight}
   .tick{border-color:CanvasText}
   .now-card::before,.tcard::before{forced-color-adjust:none;background:CanvasText}
-  .flag{border:1px solid CanvasText}
+  .flag,.flag-look{border:1px solid CanvasText}
   .dot{forced-color-adjust:none;background:CanvasText}
   .toggle[aria-checked="true"]{forced-color-adjust:none;background:Highlight}
 }

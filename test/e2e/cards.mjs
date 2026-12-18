@@ -72,16 +72,14 @@ export const tests = {
     await page.waitForFunction(async () => ((await window.__fake.doc('tasks/l1')).descriptionConflicts || []).length === 0);
     assert.equal(await page.locator('[data-desc-conflict]').count(), 0);
   },
-  'team member: due date set by the admin is read-only; their own item they can change': async ({ open, shot, assert }) => {
+  'team member (1.4.0): changes the due date on any item, the lead\'s too': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' });
     // Redesign: below the running job, Needs attention lists the overdue and due-today items first.
     const mine = await page.$$eval('[data-my-section="attention"] [data-my]', (els) => els.map((e) => e.dataset.my));
     assert.deepEqual(mine.slice(0, 2), ['l1', 'l2'], 'overdue and due-today first');
     await shot(page, 'team-tasklist');
     await page.click('[data-my="l1"] [data-open-card]');
-    assert.equal(await page.locator('[data-dialog="card"] input[name="dueDate"]').count(), 0);
-    assert.match(await page.textContent('[data-due-readonly]'), /1 Dec/);
-    assert.equal(await page.locator('[data-stop-repeat]').count(), 0);
+    assert.equal(await page.inputValue('[data-dialog="card"] input[name="dueDate"]'), '2026-12-01');
     await page.click('[data-close-card]');
     await page.click('[data-my="l2"] [data-open-card]');
     assert.equal(await page.locator('[data-dialog="card"] input[name="dueDate"]').count(), 1);

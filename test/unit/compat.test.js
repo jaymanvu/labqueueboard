@@ -29,7 +29,7 @@ const TODAY = '2026-12-10T09:00:00Z';
 const appVersion = JSON.parse(readFileSync(path.join(dir, '../../../package.json'), 'utf8')).version;
 test('there is a fixture for every release so far, and for this version', () => {
   const have = fixtures.map((f) => f.version);
-  for (const v of ['1.0.0', '1.1.0', '1.2.0', appVersion]) {
+  for (const v of ['1.0.0', '1.1.0', '1.2.0', '1.3.0', appVersion]) {
     assert.ok(have.includes(v), `No fixture for ${v}: when you bump the version, run test/compat/make-all.sh HEAD=${v} (README, "Data format")`);
   }
 });

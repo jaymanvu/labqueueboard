@@ -90,7 +90,7 @@ export const tests = {
     await page.keyboard.press('Escape');
     await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
   },
-  'team: adds a link on their own card; on someone else\'s card can only open them': async ({ open, shot, assert }) => {
+  'team: adds a link on their own card; since 1.4.0 on someone else\'s too': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team', who: 'alex' });
     await page.click('[data-my="q1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"] [data-files]');
@@ -104,15 +104,15 @@ export const tests = {
     await shot(page, 'links-team');
     await page.click('[data-close-card]');
     assert.match(await page.textContent('[data-my="q1"] [data-link-count]'), /1/);
-    // m1 is Priya's: no Add or Remove, but Open works.
+    // m1 is Priya's: since 1.4.0 Alex can add and remove links on it too (covering), and Open works.
     await page.evaluate(() => window.__fake.write('update', 'tasks/m1', { links: { x1: { path: 'S:\\Jobs\\3071\\CAD.step', label: '', addedBy: 'lead', addedAt: '2026-12-02T08:00:00Z' } } }));
     await wholeBoard(page);
-    await page.click('[data-row="m1"] .card-open');
+    await page.click('[data-board] [data-task="m1"] .card-open');
     await page.waitForSelector('[data-dialog="card"] [data-link]');
-    assert.equal(await page.$('[data-link-new]'), null);
+    assert.ok(await page.$('[data-link-new]'));
     await page.click('[data-link-menu]');
     await page.waitForSelector('[data-link-show]');
-    assert.equal(await page.$('[data-link-remove]'), null, 'no Remove in the file menu either');
+    assert.ok(await page.$('[data-link-remove]'), 'Remove in the file menu');
     await page.keyboard.press('Escape');
     await page.click('[data-link-open]');
     await page.waitForFunction(() => window.__fake.links.calls.some((c) => c[0] === 'open'));

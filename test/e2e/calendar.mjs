@@ -202,8 +202,8 @@ tests['r2 #27: a job that runs over several days is labelled on each day it is w
   await page.click('[data-tab="calendar"]');
   for (const zoom of ['hours', 'days']) {
     await page.click(`[data-cal-zoom="${zoom}"]`);
-    const blank = await page.$$eval('.cal-block:not(.noest)', (els) => els.filter((e) => e.getBoundingClientRect().width - (parseFloat(e.style.paddingLeft) || 0) >= 30 && !e.querySelector('.cal-job')).length);
-    assert.equal(blank, 0, `${zoom}: every block with 30 px or more showing has a label`);
+    const blank = await page.$$eval('.cal-block:not(.noest)', (els) => els.filter((e) => e.getBoundingClientRect().width - (parseFloat(e.style.paddingLeft) || 0) >= 50 && !e.querySelector('.cal-job')).length);
+    assert.equal(blank, 0, `${zoom}: every block with 50 px or more (1.4.0: room for the whole job number) showing has a label`);
     const repeated = await page.$$eval('[data-lane] .cal-block', (els) => {
       const n = new Map();
       for (const e of els) if (e.querySelector('.cal-job')) n.set(e.dataset.block, (n.get(e.dataset.block) || 0) + 1);
@@ -244,7 +244,7 @@ tests['r2 #14 #27: a team member sees their own jobs outlined and can show only 
   assert.equal(await admin.locator('[data-only-mine], [data-block][data-mine]').count(), 0);
 };
 
-tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on leaving the tab'] = async ({ open, shot, assert }) => {
+tests['r2 #2: unsaved weekly hours say so and can be discarded; leaving the tab asks first (1.4.0)'] = async ({ open, shot, assert }) => {
   const page = await open({ role: 'admin', seed: 'busy' });
   await page.click('[data-tab="calendar"]');
   const before = await until(page, 'CMM');
@@ -262,7 +262,7 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
   assert.equal(await page.locator('[data-week-unsaved]').count(), 0);
   // Changed again, then left for another tab: back on the Calendar View it shows the saved hours.
   await page.uncheck('[data-week-open="5"]');
-  // Pass 2: closing the drawer keeps the draft (still marked unsaved); leaving the Calendar View drops it.
+  // Pass 2: closing the drawer keeps the draft (still marked unsaved); 1.4.0: leaving the Calendar View asks, and Discard drops it.
   await page.keyboard.press('Escape');
   await page.waitForSelector('[data-dialog="lab-setup"]', { state: 'detached' });
   await labSetup(page);
@@ -270,6 +270,8 @@ tests['r2 #2: unsaved weekly hours say so, can be discarded, and are dropped on 
   assert.match(await page.textContent('[data-week-unsaved]'), /Unsaved changes/);
   await closeLabSetup(page);
   await page.click('[data-tab="history"]');
+  await page.click('[data-ask-discard]');
+  await page.waitForSelector('[data-tab="history"][aria-pressed="true"]');
   await page.click('[data-tab="calendar"]');
   await labSetup(page);
   assert.equal(await page.isChecked('[data-week-open="5"]'), true, 'the draft was dropped');
@@ -304,4 +306,69 @@ tests['r2 #9: a schedule change that is already over is refused; Remove asks fir
   await page.click('[data-remove-change]');
   await page.click('[data-confirm-remove]');
   await page.waitForFunction(() => !document.querySelector('[data-change]'));
+};
+
+tests['1.4.0: closed days are thin strips; Expanded names every short job in a callout joined by a line, never overlapping'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'admin', seed: 'busy' });
+  await page.click('[data-tab="calendar"]');
+  await page.click('[data-cal-zoom="days"]');
+  const w = (d) => page.$eval(`[data-day="${d}"]`, (e) => e.getBoundingClientRect().width);
+  assert.ok(await w('2026-12-05') < 24, 'Saturday is a thin strip');
+  assert.ok(await w('2026-12-07') >= 100, 'Monday keeps its width');
+  assert.equal(await page.locator('[data-callout]').count(), 0, 'no callouts until Expanded');
+  await page.click('[data-cal-expanded]');
+  assert.equal(await page.getAttribute('[data-cal-expanded]', 'aria-pressed'), 'true');
+  // Every block too narrow for its job number has a callout with the job number in it.
+  const res = await page.evaluate(() => {
+    // A job over several days is named on its pieces wide enough for a label; one with no such piece needs a callout.
+    const all = [...document.querySelectorAll('[data-lane] .cal-block:not(.noest)')];
+    const labelled = new Set(all.filter((b) => b.querySelector('.cal-job')).map((b) => b.dataset.block));
+    const unnamed = [...new Set(all.map((b) => b.dataset.block))].filter((id) => !labelled.has(id));
+    const missing = unnamed.filter((id) => !document.querySelector(`[data-callout="${id}"]`));
+    const boxes = [...document.querySelectorAll('[data-callout]')].map((c) => ({ id: c.dataset.callout, lane: c.closest('[data-lane]').dataset.lane, r: c.getBoundingClientRect() }));
+    const overlaps = [];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r; const b = boxes[j].r;
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlaps.push([boxes[i].id, boxes[j].id]);
+    }
+    return { n: boxes.length, missing, overlaps, lines: document.querySelectorAll('.cal-leader').length };
+  });
+  assert.ok(res.n > 5, `callouts: ${res.n}`);
+  assert.deepEqual(res.missing, [], 'every short job has its callout');
+  assert.deepEqual(res.overlaps, [], 'no two callouts overlap');
+  assert.equal(res.lines, res.n, 'one line each');
+  await shot(page, 'calendar-expanded');
+  // A tap on a callout opens that job.
+  const id = await page.getAttribute('[data-callout]', 'data-callout');
+  await page.click(`[data-callout="${id}"]`);
+  await page.waitForSelector('[data-dialog="card"]');
+  await page.keyboard.press('Escape');
+  // Remembered on this PC.
+  await page.click('[data-tab="board"]');
+  await page.click('[data-tab="calendar"]');
+  assert.equal(await page.getAttribute('[data-cal-expanded]', 'aria-pressed'), 'true');
+};
+
+tests['1.4.0: no two bars in a lane ever overlap, at every zoom, with or without labels for short jobs'] = async ({ open, assert }) => {
+  const page = await open({ role: 'admin', seed: 'busy' });
+  await page.click('[data-tab="calendar"]');
+  // CMM has two jobs running at once in the sample (one already over its estimate): they sit side by side.
+  for (const zoom of ['hours', 'days', 'weeks']) {
+    for (const labels of [false, true]) {
+      await page.click(`[data-cal-zoom="${zoom}"]`);
+      const pressed = (await page.getAttribute('[data-cal-expanded]', 'aria-pressed')) === 'true';
+      if (pressed !== labels) await page.click('[data-cal-expanded]');
+      const bad = await page.evaluate(() => {
+        const out = [];
+        for (const lane of document.querySelectorAll('[data-lane]')) {
+          const r = [...lane.querySelectorAll(':scope > .cal-block')].map((b) => ({ id: b.dataset.block, l: b.offsetLeft, r: b.offsetLeft + b.offsetWidth })).sort((a, b) => a.l - b.l);
+          for (let i = 1; i < r.length; i++) if (r[i].l < r[i - 1].r - 0.5) out.push(`${lane.dataset.lane}: ${r[i - 1].id} / ${r[i].id}`);
+        }
+        return out;
+      });
+      assert.deepEqual(bad, [], `${zoom}${labels ? ' with labels' : ''}`);
+    }
+  }
+  // The timeline gets the width: the machine column is narrow.
+  assert.ok(await page.$eval('.cal-heads', (e) => e.getBoundingClientRect().width) <= 152);
 };

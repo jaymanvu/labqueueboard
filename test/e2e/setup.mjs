@@ -53,6 +53,9 @@ export const tests = {
     const page = await open({ role: 'team' });
     await me(page, '[data-open-pc]');
     await page.click('[data-change-folder]');
+    // 1.4.0 (pass 1, #8): on a team PC another folder needs the admin PIN, as the role does.
+    await page.fill('input[name="pin"]', '1234');
+    await page.click('[data-pin-submit]');
     await page.waitForSelector('[data-pick-folder]');
     await page.waitForTimeout(500);
     assert.equal(await page.locator('[data-pc-menu]').count(), 0);
@@ -76,15 +79,15 @@ export const tests = {
     await page.waitForSelector('[data-who-switch]');
     assert.equal((await page.evaluate(() => window.lab.config.get())).role, 'team');
   },
-  '#27 a working admin PC (name chosen) has no role switch on its start-up or lock screen': async ({ open, assert }) => {
+  '#27 (1.4.0) a working admin PC (name chosen) offers Team or TV to someone who isn\'t the lab lead, on its start-up and lock screens': async ({ open, assert }) => {
     const page = await open({ role: 'admin', noUnlock: '1' });
     await page.waitForSelector('input[name="pin"]');
-    assert.equal(await page.locator('[data-switch-role]').count(), 0, 'start-up unlock');
+    assert.match(await page.textContent('.switch-role'), /Not the lab lead\?/, 'start-up unlock');
     await page.fill('input[name="pin"]', '1234');
     await page.click('[data-pin-submit]');
     await me(page, '[data-lock]');
     await page.waitForSelector('input[name="pin"]');
-    assert.equal(await page.locator('[data-switch-role]').count(), 0, 'idle / Lock screen');
+    assert.match(await page.textContent('.switch-role'), /Not the lab lead\?/, 'idle / Lock screen');
   },
   '#31 team PC: changing how the PC is used says it needs the admin PIN, and the role screen stays up': async ({ open, assert }) => {
     const page = await open({ role: 'team' });

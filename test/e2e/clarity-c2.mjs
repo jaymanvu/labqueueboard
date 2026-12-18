@@ -20,8 +20,8 @@ export const tests = {
     const team = await open({ role: 'team' });
     await wholeBoard(team);
     assert.equal(await team.locator('[data-board] .flag[data-big-over], [data-board] [data-big-over]:not([data-left])').count(), 0, 'no Over chip on the whole board');
-    assert.ok(await team.$eval('[data-board] [data-row="q1"] [data-left]', (e) => e.classList.contains('bigover')));
-    assert.ok(!(await team.$eval('[data-board] [data-row="m5"] [data-left]', (e) => e.classList.contains('bigover'))));
+    assert.ok(await team.$eval('[data-board] [data-task="q1"] [data-left]', (e) => e.classList.contains('bigover')));
+    assert.ok(!(await team.$eval('[data-board] [data-task="m5"] [data-left]', (e) => e.classList.contains('bigover'))));
   },
   'C2A2: Start on a busy machine or a job not first in line is the quiet button and asks first, naming both': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
@@ -210,15 +210,19 @@ export const tests = {
     assert.ok((await doc(page, 'seen/alex')).tasks.q3, 'seen by Alex');
     assert.equal(await doc(page, 'seen/sam'), null, 'not by anyone else');
   },
-  'C2B6: a technician\'s drawer leaves out empty read-only fields and the long help line': async ({ open, assert }) => {
+  'C2B6 (1.4.0): a technician\'s drawer has no long help line, and Comments start on screen': async ({ open, assert }) => {
     const page = await open({ role: 'team' }, { width: 1024, height: 768 });
     await page.click('[data-my="q1"] [data-open-details]');
     const body = await text(page, '[data-dialog="card"]');
-    assert.doesNotMatch(body, /Needed by|Requested by|Not recorded yet/);
+    assert.doesNotMatch(body, /Not recorded yet/);
     // Comments come straight after the fields for a team member, so the comment box starts on screen.
     const top = await page.$eval('[data-dialog="card"] [name="comment"]', (e) => e.getBoundingClientRect().top);
     assert.ok(top < 768, `the comment box starts on screen (${Math.round(top)} px)`);
-    assert.equal(await page.locator('[data-dialog="card"] [data-desc]').count(), 0, 'no empty description they cannot change');
+    // The empty dates they may now set are one tap away.
+    assert.match(await text(page, '[data-more-fields]'), /More: Needed by, Requested by, Due, parts & reason/);
+    await page.click('[data-more-fields]');
+    assert.equal(await page.locator('[data-dialog="card"] [data-change-work]').count(), 1);
+    for (const n of ['neededBy', 'requestedBy', 'dueDate']) assert.equal(await page.locator(`[data-dialog="card"] input[name="${n}"]`).count(), 1, n);
   },
   'C2B7 C2B9 C2B10: the TV names a hidden at-risk job, uses whole hours, keeps paused names and Booked until on one line': async ({ open, shot, assert }) => {
     const page = await open({ role: 'tv', seed: 'busy' }, { width: 1366, height: 768 });

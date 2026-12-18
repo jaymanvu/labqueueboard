@@ -61,7 +61,8 @@ test('#1 #18 the repeat can be set, changed and turned off after an item is made
   assert.equal(task(admin, plain).seriesId, plain, 'a new series starts at this item');
   await admin.updateCard(plain, { repeat: { every: 6, unit: 'months', from: 'due' } });
   assert.deepEqual(task(admin, plain).repeat, { every: 6, unit: 'months', from: 'due', anchor: '2026-12-10' });
-  await assert.rejects(() => team.updateCard(plain, { repeat: null }), /not-allowed/, 'the lead set it: the assignee comments instead');
+  await team.updateCard(plain, { repeat: { every: 90, unit: 'days', from: 'completion' } }); // 1.4.0: team members change any item
+  assert.equal(task(team, plain).repeat.every, 90);
   const own = await team.addTaskListItem({ title: 'Weekly clean', assignee: 'alex', repeat: { every: 1, unit: 'weeks', from: 'completion' } });
   await team.updateCard(own, { repeat: { every: 2, unit: 'weeks', from: 'completion' } });
   assert.equal(task(team, own).repeat.every, 2);

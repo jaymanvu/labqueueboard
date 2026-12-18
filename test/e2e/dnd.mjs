@@ -210,12 +210,13 @@ export const tests = {
     await page.click('[data-detail-complete]');
     await page.waitForSelector('[data-detail-reopen]');
   },
-  'team member: Open button and Mark complete in the detail panel; rename only their own items': async ({ open, assert }) => {
+  'team member (1.4.0): Open button and Mark complete in the detail panel; rename any item, the lead\'s too': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-my="l1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"]');
-    assert.equal(await page.locator('[data-dialog="card"] [data-panel-menu]').count(), 0, 'item from the lead: no rename (nothing in a "⋯" menu)');
-    assert.equal(await page.locator('[data-rename]').count(), 0);
+    await panel(page, '[data-rename]');
+    await page.waitForSelector('[data-dialog="card"] input[name="title"]');
+    await page.keyboard.press('Escape');
     await page.click('[data-close-card]');
     await page.click('[data-my="l2"] [data-open-details]');
     await panel(page, '[data-rename]');

@@ -53,7 +53,7 @@ for (const version of versions) {
     const mine = await tablet.textContent('[data-my-tasks]');
     assert.ok(mine.length > 0);
     await wholeBoard(tablet);
-    const whole = await tablet.textContent('[data-board]');
+    const whole = `${await tablet.textContent('[data-board]')} ${await tablet.textContent('[data-team-tasklist]')}`;
     for (const t of board) assert.ok(whole.includes(t.jobNumber), `${t.jobNumber} on the whole board`);
     for (const t of items) assert.ok(whole.includes(t.title), `${t.title} on the whole board`);
     const tv = await open({ role: 'tv', fixture: version });

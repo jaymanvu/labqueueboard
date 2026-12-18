@@ -175,7 +175,9 @@ export function addTaskDialog(ctx) {
       ui.added = { id, machine: f.machine, at: Date.now() };
     } catch (e) {
       f.busy = false;
-      f.saveError = saveErrorWords(e);
+      // No name on this PC (pass 2, #3): ask for it, keeping the form, instead of "(no-person)".
+      if (e && e.code === 'no-person') ui.who = 'to-save';
+      else f.saveError = saveErrorWords(e);
     }
     draw();
   }

@@ -135,12 +135,12 @@ async function setup() {
 }
 const taskIn = (app, id) => app.state.tasks.find((t) => t.id === id);
 
-test('canEditLinks: admin any card; team member only on cards assigned to them; TV never', () => {
+test('canEditLinks (1.4.0): the admin or any team member under their name, on any card; TV never', () => {
   const t = { assignee: 'alex' };
   assert.equal(canEditLinks(t, { role: 'admin', me: 'lead' }), true);
   assert.equal(canEditLinks({ assignee: null }, { role: 'admin', me: 'lead' }), true);
   assert.equal(canEditLinks(t, { role: 'team', me: 'alex' }), true);
-  assert.equal(canEditLinks(t, { role: 'team', me: 'sam' }), false);
+  assert.equal(canEditLinks(t, { role: 'team', me: 'sam' }), true);
   assert.equal(canEditLinks(t, { role: 'team', me: null }), false);
   assert.equal(canEditLinks(t, { role: 'tv', me: 'alex' }), false);
 });
@@ -152,7 +152,7 @@ test('addLink / removeLink: who may, what is stored, duplicates and bad paths re
   let links = linkList(taskIn(admin, id));
   assert.deepEqual(links, [{ id: l1, path: 'S:\\Jobs\\2238\\GOM report.pdf', label: 'GOM report', addedBy: 'lead', addedAt: '2026-12-02T09:00:00.000Z' }]);
   const l2 = await alex.addLink(id, { path: '\\\\server\\cad\\2238' });
-  await assert.rejects(() => sam.addLink(id, { path: 'S:\\x.pdf' }), /not-yours/);
+  await assert.rejects(() => tv.addLink(id, { path: 'S:\\x.pdf' }), /no-person|not-allowed/);
   await assert.rejects(() => tv.addLink(id, { path: 'S:\\x.pdf' }), /no-person|not-allowed/);
   await assert.rejects(() => admin.addLink(id, { path: 's:/jobs/2238/gom report.pdf' }), /link-exists/);
   await assert.rejects(() => admin.addLink(id, { path: 'https://example.com' }), /bad-path/);
@@ -160,8 +160,7 @@ test('addLink / removeLink: who may, what is stored, duplicates and bad paths re
   await assert.rejects(() => admin.addLink(id, { path: 'S:\\setup.exe' }), /runnable-link/);
   links = linkList(taskIn(admin, id));
   assert.deepEqual(links.map((l) => l.id), [l1, l2]);
-  await assert.rejects(() => sam.removeLink(id, l1), /not-yours/);
-  await alex.removeLink(id, l1);
+  await sam.removeLink(id, l1);
   assert.deepEqual(linkList(taskIn(admin, id)).map((l) => l.id), [l2]);
   await admin.removeLink(id, l2);
   assert.deepEqual(linkList(taskIn(admin, id)), []);

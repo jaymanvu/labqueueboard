@@ -13,6 +13,9 @@ import { mrTagsDialog, openMrTags } from './mrTags.js';
 import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
+import { boardView } from './board.js';
+import { addTaskDialog, newAddForm } from './addTask.js';
+import { addedNote } from './admin.js';
 import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
 import { downSoon, downAhead, downText, plannedText } from '../core/downtime.js';
@@ -221,7 +224,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
       <div class="my-rows">${rows}</div>${more}</section>` : nothing);
 
   const calButton = html`<button class="tb" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
-    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? html`${ico('right', 18)} Back to my tasks` : html`${ico('cal', 18)} Calendar`}</button>`;
+    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? html`${ico('right', 18)} ${ui.teamView === 'board' ? 'Back to the board' : 'Back to my tasks'}` : html`${ico('cal', 18)} Calendar`}</button>`;
   const meMenu = me_
     ? html`<span class="menu-host">${menuTrigger(ctx, 'me', {
         cls: 'tb me', attr: 'data-me-menu', label: `Using this PC: ${me_.label}. Switch person or this PC`,
@@ -236,10 +239,15 @@ export function teamView(ctx, { previewAs = null } = {}) {
       ], { cls: 'me-menu', label: 'This PC' })}</span>
       <button class="tb switch-now" data-switch-now aria-label=${`Not ${me_.label}? Switch person`} @click=${() => ctx.whoSwitch()}><span class="sw-long">Not you? </span>Switch</button>`
     : html`<button class="tb primary who-bar" data-who-switch @click=${ctx.whoSwitch}>${ico('user', 18)} Who are you?</button>
-      <button class="tb" data-open-pc aria-label="This PC" title="This PC" @click=${ctx.openPcMenu}>${ico('pc', 18)}</button>`;
+      <button class="tb" data-open-pc title="This PC: how it is used, notifications, start with Windows" @click=${ctx.openPcMenu}>${ico('pc', 18)} This PC</button>`;
 
+  // Nothing of mine: say what is waiting with nobody on it, and where to take it from (pass 1, #2).
+  const unassigned = live.filter((t) => !t.assignee && t.status !== 'done');
+  const emptyMine = html`<p class="empty" data-empty-mine>Nothing assigned to you right now.${unassigned.length ? html`
+    ${unassigned.length === 1 ? '1 job is' : `${unassigned.length} jobs are`} waiting with nobody assigned.
+    <button class="link-btn" data-see-unassigned @click=${() => { ui.teamView = 'board'; draw(); }}>See the whole board</button> and tap one to take it.` : nothing}</p>`;
   const myTasks = html`<h2 class="sr-only">My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
-    ${!me ? html`<p class="empty" data-need-name>Choose who you are to see your tasks.</p>` : mine.length ? nothing : html`<p class="empty">Nothing assigned to you right now.</p>`}
+    ${!me ? html`<p class="empty" data-need-name>Choose who you are to see your tasks.</p>` : mine.length ? nothing : emptyMine}
     ${bySec.now.map((x) => nowCard(x, 'open', 'now'))}
     ${group('attention', 'Needs attention', bySec.attention, bySec.attention.map((x) => row(x, 'open', 'attention')))}
     ${group('next', `Up next · ${bySec.next.length}`, bySec.next, nextShown.map((x) => row(x, 'open', 'next')),
@@ -290,8 +298,11 @@ export function teamView(ctx, { previewAs = null } = {}) {
         <div class="meta">${statusLabel(t)}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}</div></div>
       <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
 
-  const wholeBoard = html`<section class="panel whole" data-board>
-    <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
+  // Whole board (1.4.0): the same board the lead works on (Start / Pause, Assign, Move, drag and drop, Mark down now),
+  // then the Task List, so a technician can run the queue from a shared tablet.
+  const wholeBoard = html`<section class="whole team-board" data-board>${boardView(ctx)}</section>
+  <section class="panel whole" data-team-tasklist>
+    <div class="board">${[TASK_LIST].map((m) => {
       const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
       return html`<div class="col mini" data-col=${m}>
         <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
@@ -323,10 +334,14 @@ export function teamView(ctx, { previewAs = null } = {}) {
       <div class="bar2"><div class="seg two team-switch" role="group" aria-label="Show">
           <button data-team-view="mine" aria-pressed=${view === 'mine' ? 'true' : 'false'} @click=${() => { ui.teamView = 'mine'; draw(); }}>My tasks${me ? ` · ${nOpen}` : ''}</button>
           <button data-team-view="board" aria-pressed=${view === 'board' ? 'true' : 'false'} @click=${() => { ui.teamView = 'board'; draw(); }}>Whole board</button></div>
-        ${!preview && me ? html`<button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>` : nothing}</div>
+        ${!preview && me ? html`<span class="team-adds">
+          <button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>
+          <button class="btn primary" data-add @click=${() => { ui.add = newAddForm(state); draw(); }}>${ico('plus', 18)} Add task</button></span>` : nothing}</div>
       ${view === 'board' ? wholeBoard : html`<div class="mine" data-my-tasks>${myTasks}</div>`}
     </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
+    ${ui.add && !preview ? addTaskDialog(ctx) : nothing}
+    ${preview ? nothing : addedNote(ctx)}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
     ${ui.mrTags && me && !preview ? mrTagsDialog(ctx) : nothing}

@@ -1,11 +1,11 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB } from '../core/constants.js';
+import { TASK_LIST, MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB } from '../core/constants.js';
 import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes, progressOf } from '../core/estimate.js';
-import { dueState } from '../core/cards.js';
+import { dueState, canDeleteTask } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
 import { liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
@@ -106,6 +106,19 @@ export function oneFlag(state, t, risk) {
   return nothing;
 }
 
+/**
+ * The same flag drawn on a waiting row's parts line, shown instead of the one on the right when the column is narrow
+ * (pass 2, #8). Only its look: the one on the right keeps the class and data attributes the rest of the app reads.
+ */
+function lowFlag(state, t, risk) {
+  if (risk) return html`<span class="flag-look ${risk.state === 'late' ? 'late' : 'risk'}" title=${riskText(risk)}>${riskLabel(risk)}</span>`;
+  if (t.urgent) return html`<span class="flag-look urgent">Urgent</span>`;
+  const ds = dueState(t, todayIso(), state.completions);
+  if (ds === 'overdue') return html`<span class="flag-look late">Overdue</span>`;
+  if (ds === 'today') return html`<span class="flag-look due">Due today</span>`;
+  return nothing;
+}
+
 /** The first waiting card of the same urgency above this one (Move to top puts it just above), or null. */
 function topOfGroup(q, t) {
   const same = q.filter((x) => x.status === 'waiting' && Boolean(x.urgent) === Boolean(t.urgent));
@@ -118,15 +131,15 @@ function topOfGroup(q, t) {
  */
 export function completeWithUndo(ctx, t) {
   const { app, ui, run, draw } = ctx;
-  const note = { id: t.id, machine: t.machine, title: titleOf(app.state, t), prev: t.status };
+  const note = { id: t.id, machine: t.machine, title: t.machine === TASK_LIST ? t.title : titleOf(app.state, t), prev: t.status };
   ui.undoDone = note;
   run(app.setStatus(t.id, 'done'));
   clearTimeout(completeWithUndo.timer);
   completeWithUndo.timer = setTimeout(() => { if (ui.undoDone === note) { ui.undoDone = null; draw(); } }, 10000);
 }
 
-/** The "2238 · Gear marked complete · Undo · Done today" note after Mark complete on the board. */
-function undoNote(ctx) {
+/** The "2238 · Gear marked complete · Undo · Done today" note after Mark complete on the board (and on the Task List). */
+export function undoNote(ctx) {
   const { app, ui, run, draw } = ctx;
   const n = ui.undoDone;
   if (!n) return nothing;
@@ -138,7 +151,7 @@ function undoNote(ctx) {
   };
   return html`<div class="toast undo-toast" role="status" data-undo-toast><span><strong>${n.title}</strong> marked complete</span>
     <button class="link-btn" data-undo-complete @click=${() => { ui.undoDone = null; run(app.setStatus(n.id, n.prev || 'waiting')); }}>Undo</button>
-    <button class="link-btn" data-show-done @click=${showDone}>Done today</button>
+    ${n.machine === TASK_LIST ? nothing : html`<button class="link-btn" data-show-done @click=${showDone}>Done today</button>`}
     <button class="icon-x" aria-label="Close" data-undo-close @click=${() => { ui.undoDone = null; draw(); }}>×</button></div>`;
 }
 
@@ -179,6 +192,9 @@ function cardMenu(ctx, t, q, name) {
       : [{ label: startWarning(state, t) ? 'Start…' : 'Start', icon: ico('play'), attr: 'data-menu-status', value: 'in_progress',
         onSelect: () => { if (startWarning(state, t)) { ui.card = { id: t.id, confirmStart: true }; } else run(app.setStatus(t.id, 'in_progress')); } }];
   const top = waiting ? topOfGroup(q, t) : null;
+  // Urgent jobs always go first (pass 1, #5): say so where Move up / Move to top stop, instead of only greying them out.
+  const urgentAbove = waiting && !t.urgent && q.some((x) => x.status === 'waiting' && x.urgent);
+  const stuckBelowUrgent = urgentAbove && !canMove(q, t.machine, t.id, -1);
   const extra = confirming ? html`<div class="menu-confirm confirm" role="alertdialog" aria-label=${`Delete ${name}?`} data-confirm-id=${`delete-${t.id}`} data-return-to="data-delete">
       <span>Delete this task?</span>
       <span class="menu-confirm-btns"><button class="btn small danger" data-confirm-delete @click=${(e) => { e.stopPropagation(); ui.confirmDelete = null; ui.menu = null; run(app.deleteTask(t.id)); }}>Delete task</button>
@@ -194,11 +210,15 @@ function cardMenu(ctx, t, q, name) {
     ...(waiting ? [
       { label: 'Move up', icon: ico('arrow'), attr: 'data-up', aria: `Move ${name} up`, sub: 'Alt ↑', keepOpen: true, disabled: !canMove(q, t.machine, t.id, -1), onSelect: () => run(app.move(t.id, -1)) },
       { label: 'Move down', icon: ico('down'), attr: 'data-down', aria: `Move ${name} down`, sub: 'Alt ↓', keepOpen: true, disabled: !canMove(q, t.machine, t.id, 1), onSelect: () => run(app.move(t.id, 1)) },
-      { label: 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
+      { label: urgentAbove ? 'Move to top (below urgent)' : 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
+      stuckBelowUrgent ? { info: 'Urgent jobs stay first. Mark this urgent to put it ahead of them.' } : null,
     ] : []),
     { label: 'Move to machine…', icon: ico('move'), attr: 'data-machine-menu', sub: t.machine, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'machine') },
-    'sep',
-    { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } },
+    // Deleting: the lead, or the team member who added the task (1.4.0).
+    ...(canDeleteTask(t, { role: app.role, me: state.me.userId }) ? ['sep',
+      { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } }]
+      // Said, not just missing (pass 2, #11).
+      : ['sep', { info: 'Delete: the lab lead, or whoever added it' }]),
   ], { cls: 'card-menu', label: `${name}: actions`, extra });
 }
 
@@ -235,7 +255,7 @@ function nowCard(ctx, t, est, q, now, risk) {
     if (e.target.closest('button, a, input, select, textarea, [data-menu], [role="menu"]')) return;
     ui.card = { id: t.id }; draw();
   };
-  return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''}" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
+  return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
       <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
@@ -271,18 +291,27 @@ export function runState({ running, stopped, left, words, est, estMin = null, la
     <span class="right muted">${sinceWords ? html`<span class="sr-only"> · </span>${sinceWords}` : nothing}<span class="sr-only"> · estimate <span data-est>${est}</span></span></span></div>`;
 }
 
+/** "2238 · Gear" with the job number never cut: only the part name shortens on a narrow column (pass 2, #8). */
+const splitTitle = (name) => {
+  const i = name.indexOf(' · ');
+  return i < 0 ? name : html`<span class="t-jn">${name.slice(0, i)}</span><span class="t-part">${name.slice(i)}</span>`;
+};
+
+/** On a technician's board, their own cards are marked (as My tasks has them); the lead's board marks nothing. */
+const mineOnBoard = (app, t) => app.role === 'team' && Boolean(app.state.me.userId) && t.assignee === app.state.me.userId;
+
 /** A waiting job: one line with its place, job · part, parts · reason, one flag, time and who. */
 function row(ctx, t, est, q, pos, risk) {
   const { app, ui, draw } = ctx;
   const state = app.state;
   const name = titleOf(state, t);
   const src = sourceOf(state, t);
-  return html`<article class="row draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''}" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
+  return html`<article class="row draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
-    <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}</div>
-      <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
-    <div class="rside">${oneFlag(state, t, risk)}<span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
+    <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
+      <div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
+    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
 }
@@ -296,13 +325,15 @@ function pausedLabel(iso, now) {
 
 /** A column's "⋯" menu: Mark down now…, Plan down time…, Open in Calendar, Show only late / at risk. */
 function columnMenu(ctx, m, { down, flagged, only }) {
-  const { ui, draw } = ctx;
+  const { ui, draw, app } = ctx;
   const id = `col:${m}`;
-  const toCal = (fn) => { leaveCalendar(ui); fn(); ui.tab = 'calendar'; draw(); };
+  const lead = app.role === 'admin';
+  // The lead's Calendar is a tab; a team member's opens from the Calendar button in their header.
+  const toCal = (fn) => { leaveCalendar(ui); fn(); if (lead) ui.tab = 'calendar'; else ui.teamCal = true; draw(); };
   return html`${menuTrigger(ctx, id, { attr: 'data-col-menu', value: m, label: `${m}: down time, calendar and filter`, content: ico('kebab') })}
     ${menuList(ctx, id, [
       down ? null : { label: 'Mark down now…', icon: ico('wrench'), attr: 'data-mark-down', value: m, aria: `Mark ${m} down…`, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true })) },
-      { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true, kind: 'planned' })) },
+      lead ? { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true, kind: 'planned' })) } : null,
       { label: 'Open in Calendar', icon: ico('cal'), attr: 'data-open-cal', value: m, onSelect: () => toCal(() => showMachine(ui, m)) },
       'sep',
       { label: 'Show only late / at risk', icon: ico('filter'), attr: 'data-risk-menu', value: m, checked: only, disabled: !flagged, onSelect: () => { ui.riskOnly = only ? null : m; draw(); } },
@@ -330,6 +361,7 @@ export function setupSteps(state) {
 }
 function setupChecklist(ctx, live) {
   const { app, ui, draw, run } = ctx;
+  if (app.role !== 'admin') return nothing; // setting up the lab is the lead's
   const steps = setupSteps(app.state);
   if (live.some((t) => MACHINES.includes(t.machine)) || steps.every((x) => x.done)) return nothing;
   // The Lab hours drawer opened from here goes back to the board when it is closed (C2A3).
@@ -379,7 +411,9 @@ export function boardView(ctx) {
   const mt = ctx.ui.moveTime;
   const moving = mt ? live.find((t) => t.id === mt.id) : null;
   if (moving) revealMoveTime(mt);
-  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}<div class="board admin-board">${MACHINES.map((m) => {
+  // On a touch screen dragging can't be seen (the grip shows on hover): say once how to (pass 2, #12).
+  const touchTip = html`<p class="touch-tip" data-touch-tip>Tip: press and hold a card, then drag it to reorder or move it to another machine. Or use its ⋯ menu.</p>`;
+  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}${touchTip}<div class="board admin-board">${MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const done = doneNow.filter((t) => t.machine === m);
     const shown = q.filter((t) => !moving || t.id !== moving.id).map((t) => ({ t, pending: false }));
@@ -412,7 +446,13 @@ export function boardView(ctx) {
             @click=${() => { ctx.ui.riskOnly = only ? null : m; draw(); }}>${[nLate ? html`<span class="t-late">${nLate} late</span>` : '', nLate && nRisk ? ' · ' : '', nRisk ? html`<span class="t-risk">${nRisk} at risk</span>` : '']}</button>` : nothing}
           <span class="col-menu-host">${columnMenu(ctx, m, { down, flagged: flagged.length > 0, only })}</span></div>
         ${down ? html`<div class="down-strip" data-down=${m}><span class="dot late" aria-hidden="true"></span>${downLine(down, now, 'down-word')}
-            <button class="end" data-end-down=${down.id} @click=${() => run(app.endDowntime(down.id))}>End down time</button></div>` : nothing}
+            ${ctx.ui.confirmEndDown === down.id
+              // Ending down time someone else entered can't be put back from a tablet (pass 2, #6): it asks first.
+              ? html`<span class="confirm end-down-confirm" role="alertdialog" aria-label=${`${m} back up now?`} data-confirm-id=${`end-down-${down.id}`} data-return-to="data-end-down" data-end-down-confirm>
+                  <span>${m} back up now? Down since ${pausedLabel(down.from, now)}${down.by ? ` · marked by ${nameOf(state, down.by)}` : ''}.</span>
+                  <span class="menu-confirm-btns"><button class="btn small primary" data-end-down-yes @click=${() => { ctx.ui.confirmEndDown = null; run(app.endDowntime(down.id)); }}>Back up</button>
+                    <button class="btn small" data-end-down-no data-confirm-cancel @click=${() => { ctx.ui.confirmEndDown = null; draw(); }}>Cancel</button></span></span>`
+              : html`<button class="btn small end" data-end-down=${down.id} @click=${() => { ctx.ui.confirmEndDown = down.id; draw(); }}>End down time…</button>`}</div>` : nothing}
         ${ahead ? html`<div class="down-ahead" data-down-ahead=${m}>${plannedText(ahead, now)}</div>` : nothing}
         ${only ? html`<div class="risk-only status-note" data-risk-only>Showing only late / at risk · <button class="link-btn" data-risk-all @click=${() => { ctx.ui.riskOnly = null; draw(); }}>Show all ${q.length}</button></div>` : nothing}
       </div>

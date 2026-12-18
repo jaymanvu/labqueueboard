@@ -48,19 +48,30 @@ export function splitDone(items, { isDone, idOf, placed = {} }) {
  * Title and job number: Task List items only; the admin, or the assignee on an item they added themselves.
  * Needed by and Requested by: machine tasks only, the admin.
  */
+/**
+ * Who runs the queue: adds and changes tasks, assigns, reorders, moves, starts, pauses and completes any of them. The admin,
+ * and since 1.4.0 a team member who has chosen their name (every change is logged under it). Setup (jobs library, people,
+ * lab hours, planned down time, settings) stays with the admin.
+ */
+export function canRunQueue({ role, me }) {
+  return role === 'admin' || (role === 'team' && Boolean(me));
+}
+
+/** Deleting a task: the admin, or the team member who added it. */
+export function canDeleteTask(task, { role, me }) {
+  if (!task) return false;
+  return role === 'admin' || (role === 'team' && Boolean(me) && task.createdBy === me);
+}
+
 export function canEditField(field, task, { role, me }) {
-  // Needed by and Requested by: machine tasks only, set by the admin.
-  if (field === 'neededBy' || field === 'requestedBy') return role === 'admin' && Boolean(task) && !isTaskList(task);
-  if (field === 'title' || field === 'jobNumber') {
-    // Only Task List items have their own title (a machine task shows its job and part).
-    if (!isTaskList(task)) return false;
-    return role === 'admin' || (role === 'team' && !!me && task.assignee === me && task.createdBy === me);
-  }
-  if (role === 'admin') return true;
-  if (role !== 'team' || !me || !isTaskList(task) || task.assignee !== me) return false;
-  if (field === 'description') return true;
-  if (field === 'dueDate' || field === 'repeat') return task.createdBy === me;
-  return false;
+  if (!canRunQueue({ role, me })) return false;
+  // Needed by and Requested by: machine tasks only.
+  if (field === 'neededBy' || field === 'requestedBy') return Boolean(task) && !isTaskList(task);
+  // Only Task List items have their own title (a machine task shows its job and part).
+  if (field === 'title' || field === 'jobNumber') return isTaskList(task);
+  // A machine task's part count and reason can be corrected after it is added (pass 1, #6).
+  if (field === 'parts' || field === 'reason' || field === 'reasonOther') return Boolean(task) && !isTaskList(task);
+  return true;
 }
 
 /** The range a due date may take (the date picker's min and max). */
@@ -85,6 +96,5 @@ export function validDueDate(v) {
  */
 export function canSetProgress(task, { role, me }) {
   if (!task || isTaskList(task) || task.status !== 'in_progress') return false;
-  if (role === 'admin') return true;
-  return role === 'team' && Boolean(me) && task.assignee === me;
+  return canRunQueue({ role, me });
 }

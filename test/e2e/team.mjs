@@ -21,18 +21,20 @@ export const tests = {
     assert.match(await page.textContent('[data-my="q1"]'), /In progress/);
     assert.ok(!(await page.evaluate(() => window.__fake.doc('completions/alex'))).tasks.q1, 'completion entry cleared');
   },
-  'no controls on other people\'s tasks; own rows highlighted': async ({ open, assert }) => {
+  '1.4.0: the whole board is the working board (a "⋯" on every card); own cards marked': async ({ open, assert }) => {
     const page = await open({ role: 'team', taskList: '0' });
     await wholeBoard(page);
-    assert.equal(await page.locator('[data-board] button:not(.card-open), [data-board] select, [data-board] input').count(), 0);
-    const marked = await page.$$eval('[data-board] [data-mine]', (els) => els.map((e) => e.dataset.row));
+    const cards = await page.locator('[data-board] [data-task]').count();
+    assert.ok(cards > 5);
+    assert.equal(await page.locator('[data-board] [data-task] [data-card-menu]').count(), cards, 'every card has its menu');
+    const marked = await page.$$eval('[data-board] [data-mine]', (els) => els.map((e) => e.dataset.task));
     assert.deepEqual(marked.sort(), ['q1', 'q3']);
     // Redesign: the running job has Mark complete on its card; the waiting one (q3) has it in its panel, where it asks first.
     await myTasks(page);
     assert.equal(await page.locator('[data-my="q1"] [data-complete]').count(), 1);
     assert.equal(await page.locator('[data-my="q3"] [data-complete]').count(), 0);
     await page.click('[data-my="q3"] [data-open-details]');
-    assert.equal(await page.locator('[data-dialog="card"] [data-complete]').count(), 1);
+    assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 1);
   },
   'a refused save shows a message and changes nothing': async ({ open, assert }) => {
     const page = await open({ role: 'team', taskList: '0' });
@@ -97,15 +99,15 @@ export const tests = {
   '#15 #28 with no name chosen, no whole-board row is highlighted as yours': async ({ open, assert }) => {
     const page = await open({ role: 'team', who: '' });
     await wholeBoard(page);
-    assert.ok(await page.locator('[data-board] [data-row]').count() > 5);
-    assert.equal(await page.locator('[data-board] [data-mine], [data-board] .mini-row.mine').count(), 0);
+    assert.ok(await page.locator('[data-board] [data-task]').count() > 5);
+    assert.equal(await page.locator('[data-board] [data-mine], [data-board] .mine, [data-team-tasklist] .mini-row.mine').count(), 0);
   },
   '#16 a tap anywhere on a whole-board row opens the card; rows are at least 44 px tall': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await wholeBoard(page);
-    const heights = await page.$$eval('[data-board] [data-row]', (els) => els.map((e) => e.getBoundingClientRect().height));
+    const heights = await page.$$eval('[data-board] [data-task], [data-team-tasklist] [data-row]', (els) => els.map((e) => e.getBoundingClientRect().height));
     assert.ok(heights.every((h) => h >= 44), `row heights ${heights}`);
-    const row = page.locator('[data-board] [data-row="l3"]');
+    const row = page.locator('[data-team-tasklist] [data-row="l3"]');
     await row.scrollIntoViewIfNeeded();
     const box = await row.boundingBox();
     await page.mouse.click(box.x + box.width - 6, box.y + box.height / 2); // on the name, at the right-hand end
@@ -137,10 +139,10 @@ export const tests = {
     await wholeBoard(page);
     const board = await page.textContent('[data-board]');
     assert.doesNotMatch(board, /in line #|Waiting #/);
-    assert.match(await page.textContent('[data-board] [data-row="q3"]'), /Waiting · 2nd in line/);
-    assert.match(await page.textContent('[data-board] [data-col="Task List"] .col-meta'), /^3 to do$/);
-    assert.match(await page.textContent('[data-board] [data-row="l3"]'), /To do/);
-    const red = await page.$eval('[data-board] [data-row="l1"] [data-row-overdue]', (e) => getComputedStyle(e).color);
+    assert.equal(await page.getAttribute('[data-board] [data-task="q3"] .pos', 'title'), '2nd in line');
+    assert.match(await page.textContent('[data-team-tasklist] [data-col="Task List"] .col-meta'), /^3 to do$/);
+    assert.match(await page.textContent('[data-team-tasklist] [data-row="l3"]'), /To do/);
+    const red = await page.$eval('[data-team-tasklist] [data-row="l1"] [data-row-overdue]', (e) => getComputedStyle(e).color);
     assert.equal(red, 'rgb(138, 28, 12)');
   },
 };
@@ -152,7 +154,7 @@ tests['r2 #17 #20: running work shows the time left or how far over it is; total
   assert.equal(await page.locator('[data-my="q3"] [data-left]').count(), 0, 'waiting work shows only its estimate');
   await wholeBoard(page);
   const team = {};
-  for (const m of ['Atos Q', 'Atos C', 'CMM']) team[m] = (await page.textContent(`[data-board] [data-col="${m}"] .col-meta`)).trim();
+  for (const m of ['Atos Q', 'Atos C', 'CMM']) team[m] = (await page.textContent(`[data-board] [data-col="${m}"] [data-hours]`)).trim();
   assert.equal(team['Atos Q'], '2 h 12 min left'); // r2 #25: was '2.2 h left'
   const admin = await open({ role: 'admin', taskList: '0' });
   for (const m of ['Atos Q', 'Atos C', 'CMM']) assert.equal((await admin.textContent(`[data-col="${m}"] [data-hours]`)).trim(), team[m], m);
@@ -197,7 +199,7 @@ tests['r2 #12 when the shared-PC name resets, the last person\'s open card and c
   assert.equal(await page.locator('[data-dialog]').count(), 0, 'no dialog left open');
   assert.equal(await page.locator('[data-toast]').count(), 0);
   await wholeBoard(page);
-  await page.click('[data-board] [data-row="l1"] .card-open');
+  await page.click('[data-team-tasklist] [data-row="l1"] .card-open');
   await page.waitForSelector('[data-dialog="card"] textarea[name="comment"]');
   assert.equal(await page.inputValue('[data-dialog="card"] textarea[name="comment"]'), '', 'Sam gets an empty comment box');
   await page.keyboard.press('Escape');
