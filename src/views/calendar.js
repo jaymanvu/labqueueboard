@@ -1,6 +1,6 @@
 import { html, svg, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
-import { MACHINES, TASK_LIST, STATUS_LABEL } from '../core/constants.js';
+import { MACHINES, TASK_LIST, STATUS_LABEL, UNASSIGNED } from '../core/constants.js';
 import { fmtIsoDate, fmtMinutes, fmtHour, fmtClock as fmtTime } from '../core/format.js';
 import { isDone } from '../core/tasks.js';
 import { dueState, canRunQueue } from '../core/cards.js';
@@ -441,7 +441,24 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     const band = placed.rows ? placed.rows * rowH + 10 : 0;
     return { m, fm, blocks, placed, top, h: top + band };
   });
-  const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH);
+  // Unassigned (1.5.0): tasks with no machine yet, as one solid bar from now as long as their total estimate in the lab's
+  // hours: how much work is waiting to be routed. Not on any machine's line. All machines view only.
+  const un = f.unassigned || { tasks: [], segments: [], totalMinutes: 0, noEstimate: 0 };
+  const unShown = !big && !onlyMine;
+  const unH = unShown ? 56 : 0;
+  const goRoute = () => {
+    if (app.role === 'team') { leaveCalendar(ui); ui.teamCal = false; ui.teamView = 'board'; } else { leaveCalendar(ui); ui.tab = 'board'; }
+    draw();
+    setTimeout(() => { const el = document.querySelector('[data-unassigned]'); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
+  };
+  const unWords = `${un.tasks.length} ${un.tasks.length === 1 ? 'task' : 'tasks'} · ~${hours(un.totalMinutes)}`;
+  const unBars = un.segments.map((s, k) => {
+    const left = x(s.start);
+    const w = Math.max(4, x(s.end) - left - 2);
+    return html`<button class="cal-unassigned" data-unassigned-bar title=${`Unassigned: ${unWords}${un.noEstimate ? ` (${un.noEstimate} with no estimate)` : ''}, as if one person did it all from now${un.end ? `: until ${fmtWhen(un.end)}` : ''}. Tap to route them on the board.`}
+      style="left:${left}px;width:${w}px;top:10px;height:${unH - 20}px" @click=${goRoute}>${k === 0 && w >= 70 ? unWords : ''}</button>`;
+  });
+  const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH) + unH;
   const callouts = ({ placed, top }) => (placed.items.length ? html`
     <svg class="cal-leaders" aria-hidden="true" width=${width} height=${top + placed.rows * rowH + 10}>${placed.items.map((c) => {
       const y = top + 6 + c.row * rowH + boxH / 2;
@@ -463,6 +480,10 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           ${fm.unknown ? waitingWhileDown(ctx, fm, m, { onlyMine, isMine, risks, big }) : nothing}
         </div>`;
       })}
+      ${unShown ? html`<div class="cal-head" data-lane-head=${UNASSIGNED} style="height:${unH}px">
+        <strong>${UNASSIGNED}</strong>
+        <span class="status-note" data-unassigned-summary>${un.tasks.length ? unWords : 'Nothing waiting'}${un.noEstimate ? ` · ${un.noEstimate} with no estimate` : ''}</span>
+      </div>` : nothing}
       ${big ? nothing : html`<div class="cal-head" data-lane-head=${TASK_LIST} style="height:${tlH}px">
         <strong>${TASK_LIST}</strong>
         <span class="status-note" data-tl-summary>${items.length} ${onlyMine ? 'of yours ' : ''}to do${noDue ? ` · ${noDue} without a due date` : ''}${later ? ` · ${later} due later` : ''}</span>
@@ -499,6 +520,9 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           ${ln.blocks}
           ${callouts(ln)}
         </div>`; })}
+        ${unShown ? html`<div class="cal-lane unassigned-lane" data-lane=${UNASSIGNED} style="height:${unH}px">
+          ${dayCells((d) => d.span)}${unBars}
+        </div>` : nothing}
         ${big ? nothing : html`<div class="cal-lane tl" data-lane=${TASK_LIST} style="height:${tlH}px">
           ${dayCells((d) => d.span)}
           ${marks.map(({ t, i, row, state: ds }) => html`<button class="cal-mark ${ds || ''}${isMine(t) ? ' mine' : ''}" data-marker=${t.id} ?data-overdue=${ds === 'overdue'} ?data-mine=${isMine(t)}

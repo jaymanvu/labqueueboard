@@ -124,7 +124,7 @@ export const tests = {
   'C2A10: Unassigned is a faint person outline, not an empty circle like the Task List\'s Mark complete': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     const av = await page.$eval('[data-task="q2"] .av.none', (e) => ({ border: getComputedStyle(e).borderStyle, icon: Boolean(e.querySelector('svg')), name: e.textContent.trim() }));
-    assert.deepEqual(av, { border: 'none', icon: true, name: 'Unassigned' });
+    assert.deepEqual(av, { border: 'none', icon: true, name: 'No one' });
   },
   'C2A11: the Calendar names weekdays with three letters, never one': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });

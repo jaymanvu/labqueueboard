@@ -20,8 +20,15 @@ export const STATUS_LABEL = {
   done: 'Done',
 };
 
-/** Label for a task with no assignee. Never a status. */
-export const OPEN_LABEL = 'Unassigned';
+/** Label for a task with no assignee (1.5.0: was "Unassigned", which now names the tasks with no machine yet). */
+export const OPEN_LABEL = 'No one';
+
+/**
+ * The bucket for machine tasks with no machine yet (1.5.0): added with "Decide later", or created by an import (MR tag
+ * photos, planned). Stored as the task's `machine`; such a task waits there until someone moves it to a machine, and
+ * can't be started before that. Its estimate is the longest of its job's machine times (shown with "~").
+ */
+export const UNASSIGNED = 'Unassigned';
 
 export const DEFAULT_REASONS = ['First article', 'Tool change', 'Process change', 'Customer return', 'Re-check'];
 export const OTHER_REASON = 'Other';

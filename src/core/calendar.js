@@ -1,6 +1,6 @@
 // Calendar View: lab working hours and the forecast of how far out each machine's queue reaches.
 // Pure functions, local time throughout; dates are 'YYYY-MM-DD' and times 'HH:MM'.
-import { MACHINES } from './constants.js';
+import { MACHINES, UNASSIGNED } from './constants.js';
 import { fmtIsoDate, fmtClock, fmtHhmm } from './format.js';
 import { orderQueue, isDone } from './tasks.js';
 import { timeLeft } from './estimate.js';
@@ -188,7 +188,19 @@ export function forecast({ tasks, completions = {}, hours: rawHours, now, estima
       down: downNow(downtime, m, now), downWindows: down,
     };
   }
-  return { start, end: limit, days: calendarDays(hours, start, days), machines };
+  // Unassigned (no machine yet, 1.5.0): not on any machine's line. Its total, as if one person did it all from now in
+  // the lab's hours (all-machine schedule changes only), so the Calendar can show how much is waiting to be routed.
+  const waiting = orderQueue(live, UNASSIGNED);
+  let uTotal = 0;
+  let uNone = 0;
+  for (const task of waiting) { const e = estimateOf(task); if (e == null) uNone += 1; else uTotal += e; }
+  const uPlaced = waiting.length && uTotal > 0 ? lay(hours, UNASSIGNED, now, uTotal, limit, []) : null;
+  const unassigned = {
+    tasks: waiting, totalMinutes: uTotal, noEstimate: uNone,
+    segments: uPlaced ? uPlaced.segments : [], end: uPlaced && uPlaced.left <= 1e-9 ? uPlaced.end : null,
+    beyond: Boolean(uPlaced && uPlaced.left > 1e-9),
+  };
+  return { start, end: limit, days: calendarDays(hours, start, days), machines, unassigned };
 }
 
 /** "Wed 2 Dec" for a Date or 'YYYY-MM-DD'. */

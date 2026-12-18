@@ -1,4 +1,4 @@
-import { DAILY_KEEP_DAYS, MACHINES, TASK_LIST } from './constants.js';
+import { DAILY_KEEP_DAYS, MACHINES, TASK_LIST, UNASSIGNED } from './constants.js';
 import { fmtIsoDate, fmtHhmm } from './format.js';
 
 export const SNAPSHOT_VERSION = 1;
@@ -47,7 +47,7 @@ export function parseSnapshot(text) {
   }
   for (const t of snap.tasks) {
     if (!isObj(t) || typeof t.id !== 'string' || !SAFE.test(t.id)) return { error: 'A task in the backup has a missing or invalid id.' };
-    if (!MACHINES.includes(t.machine) && t.machine !== TASK_LIST) return { error: `Task ${t.id} is on an unknown machine.` };
+    if (!MACHINES.includes(t.machine) && t.machine !== TASK_LIST && t.machine !== UNASSIGNED) return { error: `Task ${t.id} is on an unknown machine.` };
   }
   for (const p of snap.people) {
     if (!isObj(p) || typeof p.id !== 'string' || !SAFE.test(p.id)) return { error: 'A person in the backup has a missing or invalid id.' };

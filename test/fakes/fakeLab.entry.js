@@ -63,9 +63,22 @@ async function seed() {
   if (q.get('taskList') !== '0') seedTaskList(docs);
   if (q.get('seed') === 'busy') seedBusy(docs);
   if (q.get('stats') === '1') seedStats(docs);
+  if (q.get('unassigned') === '1') seedUnassigned(docs);
   if (q.get('pin') !== 'none') docs['settings/app'] = { adminPin: await hashPin('1234'), lastDailyBackupAt: '2026-12-02T07:00:00Z' };
   if (q.get('backup') === '1') fs._files.set('backups/board-2026-12-01.json', { text: JSON.stringify(backupSnapshot()), mtimeMs: 1 });
   fs._files.set('board.json', { text: JSON.stringify({ formatVersion: FORMAT_VERSION, savedAt: null, docs, folded: {} }), mtimeMs: 1 });
+}
+/** ?unassigned=1 (1.5.0): tasks with no machine yet, as an import or "Decide later" would leave them; one job has no times. */
+function seedUnassigned(docs) {
+  docs['jobs/5120'] = { jobNumber: '5120', partName: 'Bezel', cavities: 2, partsPerShot: 2, estimateFrom: {} };
+  const rows = [['u1', '2238', 8, 'First article', null, true], ['u2', '4410', 32, 'Re-check', null, false], ['u3', '3071', 4, 'Customer return', 'sam', false],
+    ['u4', '5120', 6, 'First article', null, false], ['u5', '2894', 16, 'Process change', null, false]];
+  rows.forEach(([id, jobNumber, parts, reason, assignee, urgent], i) => {
+    docs[`tasks/${id}`] = {
+      machine: 'Unassigned', jobNumber, parts, reason, reasonOther: null, assignee, urgent, status: 'waiting', rank: 10 + i, estimateOverrideMin: null,
+      excludeFromHistory: false, statusLog: [{ status: 'waiting', at: '2026-12-02T08:00:00Z', by: 'lead' }], createdAt: '2026-12-02T08:00:00Z', createdBy: 'lead', doneAt: null, doneBy: null,
+    };
+  });
 }
 /** ?seed=busy: a few weeks of queued work and upcoming Task List due dates, for the Calendar View demo. */
 function seedBusy(docs) {

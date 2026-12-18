@@ -179,7 +179,7 @@ export function tvView(state, { now, timedOut }) {
     ${connectionBanner(state, { timedOut })}
     <div class="tv-wrap">
       <header class="tv-head">
-        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${lateItems ? html` · <span class="tv-items" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div>
+        <div><h1>Metrology queue</h1><div class="sub">${count ? `${plural(count, 'task')} queued across 3 machines` : 'Nothing queued on any machine'}${f.unassigned && f.unassigned.tasks.length ? html` · <span data-tv-unassigned>${f.unassigned.tasks.length} unassigned (~${hours(f.unassigned.totalMinutes)})</span>` : ''}${lateItems ? html` · <span class="tv-items" data-overdue>${plural(lateItems, 'Task List item', 'Task List items')} overdue</span>` : ''}</div>
           ${lateNeeded.length || lateJobs ? html`<div class="tv-late-line" data-tv-late>${lateNeeded.length ? html`<span class="tv-overdue" data-late-jobs>Late</span><span data-late-where>: ${lateJobsText(lateNeeded)}</span>` : ''}${lateNeeded.length && lateJobs ? html`<span class="tv-sep"> · </span>` : ''}${lateJobs ? html`<span class="tv-overdue" data-overdue-jobs>Overdue</span><span data-overdue-where>: ${lateJobsText(late)}</span>` : ''}</div>` : nothing}</div>
         <div><div class="tv-clock">${fmtClock(now)}</div><div class="sub">${fmtDay(now, { weekday: true })} · ${stale
           ? html`<span class="tv-stale" data-not-updating>${stale.at ? `Not updating since ${fmtClock(stale.at)}` : 'Not updating'}</span>`

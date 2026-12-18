@@ -13,6 +13,17 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.5.0: Unassigned — tasks with no machine yet.** Add task's **Decide later** (and, later, imports such as MR tag
+photos) puts a machine task in **Unassigned** (`machine: "Unassigned"`), above the machine columns. It waits there
+until someone moves it to a machine: drag it onto one, ⋯ → **Choose a machine…**, or one of the machine buttons in its
+card panel ("Waiting for a machine"); a missing machine time is asked for on the board, as for any move. It can't be
+started or finished before that, and only waiting work can go back. Its estimate is the longest of its job's machine
+times, shown with "~" (a job with no times: "no estimate"). The Calendar has an **Unassigned** row: one bar from now
+as long as the total, in the lab's hours ("as if one person did it all"); a tap goes to the board. The TV says
+"N unassigned (~h)". A task with no person now says **No one** (it said "Unassigned" before 1.5.0). Versions before
+1.5.0 open the same data folder without errors but don't show Unassigned tasks (and refuse to restore a backup that
+holds one: "on an unknown machine", nothing is changed), so update every PC.
+
 **1.4.0: technicians run the queue too.** A team member who has chosen their name can do on the board what the lead
 does: **Add task** (and a new job from it), change every field of any task (status, assignee, machine, parts, reason,
 estimate, Needed by / Requested by, due date, description, repeat), **Take this job** on unassigned work, reorder and
@@ -589,6 +600,10 @@ different times, and the folder holds years of history, so a new version must op
   `test/unit/compat.test.js` opens each one with the current code: it must show the same work, run the housekeeping,
   keep every old field through edits, write only a format older versions read, and import their backups.
   `test/e2e/compat.mjs` opens each one on every screen as the lead, a technician and the TV.
+- A release that adds a new kind of document or value also checks the older apps themselves on its data:
+  `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
+  release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

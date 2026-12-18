@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit-html';
-import { MACHINES, OTHER_REASON, HISTORY_MIN, GENERAL_JOB, OPEN_LABEL } from '../core/constants.js';
+import { MACHINES, OTHER_REASON, HISTORY_MIN, GENERAL_JOB, OPEN_LABEL, UNASSIGNED } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
 import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText } from '../core/jobs.js';
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
@@ -18,6 +18,7 @@ import { riskWords } from './cardDetail.js';
  * @returns {{risk: object|null, end: Date|null, unknown: boolean}|null}
  */
 export function neededPreview(state, f, d, now = new Date()) {
+  if (f.machine === UNASSIGNED) return null; // no machine line to finish on yet
   if (!f.neededBy || !validDueDate(f.neededBy) || !d.parts || d.est.minutes == null || d.general || d.errors.some(([k]) => k === 'neededBy')) return null;
   const draft = { id: '__new', machine: f.machine, jobNumber: d.jobNumber, parts: d.parts, status: 'waiting', urgent: false, rank: Number.MAX_SAFE_INTEGER, neededBy: f.neededBy, statusLog: [] };
   const base = estimateFn(state);
@@ -85,7 +86,9 @@ export function deriveAddForm(state, f) {
   // 0000 (General / odd jobs) is for Task List items only: it is never put on a machine.
   const general = jobNumber === GENERAL_JOB;
   const existing = jobNumber ? state.jobs.get(jobNumber) : undefined;
-  const needs = jobNumber && !general ? jobNeeds(existing, f.machine) : null;
+  // Decide later (Unassigned, 1.5.0): no machine, so no machine time is needed yet; it is asked for when it goes to one.
+  const un = f.machine === UNASSIGNED;
+  const needs = jobNumber && !general ? (un ? (existing ? 'ok' : 'new') : jobNeeds(existing, f.machine)) : null;
   const group = groupFor(f.machine, existing || {});
   const enteredTimes = { minPerPart: Number(f.tpp), ...(f.setup.trim() !== '' ? { setupMin: Number(f.setup) } : {}) };
   const cav = wholePositive(f.cavities) ? Number(f.cavities) : null;
@@ -93,7 +96,7 @@ export function deriveAddForm(state, f) {
   const needsCavities = needs === 'new' || (Boolean(existing) && !general && !partsPerShotOf(existing));
   let job = existing;
   if (needs === 'new') {
-    job = { jobNumber, partName: f.partName.trim(), cavities: cav, partsPerShot: cav, estimateFrom: {}, [group]: enteredTimes };
+    job = { jobNumber, partName: f.partName.trim(), cavities: cav, partsPerShot: cav, estimateFrom: {}, ...(un ? {} : { [group]: enteredTimes }) };
   } else if (needs === 'missing-time') {
     job = { ...existing, [group]: enteredTimes };
   }
@@ -103,7 +106,7 @@ export function deriveAddForm(state, f) {
   if (general) errors.push(['job', 'Use a real job number for machine work (0000 is for Task List items).']);
   if (needs === 'new' && !f.partName.trim()) errors.push(['partName', 'Enter the part name.']);
   if (needsCavities && !wholePositive(f.cavities)) errors.push(['cavities', 'Enter the number of cavities (a whole number).']);
-  if (needs === 'new' || needs === 'missing-time') {
+  if (!un && (needs === 'new' || needs === 'missing-time')) {
     if (!positive(f.tpp)) errors.push(['tpp', 'Enter the minutes per part.']);
     if (f.setup.trim() !== '' && !(Number(f.setup) >= 0)) errors.push(['setup', 'Setup must be a number of minutes, or blank.']);
   }
@@ -122,6 +125,15 @@ export function deriveAddForm(state, f) {
   const est = okTimes && parts
     ? estimateFor({ machine: f.machine, parts, jobNumber, estimateOverrideMin: override }, job, stats)
     : { minutes: override, source: override ? 'override' : 'entered' };
+  if (un) {
+    // The longest of its machine times, as the board and Calendar count it.
+    const all = job && parts ? MACHINES.filter((m) => timesFor(job, m)).map((m) => estimateFor({ machine: m, parts, jobNumber, estimateOverrideMin: null }, job, historyStats(historyRecords(state), jobNumber, groupFor(m, job), job)).minutes) : [];
+    const unEst = override ? { minutes: override, source: 'override' } : { minutes: all.length ? Math.max(...all) : null, source: 'entered' };
+    const unMath = override ? 'Set by hand for this task only.'
+      : all.length ? 'No machine yet: the longest of its machine times, so the Unassigned total errs on the side of more.'
+        : job ? 'No machine times for this job yet: they are asked for when it goes to a machine.' : 'Enter a job and a quantity.';
+    return { jobNumber, existing, needs, needsCavities, general, group, job, errors, parts, est: unEst, math: unMath, histLine: null };
+  }
   let math = 'Enter a job, its time per part and a quantity.';
   if (est.source === 'override' && est.minutes) math = 'Set by hand for this task only.';
   else if (est.source === 'history') math = `${fmtMinutes(entered)} from the job's times × ${stats.ratio.toFixed(2)}, the median of its last ${stats.n} runs on ${GROUP_LABEL[group]}`;
@@ -186,14 +198,17 @@ export function addTaskDialog(ctx) {
       <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label="Close" data-cancel @click=${close}>${closeIcon}</button></div>
       ${panelNotice(ctx, { toast: false })}
       <div class="big-field">Machine
-        <div class="seg" role="group" aria-label="Machine">
+        <div class="seg four" role="group" aria-label="Machine">
           ${MACHINES.map((m) => html`<button type="button" data-pick-machine=${m} aria-pressed=${f.machine === m ? 'true' : 'false'} @click=${() => { f.machine = m; draw(); }}>${m}</button>`)}
+          <button type="button" data-pick-machine=${UNASSIGNED} aria-pressed=${f.machine === UNASSIGNED ? 'true' : 'false'} title="Put it in Unassigned: choose its machine later" @click=${() => { f.machine = UNASSIGNED; draw(); }}>Decide later</button>
         </div></div>
       <label class="big-field">Job number<input name="job" autocomplete="off" data-autofocus .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>
 
       ${d.needs === 'ok' ? html`<div class="note known" data-job-summary>
         <strong>${d.jobNumber} · ${d.existing.partName} · ${cavitiesText(d.existing)}</strong>
-        <span>${d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos (Q and C)'}: ${times.minPerPart} min a part · ${times.setupMin ? `${times.setupMin} min setup` : 'no setup'}</span></div>` : nothing}
+        <span>${f.machine === UNASSIGNED
+          ? (['atos', 'atosC', 'cmm'].filter((g) => d.existing[g] && Number(d.existing[g].minPerPart) > 0).map((g) => `${GROUP_LABEL[g]} ${d.existing[g].minPerPart} min a part`).join(' · ') || 'No machine times yet')
+          : html`${d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos (Q and C)'}: ${times.minPerPart} min a part · ${times.setupMin ? `${times.setupMin} min setup` : 'no setup'}`}</span></div>` : nothing}
 
       ${d.needs === 'missing-time' ? html`<div class="note missing" data-missing>
         <strong>Job ${d.jobNumber} (${d.existing.partName}) has no ${d.needsCavities ? `cavities or ${groupLabel} time` : `${groupLabel} time`} yet</strong>
@@ -201,8 +216,8 @@ export function addTaskDialog(ctx) {
         <div class="grid2">
           ${d.needsCavities ? cavField : nothing}
           ${d.needsCavities ? html`<span></span>` : nothing}
-          <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
-          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="none" .value=${f.setup} @input=${set('setup')}></label>
+          ${f.machine === UNASSIGNED ? nothing : html`<label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
+          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="none" .value=${f.setup} @input=${set('setup')}></label>`}
         </div></div>` : nothing}
 
       ${d.needs === 'ok' && d.needsCavities ? html`<div class="note missing" data-missing-cavities>
@@ -216,9 +231,10 @@ export function addTaskDialog(ctx) {
         <div class="grid2">
           <label class="field">Part name<input name="partName" placeholder="required" .value=${f.partName} @input=${set('partName')}></label>
           ${cavField}
-          <label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
-          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="none" .value=${f.setup} @input=${set('setup')}></label>
+          ${f.machine === UNASSIGNED ? nothing : html`<label class="field">${groupLabel} min per part<input name="tpp" inputmode="decimal" placeholder="required" .value=${f.tpp} @input=${set('tpp')}></label>
+          <label class="field">Setup min (optional)<input name="setup" inputmode="decimal" placeholder="none" .value=${f.setup} @input=${set('setup')}></label>`}
         </div>
+        ${f.machine === UNASSIGNED ? html`<span>Its machine times are asked for when it goes to a machine.</span>` : nothing}
         <span>Parts per shot starts equal to cavities; change it on the job later for a blocked cavity.</span></div>` : nothing}
 
       ${d.general ? html`<div class="note missing" data-general-job>
@@ -252,7 +268,7 @@ export function addTaskDialog(ctx) {
       <div class="form-error" role="alert" data-form-error>${f.saveError || (shown ? shown[1] : '')}</div>
       <div class="actions">
         <button class="btn" type="button" @click=${close}>Cancel</button>
-        <button class="btn primary" type="button" data-submit ?disabled=${f.busy} @click=${submit}>Add to ${f.machine} queue</button>
+        <button class="btn primary" type="button" data-submit ?disabled=${f.busy} @click=${submit}>${f.machine === UNASSIGNED ? 'Add to Unassigned' : `Add to ${f.machine} queue`}</button>
       </div>
     </div></div>`;
 }

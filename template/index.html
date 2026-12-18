@@ -393,6 +393,9 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-block{box-shadow:0 1px 2px rgba(20,24,31,.12)}
 .cal-job{font-size:13px}
 .cal-expand[aria-pressed="true"]{background:var(--run-bg);border-color:#3D6FD0;color:var(--run)}
+/* 1.5.0: Unassigned — one solid bar, the work waiting to be routed to a machine */
+.cal-unassigned{position:absolute;border:1.5px dashed #6B7585;border-radius:6px;background:#C9CFD8;color:#1F2630;font:inherit;font-size:12px;font-weight:700;text-align:left;padding:0 8px;white-space:nowrap;overflow:hidden;cursor:pointer}
+.cal-unassigned:hover{outline:2px solid var(--accent)}
 .cal-leaders{position:absolute;left:0;top:0;pointer-events:none;overflow:visible;z-index:1}
 .cal-leader{fill:none;stroke:#8E99A8;stroke-width:1.5}
 .cal-leader.in_progress{stroke:#3D6FD0}.cal-leader.paused{stroke:#C99A2E}.cal-leader.urgent{stroke:#D9683F}
@@ -523,6 +526,10 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
   .menu .mi .sub.key{display:none}
   .menu .mi{min-height:44px}
 }
+/* 1.5.0: Unassigned — tasks with no machine yet, above the machine columns */
+.seg.four{grid-template-columns:repeat(4,1fr)}
+.unassigned-strip{margin:0 0 16px;border-style:dashed;border-width:1.5px}
+.unassigned-strip .unassigned-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 12px;padding:0 6px}
 .touch-tip{display:none}
 @media (pointer: coarse){.touch-tip{display:block;margin:8px 0 0;font-size:13px;color:var(--muted)}}
 /* pass 2, #13: a menu with no room below opens upward */
