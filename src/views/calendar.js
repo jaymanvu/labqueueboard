@@ -1,4 +1,4 @@
-import { html, nothing } from 'lit-html';
+import { html, svg, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { MACHINES, TASK_LIST, STATUS_LABEL } from '../core/constants.js';
 import { fmtIsoDate, fmtMinutes, fmtHour, fmtClock as fmtTime } from '../core/format.js';
@@ -27,11 +27,53 @@ const NORMAL_SPAN = { start: 480, end: 990 };
 /** Short weekday names above the days ("Mon 7"), never one letter, which can't tell Tue from Thu (C2A11). */
 const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const RUN_MIN_W = 24; // a running task is always at least this wide, so it can be seen and clicked
-const LABEL_MIN_W = 30; // a block (or each day's piece of one) at least this wide shows its job number
+const LABEL_MIN_W = 50; // a block (or each day's piece of one) at least this wide shows its whole job number (1.3.0: was 30, which gave "2…")
+// 1.3.0: a day the lab is closed (weekends) is a thin strip, so the working days get the room.
+const CLOSED_W = { hours: 18, days: 18, weeks: 8 };
+// Expanded: each block too narrow for its job number gets a callout under its lane, joined to it by a thin line.
+const CALLOUT_H = 26; // one row of callouts
+const CALLOUT_ROWS = 10;
+const EXPANDED_KEY = 'lqb-cal-expanded';
+function savedExpanded() { try { return localStorage.getItem(EXPANDED_KEY) === '1'; } catch { return false; } }
+function saveExpanded(on) { try { localStorage.setItem(EXPANDED_KEY, on ? '1' : '0'); } catch { /* per-PC convenience only */ } }
+
+/** Where each day sits on the timeline: open days W wide, closed days (no lab hours at all) a thin strip. */
+function dayGeometry(f, W, zoom) {
+  const left = [];
+  const width = [];
+  let at = 0;
+  for (const d of f.days) {
+    const w = d.span ? W : Math.min(W, CLOSED_W[zoom] || 18);
+    left.push(at); width.push(w); at += w;
+  }
+  return { left, width, total: at };
+}
+
+/**
+ * Callouts for the blocks too narrow for a label (Expanded): rows under the lane, left to right, never overlapping.
+ * Each starts just right of its block where it can, else further right (its line slants to it), else on the next row.
+ */
+function placeCallouts(list, total) {
+  // Laid out from the right: each callout sits just right of its own line, in the first row with room. Every callout
+  // already in a row belongs to a bar further right, so it starts right of this line: no line ever crosses a callout.
+  const rows = []; // each row's leftmost callout start
+  const out = [];
+  for (const c of [...list].sort((a, b) => b.cx - a.cx)) {
+    const w = Math.min(200, Math.round(c.text.length * 6.6) + 22);
+    const left = Math.max(0, Math.min(total - w, c.cx + 4));
+    let r = rows.findIndex((start) => left + w + 6 <= start);
+    if (r < 0) {
+      if (rows.length < CALLOUT_ROWS) { r = rows.length; rows.push(Infinity); } else r = rows.length - 1;
+    }
+    rows[r] = Math.min(rows[r], left);
+    out.push({ ...c, left, w, row: r });
+  }
+  return { items: out, rows: rows.length };
+}
 
 const newChange = () => ({ from: '', to: '', all: true, machines: [...MACHINES], kind: 'hours', start: '06:00', end: '22:00', note: '', error: null });
 const newDown = (machine = MACHINES[0]) => ({ machine, kind: 'now', reason: 'Maintenance', note: '', back: '', from: '', to: '', error: null });
-const newCal = () => ({ setup: false, mode: 'all', zoom: null, week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null, down: newDown(), confirmDown: null, backEdit: null });
+const newCal = () => ({ setup: false, mode: 'all', zoom: null, expanded: savedExpanded(), week: null, weekMsg: null, add: newChange(), onlyMine: false, confirmRemove: null, down: newDown(), confirmDown: null, backEdit: null });
 
 /**
  * From the board's "Mark down now…" / "Plan down time…": open the Calendar View with the down time form set to that
@@ -109,6 +151,9 @@ export function calendarView(ctx, { me = null } = {}) {
         <div class="controls cal-controls">
           <div class="seg cal-seg" role="group" aria-label="Show">${MODES.map(([k, label]) => html`<button data-cal-mode=${k} aria-pressed=${v.mode === k ? 'true' : 'false'} @click=${() => { v.mode = k; draw(); }}>${label}</button>`)}</div>
           <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; saveZoom(k); draw(); }}>${label}</button>`)}</div>
+          <button class="btn cal-expand" data-cal-expanded aria-pressed=${v.expanded ? 'true' : 'false'}
+            title="Name every short job in a label under its machine, joined to it by a line"
+            @click=${() => { v.expanded = !v.expanded; saveExpanded(v.expanded); draw(); }}>${ico(v.expanded ? 'check' : 'plus', 16)} Expanded</button>
           ${me ? html`<button class="btn small" data-only-mine aria-pressed=${onlyMine ? 'true' : 'false'} @click=${() => { v.onlyMine = !v.onlyMine; draw(); }}>Show only mine</button>` : nothing}
           <button class="btn" data-jump-down data-lab-setup aria-haspopup="dialog" aria-expanded=${v.setup ? 'true' : 'false'}
             title=${admin ? 'Mark a machine down or plan down time; the lab hours, schedule changes and machines that run unattended' : 'Machine down time and the lab hours'}
@@ -215,16 +260,16 @@ function autoZoom(f) {
 }
 
 /** Position on the timeline of a moment: its day column, and the share of that day's shown span. */
-function xMapper(f, W) {
+function xMapper(f, geo) {
   const index = new Map(f.days.map((d, i) => [d.date, i]));
   return (when) => {
     const date = fmtIsoDate(when);
     const i = index.get(date);
-    if (i === undefined) return when < f.days[0] ? 0 : f.days.length * W;
+    if (i === undefined) return when < f.days[0] ? 0 : geo.total;
     const span = f.days[i].span || NORMAL_SPAN;
     const min = when.getHours() * 60 + when.getMinutes() + when.getSeconds() / 60;
     const share = Math.min(1, Math.max(0, (min - span.start) / (span.end - span.start)));
-    return i * W + share * W;
+    return geo.left[i] + share * geo.width[i];
   };
 }
 
@@ -263,16 +308,16 @@ function laneSummary(fm) {
 }
 
 /** The hour scale under the dates: a tick every hour, labelled every hour (Hours zoom) or every 4 hours (Days). */
-function hourScale(f, W) {
+function hourScale(f, W, geo) {
   const marks = [];
   f.days.forEach((d, i) => {
     if (!d.span) return;
     const len = d.span.end - d.span.start;
     const every = (W * 60) / len >= 40 ? 1 : 4;
     for (let h = Math.ceil(d.span.start / 60); h * 60 <= d.span.end; h++) {
-      const px = i * W + ((h * 60 - d.span.start) / len) * W;
+      const px = geo.left[i] + ((h * 60 - d.span.start) / len) * W;
       // No label right at the end of a day, where it would run into the next day's first one.
-      const label = h % every === 0 && (i + 1) * W - px >= 34;
+      const label = h % every === 0 && geo.left[i] + W - px >= 34;
       marks.push(html`<span class="cal-tick ${label ? 'major' : ''}" style="left:${px}px">${label ? html`<span class="cal-tick-label" data-hour-label>${fmtHour(h)}</span>` : nothing}</span>`);
     }
   });
@@ -284,8 +329,10 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const state = app.state;
   const big = machines.length === 1;
   const laneH = big ? BIG_LANE_H : LANE_H;
-  const x = xMapper(f, W);
-  const width = f.days.length * W;
+  const expanded = Boolean(ui.cal.expanded);
+  const geo = dayGeometry(f, W, ui.cal.zoom);
+  const x = xMapper(f, geo);
+  const width = geo.total;
   const open = (id) => { ui.card = { id }; draw(); };
   const scale = ui.cal.zoom !== 'weeks';
   const headH = DATES_H + (scale ? HOURS_H : 0);
@@ -322,11 +369,8 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
 
   const months = f.days.map((d, i) => ({ d, i })).filter(({ d, i }) => i === 0 || d.date.endsWith('-01'));
   const nowX = x(now);
-  // A machine down with no back time gets room for its "N waiting · N at risk" line.
-  const lanes = machines.map((m) => ({ m, h: laneH + (f.machines[m].unknown && !big ? 50 : 0), fm: f.machines[m] }));
-  const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH);
 
-  const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off" style="left:${i * W}px;width:${W}px"></div>`));
+  const dayCells = (isOpen) => f.days.map((d, i) => (isOpen(d) ? nothing : html`<div class="cal-off ${d.span ? '' : 'closed'}" style="left:${geo.left[i]}px;width:${geo.width[i]}px"></div>`));
   // A running block drawn wider than its time left lies over the start of the next one: that one's label
   // starts after it, so it stays readable.
   const coverOf = (fm) => Math.max(0, ...fm.blocks.filter((b) => b.running && !b.noEstimate && (b.segments.length || b.start) && !(onlyMine && !isMine(b.task)))
@@ -365,14 +409,39 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
       const pad = !held && left < covered ? covered - left + 3 : 0;
       const label = w - pad >= LABEL_MIN_W || (onlyMine && w - pad >= 12);
       const vlabel = label && w - pad < LABEL_MIN_W;
+      if (expanded && !label && k === 0 && lane.callouts) {
+        const part = job ? job.partName : '';
+        lane.callouts.push({ id: b.id, cx: left + w / 2, cls, mine, risk: risk ? risk.state : '', tip,
+          // Short, so they sit right under their bars: the job and its time (the part name is in the tooltip and the panel).
+          text: `${t.jobNumber} · ${time}`, part });
+      }
       return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
           ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
-          style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px${pad ? `;padding-left:${pad}px` : ''}" @click=${() => open(b.id)}>
+          style="left:${left}px;width:${w > 8 && !(held && k === 0) ? w - 2 : w}px;top:6px;height:${laneH - 12}px${pad ? `;padding-left:${pad}px` : ''}" @click=${() => open(b.id)}>
         ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
         ${label ? html`<span class="cal-job">${t.jobNumber}${big && w - pad >= 110 && job ? html` · ${job.partName}` : nothing}</span>${big && w - pad >= 64 ? html`<span class="cal-who">${running && w - pad >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
       </button>`;
     });
   };
+
+  // Each lane's blocks first (they say which need a callout), then its height: the blocks, plus the callout rows.
+  const lanes = machines.map((m) => {
+    const fm = f.machines[m];
+    const lane = { runRight: 0, callouts: expanded ? [] : null };
+    const blocks = fm.blocks.map((b) => block(b, m, coverOf(fm), lane));
+    const placed = expanded ? placeCallouts(lane.callouts, width) : { items: [], rows: 0 };
+    const top = laneH + (fm.unknown && !big ? 50 : 0); // a machine down with no back time gets room for its "N waiting" line
+    const band = placed.rows ? placed.rows * CALLOUT_H + 10 : 0;
+    return { m, fm, blocks, placed, top, h: top + band };
+  });
+  const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH);
+  const callouts = ({ placed, top }) => (placed.items.length ? html`
+    <svg class="cal-leaders" aria-hidden="true" width=${width} height=${top + placed.rows * CALLOUT_H + 10}>${placed.items.map((c) => {
+      const y = top + 6 + c.row * CALLOUT_H + 10;
+      return svg`<polyline points=${`${c.cx},${laneH - 6} ${c.cx},${y} ${c.left + 2},${y}`} class=${`cal-leader ${c.cls}`} />`;
+    })}</svg>
+    ${placed.items.map((c) => html`<button class="cal-callout ${c.cls}${c.mine ? ' mine' : ''}${c.risk ? ` risk ${c.risk}` : ''}" data-callout=${c.id} title=${c.tip}
+      style="left:${c.left}px;top:${top + 6 + c.row * CALLOUT_H}px;max-width:${c.w}px" @click=${(e) => { e.stopPropagation(); open(c.id); }}>${c.text}</button>`)}` : nothing);
 
   return html`<div class="cal-frame">
     <div class="cal-heads">
@@ -397,21 +466,21 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
         <div class="cal-months">${months.map(({ d, i }, k) => {
           // The room up to the next month's label: a month that only shows its last day or two gets a short label (or
           // none), so labels never run into each other (n3 E11).
-          const room = ((k + 1 < months.length ? months[k + 1].i : f.days.length) - i) * W;
+          const room = (k + 1 < months.length ? geo.left[months[k + 1].i] : width) - geo.left[i];
           const name = MONTH_NAMES[Number(d.date.slice(5, 7)) - 1];
           const label = room >= 120 ? `${name} ${d.date.slice(0, 4)}` : room >= 44 ? name.slice(0, 3) : '';
-          return html`<span class="cal-month" data-month=${d.date.slice(0, 7)} title=${`${name} ${d.date.slice(0, 4)}`} style="left:${i * W}px;max-width:${room}px">${label}</span>`;
+          return html`<span class="cal-month" data-month=${d.date.slice(0, 7)} title=${`${name} ${d.date.slice(0, 4)}`} style="left:${geo.left[i]}px;max-width:${room}px">${label}</span>`;
         })}</div>
         <div class="cal-dates">${f.days.map((d, i) => {
           const notes = d.changes.map((c) => `${machinesLabel(c.machines)}: ${changeHoursLabel(c)}${c.note ? ` — ${c.note}` : ''}`).join('\n');
           return html`<div class="cal-date ${d.span ? '' : 'off'} ${d.changes.length ? 'changed' : ''} ${d.date === f.start ? 'today' : ''}" data-day=${d.date}
-              ?data-changed=${d.changes.length > 0} title=${notes ? `${fmtDay(d.date)}\n${notes}` : fmtDay(d.date)} style="left:${i * W}px;width:${W}px">
-            <span class="cal-dnum">${W >= 60 ? `${DAY_SHORT[d.dow]} ` : ''}${Number(d.date.slice(8))}</span>
-            ${d.changes.length && W >= 60 ? html`<span class="cal-note" data-day-note>${d.changes.map((c) => c.note || changeHoursLabel(c)).join(' · ')}</span>` : nothing}
+              ?data-changed=${d.changes.length > 0} title=${notes ? `${fmtDay(d.date)}\n${notes}` : fmtDay(d.date)} style="left:${geo.left[i]}px;width:${geo.width[i]}px">
+            ${geo.width[i] >= 24 ? html`<span class="cal-dnum">${geo.width[i] >= 60 ? `${DAY_SHORT[d.dow]} ` : ''}${Number(d.date.slice(8))}</span>` : html`<span class="cal-dnum closed-day" aria-label=${fmtDay(d.date)}>${DAY_SHORT[d.dow][0]}</span>`}
+            ${d.changes.length && geo.width[i] >= 60 ? html`<span class="cal-note" data-day-note>${d.changes.map((c) => c.note || changeHoursLabel(c)).join(' · ')}</span>` : nothing}
           </div>`;
         })}</div>
-        ${scale ? hourScale(f, W) : nothing}
-        ${lanes.map(({ m, h, fm }) => html`<div class="cal-lane" data-lane=${m} style="height:${h}px" @click=${tapNear}>
+        ${scale ? hourScale(f, W, geo) : nothing}
+        ${lanes.map((ln) => { const { m, h, fm } = ln; return html`<div class="cal-lane ${ln.placed.rows ? 'has-callouts' : ''}" data-lane=${m} style="height:${h}px" @click=${tapNear}>
           ${dayCells((d) => d.open[m])}
           ${fm.downWindows.map((w) => {
             const left = Math.max(0, x(w.start < now ? now : w.start));
@@ -420,13 +489,14 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
             const words = w.start <= now ? downText(w.entry, now) : plannedText(w.entry, now);
             return html`<div class="cal-down" data-down-window=${w.entry.id} title=${words} style="left:${left}px;width:${right - left}px">${right - left >= 90 ? html`<span>${w.end ? w.entry.reason === 'Other' ? 'Down' : `Down · ${w.entry.reason}` : 'Down — no back time'}</span>` : nothing}</div>`;
           })}
-          ${((cover, lane) => fm.blocks.map((b) => block(b, m, cover, lane)))(coverOf(fm), { runRight: 0 })}
-        </div>`)}
+          ${ln.blocks}
+          ${callouts(ln)}
+        </div>`; })}
         ${big ? nothing : html`<div class="cal-lane tl" data-lane=${TASK_LIST} style="height:${tlH}px">
           ${dayCells((d) => d.span)}
           ${marks.map(({ t, i, row, state: ds }) => html`<button class="cal-mark ${ds || ''}${isMine(t) ? ' mine' : ''}" data-marker=${t.id} ?data-overdue=${ds === 'overdue'} ?data-mine=${isMine(t)}
               title=${`${t.title} · ${nameOf(state, t.assignee)} · due ${fmtDay(t.dueDate)}${ds === 'overdue' ? ' (overdue)' : ''}`}
-              style="left:${i * W + 2}px;width:${Math.max(W - 4, 14)}px;top:${6 + row * MARK_H}px" @click=${() => open(t.id)}>${W >= 60 ? t.title : ''}</button>`)}
+              style="left:${geo.left[i] + 2}px;width:${Math.max(geo.width[i] - 4, 14)}px;top:${6 + row * MARK_H}px" @click=${() => open(t.id)}>${W >= 60 ? t.title : ''}</button>`)}
         </div>`}
         <div class="cal-now" data-now style="left:${nowX}px;top:${headH - 6}px" title="Now"></div>
       </div>

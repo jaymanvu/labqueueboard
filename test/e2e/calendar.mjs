@@ -202,8 +202,8 @@ tests['r2 #27: a job that runs over several days is labelled on each day it is w
   await page.click('[data-tab="calendar"]');
   for (const zoom of ['hours', 'days']) {
     await page.click(`[data-cal-zoom="${zoom}"]`);
-    const blank = await page.$$eval('.cal-block:not(.noest)', (els) => els.filter((e) => e.getBoundingClientRect().width - (parseFloat(e.style.paddingLeft) || 0) >= 30 && !e.querySelector('.cal-job')).length);
-    assert.equal(blank, 0, `${zoom}: every block with 30 px or more showing has a label`);
+    const blank = await page.$$eval('.cal-block:not(.noest)', (els) => els.filter((e) => e.getBoundingClientRect().width - (parseFloat(e.style.paddingLeft) || 0) >= 50 && !e.querySelector('.cal-job')).length);
+    assert.equal(blank, 0, `${zoom}: every block with 50 px or more (1.3.0: room for the whole job number) showing has a label`);
     const repeated = await page.$$eval('[data-lane] .cal-block', (els) => {
       const n = new Map();
       for (const e of els) if (e.querySelector('.cal-job')) n.set(e.dataset.block, (n.get(e.dataset.block) || 0) + 1);
@@ -306,4 +306,45 @@ tests['r2 #9: a schedule change that is already over is refused; Remove asks fir
   await page.click('[data-remove-change]');
   await page.click('[data-confirm-remove]');
   await page.waitForFunction(() => !document.querySelector('[data-change]'));
+};
+
+tests['1.3.0: closed days are thin strips; Expanded names every short job in a callout joined by a line, never overlapping'] = async ({ open, shot, assert }) => {
+  const page = await open({ role: 'admin', seed: 'busy' });
+  await page.click('[data-tab="calendar"]');
+  await page.click('[data-cal-zoom="days"]');
+  const w = (d) => page.$eval(`[data-day="${d}"]`, (e) => e.getBoundingClientRect().width);
+  assert.ok(await w('2026-12-05') < 24, 'Saturday is a thin strip');
+  assert.ok(await w('2026-12-07') >= 100, 'Monday keeps its width');
+  assert.equal(await page.locator('[data-callout]').count(), 0, 'no callouts until Expanded');
+  await page.click('[data-cal-expanded]');
+  assert.equal(await page.getAttribute('[data-cal-expanded]', 'aria-pressed'), 'true');
+  // Every block too narrow for its job number has a callout with the job number in it.
+  const res = await page.evaluate(() => {
+    // A job over several days is named on its pieces wide enough for a label; one with no such piece needs a callout.
+    const all = [...document.querySelectorAll('[data-lane] .cal-block:not(.noest)')];
+    const labelled = new Set(all.filter((b) => b.querySelector('.cal-job')).map((b) => b.dataset.block));
+    const unnamed = [...new Set(all.map((b) => b.dataset.block))].filter((id) => !labelled.has(id));
+    const missing = unnamed.filter((id) => !document.querySelector(`[data-callout="${id}"]`));
+    const boxes = [...document.querySelectorAll('[data-callout]')].map((c) => ({ id: c.dataset.callout, lane: c.closest('[data-lane]').dataset.lane, r: c.getBoundingClientRect() }));
+    const overlaps = [];
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].r; const b = boxes[j].r;
+      if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) overlaps.push([boxes[i].id, boxes[j].id]);
+    }
+    return { n: boxes.length, missing, overlaps, lines: document.querySelectorAll('.cal-leader').length };
+  });
+  assert.ok(res.n > 5, `callouts: ${res.n}`);
+  assert.deepEqual(res.missing, [], 'every short job has its callout');
+  assert.deepEqual(res.overlaps, [], 'no two callouts overlap');
+  assert.equal(res.lines, res.n, 'one line each');
+  await shot(page, 'calendar-expanded');
+  // A tap on a callout opens that job.
+  const id = await page.getAttribute('[data-callout]', 'data-callout');
+  await page.click(`[data-callout="${id}"]`);
+  await page.waitForSelector('[data-dialog="card"]');
+  await page.keyboard.press('Escape');
+  // Remembered on this PC.
+  await page.click('[data-tab="board"]');
+  await page.click('[data-tab="calendar"]');
+  assert.equal(await page.getAttribute('[data-cal-expanded]', 'aria-pressed'), 'true');
 };
