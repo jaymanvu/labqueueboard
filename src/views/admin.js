@@ -10,7 +10,8 @@ import { orderQueue } from '../core/tasks.js';
  * After Add task: "3071 · Housing added to CMM · 26th in line · Show it" for 10 seconds, since on a long line the new
  * row lands below the fold (C2A5). Show it goes to the board, scrolls the row into view and marks it for a moment.
  */
-function addedNote(ctx) {
+/** "2238 · Gear added to Atos Q · 4th in line · Show it" after Add task (the lead's page and, since 1.3.0, the team's). */
+export function addedNote(ctx) {
   const { app, ui, draw } = ctx;
   const n = ui.added;
   if (!n) return nothing;
@@ -20,7 +21,7 @@ function addedNote(ctx) {
   const pos = orderQueue(liveTasks(app.state), t.machine).filter((x) => x.status === 'waiting').findIndex((x) => x.id === t.id);
   const show = () => {
     ui.added = null;
-    if (ui.tab !== 'board') { leaveCalendar(ui); ui.tab = 'board'; }
+    if (app.role === 'team') { if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; } ui.teamView = 'board'; } else if (ui.tab !== 'board') { leaveCalendar(ui); ui.tab = 'board'; }
     draw();
     setTimeout(() => {
       const el = document.querySelector(`[data-col] [data-task="${t.id}"]`);

@@ -501,7 +501,14 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
   .check input[type=checkbox]{width:24px;height:24px}
   .ib,.icon-x,.dialog .top .icon-btn{min-width:48px;min-height:48px}
   .q{position:relative}.q::after{content:'';position:absolute;inset:-14px}
+  /* pass 2, #12: no keyboard on a tablet, so no key hints in the menus */
+  .menu .mi .sub.key{display:none}
+  .menu .mi{min-height:44px}
 }
+.touch-tip{display:none}
+@media (pointer: coarse){.touch-tip{display:block;margin:8px 0 0;font-size:13px;color:var(--muted)}}
+/* pass 2, #13: a menu with no room below opens upward */
+.menu.right.up{top:auto;bottom:calc(100% + 6px)}
 
 /* n3 E7: long names and paths never widen a card or run off it */
 .card .field select,.card-actions select{max-width:190px;text-overflow:ellipsis}
@@ -650,6 +657,7 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .row:hover .grip{display:flex} .row:hover .pos{visibility:hidden}
 .rmain{flex:1;min-width:0;display:flex;flex-direction:column;align-items:flex-start}
 .row .rmain .card-open.title{font-size:14px}
+.card-open.split-title{display:flex;min-width:0}.split-title .t-jn{flex:none}.split-title .t-part{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .rmain .r1{gap:0;max-width:100%;min-width:0}
 .row .card-open.title::after{content:"";position:absolute;inset:0;border-radius:8px}
 .rside{display:flex;align-items:center;gap:10px;flex-shrink:0;color:var(--muted);font-size:13px;position:relative;z-index:1}

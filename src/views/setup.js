@@ -25,8 +25,8 @@ export function roleScreen({ onPick, current, onCancel = null, cancelLabel = 'Ba
     <strong>${title}</strong><span>${text}</span></button>`;
   return shell('How is this PC used?', html`
     <div class="role-opts">
-      ${opt('team', 'Team member', 'See my tasks and the board, mark work complete, comment. Shared PCs ask "Who are you?".')}
-      ${opt('admin', 'Admin', 'Add and route tasks, manage jobs, people and settings. Unlocked with the admin PIN.')}
+      ${opt('team', 'Team member', 'Run the queue: add, assign, move, start and finish work, comment, mark a machine down. Shared PCs ask "Who are you?".')}
+      ${opt('admin', 'Admin', 'Everything a team member does, plus setup: jobs, people, lab hours, planned down time and settings. Unlocked with the admin PIN.')}
       ${opt('tv', 'TV', 'Full-screen board, no controls. It starts with Windows, so the TV comes back by itself after a restart. To leave TV mode later: move the mouse or tap the screen, then Exit TV mode (needs the admin PIN). A TV plugged into a PC that people also work on? Use This PC → Open TV window instead.')}
     </div>
     ${onCancel ? html`<div class="actions"><button class="btn" data-cancel-role @click=${onCancel}>${cancelLabel}</button></div>` : nothing}`);

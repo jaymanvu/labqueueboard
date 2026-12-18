@@ -107,14 +107,17 @@ export function menuList(ctx, id, items, { cls = '', label = 'Menu', extra = not
         const select = (e) => {
           e.stopPropagation();
           if (it.disabled) return;
-          if (!it.keepOpen && !it.page) ctx.ui.menu = null;
+          const closes = !it.keepOpen && !it.page;
+          if (closes) ctx.ui.menu = null;
           it.onSelect(e);
+          // Whatever the item opened or changed shows at once (pass 2, #1: Start… and Open details waited for the next redraw).
+          if (closes) ctx.draw();
         };
         const role = it.checked === undefined ? 'menuitem' : 'menuitemradio';
         const a = unsafeStatic(safeAttr(it.attr));
         return staticHtml`<button class="mi ${it.danger ? 'danger' : ''}" ${a}=${it.value ?? ''} role=${role} aria-checked=${it.checked === undefined ? nothing : it.checked ? 'true' : 'false'}
             aria-label=${it.aria || nothing} ?disabled=${Boolean(it.disabled)} tabindex="-1" @click=${select}>
-          ${it.icon || html`<span class="mi-ico"></span>`}<span class="mi-label">${it.label}</span>${it.sub ? html`<span class="sub">${it.sub}</span>` : nothing}</button>`;
+          ${it.icon || html`<span class="mi-ico"></span>`}<span class="mi-label">${it.label}</span>${it.sub ? html`<span class="sub ${/^(Enter|Esc|Alt |Ctrl)/.test(it.sub) ? 'key' : ''}">${it.sub}</span>` : nothing}</button>`;
       })}
     </div>${extra}</div>`;
 }

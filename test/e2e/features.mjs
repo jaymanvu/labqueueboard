@@ -42,6 +42,10 @@ export const tests = {
     await page.click('[data-exit-preview]');
     // Back up: the column is normal again and the past list has it.
     await page.click('[data-end-down]');
+    // 1.3.0 (pass 2, #6): it asks first, naming who marked it down.
+    await page.waitForSelector('[data-end-down-confirm]');
+    assert.match(await text(page, '[data-end-down-confirm]'), /CMM back up now\? Down since/);
+    await page.click('[data-end-down-yes]');
     await page.waitForSelector('[data-down="CMM"]', { state: 'detached' });
     await page.click('[data-tab="calendar"]');
     await labSetup(page);
@@ -103,7 +107,7 @@ export const tests = {
     assert.equal(await page.locator('[data-downtime] [data-end-down="d1"]').count(), 1);
     assert.equal(await page.locator('[data-downtime] [data-remove-down], [data-downtime] [data-change-back]').count(), 0, 'removing and back times are the lead\'s');
     assert.equal(await page.locator('[data-down-kind="planned"]').count(), 0, 'no Planned ahead');
-    assert.match(await text(page, '[data-downtime] .bh'), /Planned down time is set by the admin/);
+    assert.match(await text(page, '[data-downtime] .bh'), /Planning down time, back times and removing a mistake: ask the lab lead/);
     await page.selectOption('select[name="downMachine"]', 'CMM');
     await page.selectOption('select[name="downReason"]', 'Breakdown');
     await page.click('[data-add-down]');

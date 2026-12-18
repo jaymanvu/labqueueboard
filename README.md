@@ -13,6 +13,15 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.3.0: technicians run the queue too.** A team member who has chosen their name can do on the board what the lead
+does: **Add task** (and a new job from it), change every field of any task (status, assignee, machine, parts, reason,
+estimate, Needed by / Requested by, due date, description, repeat), **Take this job** on unassigned work, reorder and
+drag, move between machines, start / pause / complete anyone's job, record parts and files, **Mark down now** and end
+down time. Every change is saved under their name. Deleting a task is the lead's, or the person who added it; the
+Job library, People & reasons, lab hours, planned down time, Settings and the PIN stay with the lead. On a tablet,
+paused work keeps **Resume** as the big button, finishing a job nobody started asks first, and empty optional fields
+sit behind one **More: …** line so Comments stay on screen.
+
 | Role | For | Notes |
 |---|---|---|
 | **Admin** | The lab lead (and anyone else trusted with the PIN) | Five tabs in the header (Board, Task List, Calendar, History, Stats), one search box and **Add task**; the **"<name> ▾"** menu holds the backup status, Job library, People & reasons, Settings, Preview (TV screen, Team view), Switch person…, This PC… and Lock. Asks for the **admin PIN** when the app starts and after 30 minutes idle. |
@@ -33,7 +42,11 @@ counted only in the lab's working hours, split across days, for the next 4 month
 shown as "past the next 4 months". A task with no estimate gets a "?" mark and takes no time.
 
 - **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
-  and the Task List. Closed days are greyed, days with a schedule change are marked with its note, and
+  and the Task List. Days the lab is closed are a thin plain strip (1.3.0; stripes only ever mean a machine is down),
+  bars have a darker fill, an edge and a gap between them, and a bar shows its job number only when it fits whole.
+  **Label short jobs** (remembered on that PC; off with Show only mine, which writes the numbers up the bars) names every bar too short for that in a callout under its machine ("2894 ·
+  1 h 20 min"), joined to its bar by a line; callouts are laid out from the right so no line crosses a callout, and a
+  tap on one opens the job. Closed days are greyed, days with a schedule change are marked with its note, and
   a dark line shows now, with an hour scale in Hours and Days zoom, the days named with three letters ("Wed 2", never "W 2") and a short colour key underneath (In progress, Waiting
   — Yours with **Show only mine** — At risk, Late, Down; **More** shows the rest). It opens on **Hours** for a few days of
   work and otherwise **Days** (never Weeks, whose blocks are too narrow to read); the zoom last chosen is remembered on

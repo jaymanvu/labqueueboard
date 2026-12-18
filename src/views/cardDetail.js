@@ -246,11 +246,14 @@ export function cardDetail(ctx) {
     // finishing their own card records it as theirs (with Undo, as in My tasks); anyone else's is completed as the lead would.
     const mine = !isLead && t.assignee && t.assignee === state.me.userId;
     const completeIt = () => run(mine ? app.completeOwn(t.id) : app.setStatus(t.id, 'done'));
+    // A technician starting work nobody has takes it too, so it shows in their My tasks (pass 2, #1).
+    const takes = !isLead && !t.assignee && state.me.userId;
+    const startIt = () => run(takes ? app.setAssignee(t.id, state.me.userId).then(() => app.setStatus(t.id, 'in_progress')) : app.setStatus(t.id, 'in_progress'));
     let actions = nothing;
     if (done.done) {
       if (mine && done.by === state.me.userId && t.status !== 'done') actions = html`<button class="btn ghost" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>${ico('undo')} Undo</button>`;
       else if (admin) actions = html`<button class="btn ghost" data-detail-reopen @click=${() => run(app.reopen(t.id))}>${ico('undo')} Reopen</button>`;
-    } else if (admin && !isLead && !t.assignee && state.me.userId && ui.card && !c.skipTake) {
+    } else if (admin && !isLead && !t.assignee && state.me.userId && ui.card && !c.skipTake && !c.confirmStart) {
       // Unassigned work on a technician's tablet: taking it is the first step (pass 1, #2); Start and the rest follow.
       actions = html`<button class="btn primary" data-take @click=${() => run(app.setAssignee(t.id, state.me.userId))}>${ico('user')} ${isItem ? 'Take this item' : 'Take this job'}</button>
         <button class="btn ghost" data-take-skip @click=${() => { c.skipTake = true; draw(); }}>Other actions…</button>`;
@@ -266,7 +269,7 @@ export function cardDetail(ctx) {
         ? html`<button class="btn small ghost" data-detail-complete data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${ico('check')} Mark complete…</button>`
         : html`<button class="btn ${startFirst ? 'ghost' : 'primary'}" data-detail-complete @click=${() => completeIt()}>${ico('check')} Mark complete</button>`;
       const statusBtn = html`<button class="btn ${startFirst && !warn ? 'primary' : 'ghost'}" data-detail-status=${next[0]} ?data-start-asks=${Boolean(warn)}
-        @click=${() => { if (warn) { c.confirmStart = true; draw(); } else run(app.setStatus(t.id, next[0])); }}>${ico(next[2])} ${next[1]}${warn ? '…' : ''}</button>`;
+        @click=${() => { if (warn) { c.confirmStart = true; draw(); } else if (next[0] === 'in_progress') startIt(); else run(app.setStatus(t.id, next[0])); }}>${ico(next[2])} ${next[1]}${warn ? '…' : ''}</button>`;
       // On a technician's tablet (C2B1, T10): paused work has Resume as the big button, and finishing a job nobody has started
       // asks first, naming it, so a mis-tap on a shared tablet doesn't finish the wrong job.
       if (!isLead && t.status === 'paused' && !isItem) {
@@ -280,7 +283,7 @@ export function cardDetail(ctx) {
       } else if (warn && c.confirmStart) {
         actions = html`<div class="confirm start-confirm" role="alertdialog" aria-label=${`Start ${name}?`} data-confirm-id=${`start-${t.id}`} data-return-to="data-detail-status" data-start-confirm>
           <span>Start <strong>${name}</strong> now? ${warn}</span>
-          <span class="my-actions"><button class="btn small primary" data-start-yes @click=${() => { c.confirmStart = false; run(app.setStatus(t.id, 'in_progress')); }}>${ico('play')} Start anyway</button>
+          <span class="my-actions"><button class="btn small primary" data-start-yes @click=${() => { c.confirmStart = false; startIt(); }}>${ico('play')} ${takes ? 'Start and take it' : 'Start anyway'}</button>
             <button class="btn small" data-start-no data-confirm-cancel @click=${() => { c.confirmStart = false; draw(); }}>Cancel</button></span></div>`;
       } else actions = startFirst ? html`${statusBtn}${completeBtn}` : html`${completeBtn}${statusBtn}`;
     }
@@ -293,13 +296,23 @@ export function cardDetail(ctx) {
   /** A drop-down drawn as the value (with a caret); the real <select> lies over it and shows when it has the focus. */
   const selectField = (display, sel) => html`<div class="dd edit pick">${display}${caret}${sel}</div>`;
   // When the task was added and by whom (the card used to say "Assigned 2 Dec").
-  const assignNote = html`<span class="dnote" data-assigned-date>${t.assignee ? 'since' : 'added'} ${shortDate(t.createdAt)} by ${nameOf(state, t.createdBy)}</span>`;
+  // Who gave it to them (pass 2, #4: technicians reassign each other's work now, so this was naming the wrong person).
+  const assignNote = t.assignee
+    ? html`<span class="dnote" data-assigned-date>since ${shortDate(t.assignedAt || t.createdAt)} by ${nameOf(state, t.assignedBy || t.createdBy)}</span>`
+    : html`<span class="dnote" data-assigned-date>added ${shortDate(t.createdAt)} by ${nameOf(state, t.createdBy)}</span>`;
+  // The Status drop-down asks the same questions as the buttons on a technician's tablet (pass 2, #9): finishing a job
+  // nobody started, or starting one while the machine is busy or it isn't first in line.
+  const statusPicked = (v) => {
+    if (!isLead && !isItem && v === 'done' && t.status === 'waiting') { ui.confirmComplete = t.id; draw(); return; }
+    if (!isLead && !isItem && v === 'in_progress' && t.status === 'waiting' && startWarning(state, t)) { c.confirmStart = true; c.skipTake = true; draw(); return; }
+    run(app.setStatus(t.id, v));
+  };
   const statusOptions = isItem ? ['waiting', 'in_progress', 'paused', 'done'] : STATUSES;
   const statusRow = admin
     ? html`<dt>Status</dt><dd>${selectField(html`<span class="val" ?data-status-text=${!isItem}>${done.done ? 'Done' : statusLabel(t)}</span>`,
       isItem
         ? savedSelect({ key: `item-status:${t.id}`, stored: done.done ? 'done' : t.status, attrs: 'data-item-status', label: 'Status', onSave: (v) => run(app.setStatus(t.id, v)), options: statusOptions.map((s) => [s, statusLabel(t, s)]) })
-        : savedSelect({ key: `status:${t.id}`, stored: done.done ? 'done' : t.status, attrs: 'data-status', label: `${name}: status`, onSave: (v) => run(app.setStatus(t.id, v)), options: statusOptions.map((s) => [s, STATUS_LABEL[s]]) }))}</dd>`
+        : savedSelect({ key: `status:${t.id}`, stored: done.done ? 'done' : t.status, attrs: 'data-status', label: `${name}: status`, onSave: (v) => statusPicked(v), options: statusOptions.map((s) => [s, STATUS_LABEL[s]]) }))}</dd>`
     : html`<dt>Status</dt><dd><div class="dd"><span class="val" data-status-text>${done.done ? 'Done' : statusLabel(t)}</span></div></dd>`;
   const assignRow = admin
     ? html`<dt>Assigned to</dt><dd>${selectField(html`${avatar(state, t.assignee)}<span class="val" ?data-assignee-text=${!isItem}>${nameOf(state, t.assignee)}</span> ${assignNote}`,
@@ -392,7 +405,8 @@ export function cardDetail(ctx) {
   const menuItems = [
     can('title') ? { label: 'Rename…', icon: ico('edit'), attr: 'data-rename', onSelect: () => { c.renaming = true; c.titleDraft = t.title || ''; } } : null,
     admin && !isItem ? { label: t.urgent ? 'Remove urgent' : 'Mark urgent', icon: ico('flag'), attr: 'data-panel-menu-urgent', checked: Boolean(t.urgent), onSelect: () => run(app.toggleUrgent(t.id)) } : null,
-    mayDelete ? 'sep' : null,
+    'sep',
+    mayDelete ? null : { info: 'Delete: the lab lead, or whoever added it' },
     mayDelete ? { label: 'Delete…', icon: ico('trash'), attr: isItem ? 'data-delete-item' : 'data-panel-delete', danger: true, onSelect: () => { c.confirmDelete = true; } } : null,
   ].filter(Boolean);
   if (menuItems[0] === 'sep') menuItems.shift();

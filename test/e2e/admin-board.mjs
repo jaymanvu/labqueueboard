@@ -296,6 +296,7 @@ export const tests = {
     assert.equal(await page.locator('[data-mark-down="CMM"]').count(), 0, 'already down');
     await page.keyboard.press('Escape');
     await page.click('[data-col="CMM"] [data-end-down]');
+    await page.click('[data-col="CMM"] [data-end-down-yes]');
     await page.waitForSelector('[data-down="CMM"]', { state: 'detached', timeout: 10000 });
   },
 };

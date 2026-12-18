@@ -53,13 +53,13 @@ function dayGeometry(f, W, zoom) {
  * Callouts for the blocks too narrow for a label (Expanded): rows under the lane, left to right, never overlapping.
  * Each starts just right of its block where it can, else further right (its line slants to it), else on the next row.
  */
-function placeCallouts(list, total) {
+function placeCallouts(list, total, charW = 6.6) {
   // Laid out from the right: each callout sits just right of its own line, in the first row with room. Every callout
   // already in a row belongs to a bar further right, so it starts right of this line: no line ever crosses a callout.
   const rows = []; // each row's leftmost callout start
   const out = [];
   for (const c of [...list].sort((a, b) => b.cx - a.cx)) {
-    const w = Math.min(200, Math.round(c.text.length * 6.6) + 22);
+    const w = Math.min(220, Math.round(c.text.length * charW) + 22);
     const left = Math.max(0, Math.min(total - w, c.cx + 4));
     let r = rows.findIndex((start) => left + w + 6 <= start);
     if (r < 0) {
@@ -151,9 +151,9 @@ export function calendarView(ctx, { me = null } = {}) {
         <div class="controls cal-controls">
           <div class="seg cal-seg" role="group" aria-label="Show">${MODES.map(([k, label]) => html`<button data-cal-mode=${k} aria-pressed=${v.mode === k ? 'true' : 'false'} @click=${() => { v.mode = k; draw(); }}>${label}</button>`)}</div>
           <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; saveZoom(k); draw(); }}>${label}</button>`)}</div>
-          <button class="btn cal-expand" data-cal-expanded aria-pressed=${v.expanded ? 'true' : 'false'}
-            title="Name every short job in a label under its machine, joined to it by a line"
-            @click=${() => { v.expanded = !v.expanded; saveExpanded(v.expanded); draw(); }}>${ico(v.expanded ? 'check' : 'plus', 16)} Expanded</button>
+          <button class="btn small cal-expand" data-cal-expanded aria-pressed=${v.expanded && !onlyMine ? 'true' : 'false'} ?disabled=${onlyMine}
+            title=${onlyMine ? 'Show only mine already writes each job number on its bar' : 'Name every job too short for its number in a label under its machine, joined to it by a line'}
+            @click=${() => { v.expanded = !v.expanded; saveExpanded(v.expanded); draw(); }}>Label short jobs</button>
           ${me ? html`<button class="btn small" data-only-mine aria-pressed=${onlyMine ? 'true' : 'false'} @click=${() => { v.onlyMine = !v.onlyMine; draw(); }}>Show only mine</button>` : nothing}
           <button class="btn" data-jump-down data-lab-setup aria-haspopup="dialog" aria-expanded=${v.setup ? 'true' : 'false'}
             title=${admin ? 'Mark a machine down or plan down time; the lab hours, schedule changes and machines that run unattended' : 'Machine down time and the lab hours'}
@@ -220,8 +220,11 @@ function labSetupDrawer(ctx, now) {
 export function closeLabSetup(ui) {
   if (!ui.cal) return;
   const back = ui.cal.returnTo === 'board' && ui.tab === 'calendar';
+  // A technician who came from the board goes back to it too (pass 2, #10).
+  const teamBack = ui.cal.returnTo === 'board' && ui.teamCal;
   Object.assign(ui.cal, { setup: false, weekMsg: null, confirmRemove: null, confirmDown: null, backEdit: null, added: null, returnTo: null });
   if (back) ui.tab = 'board';
+  if (teamBack) ui.teamCal = false;
 }
 
 /** The colour key under the timeline: the common colours, then the rest behind "More". */
@@ -329,7 +332,8 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const state = app.state;
   const big = machines.length === 1;
   const laneH = big ? BIG_LANE_H : LANE_H;
-  const expanded = Boolean(ui.cal.expanded);
+  // "Label short jobs" (Expanded); Show only mine already writes every number up its bar, so it is off there.
+  const expanded = Boolean(ui.cal.expanded) && !onlyMine;
   const geo = dayGeometry(f, W, ui.cal.zoom);
   const x = xMapper(f, geo);
   const width = geo.total;
@@ -424,24 +428,28 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     });
   };
 
+  // On a touch screen the callouts are taller (a finger), so their rows are too (pass 2, #5).
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const rowH = coarse ? 38 : CALLOUT_H;
+  const boxH = coarse ? 32 : 20;
   // Each lane's blocks first (they say which need a callout), then its height: the blocks, plus the callout rows.
   const lanes = machines.map((m) => {
     const fm = f.machines[m];
     const lane = { runRight: 0, callouts: expanded ? [] : null };
     const blocks = fm.blocks.map((b) => block(b, m, coverOf(fm), lane));
-    const placed = expanded ? placeCallouts(lane.callouts, width) : { items: [], rows: 0 };
+    const placed = expanded ? placeCallouts(lane.callouts, width, coarse ? 7.4 : 6.6) : { items: [], rows: 0 };
     const top = laneH + (fm.unknown && !big ? 50 : 0); // a machine down with no back time gets room for its "N waiting" line
-    const band = placed.rows ? placed.rows * CALLOUT_H + 10 : 0;
+    const band = placed.rows ? placed.rows * rowH + 10 : 0;
     return { m, fm, blocks, placed, top, h: top + band };
   });
   const totalH = lanes.reduce((sum, l) => sum + l.h, 0) + (big ? 0 : tlH);
   const callouts = ({ placed, top }) => (placed.items.length ? html`
-    <svg class="cal-leaders" aria-hidden="true" width=${width} height=${top + placed.rows * CALLOUT_H + 10}>${placed.items.map((c) => {
-      const y = top + 6 + c.row * CALLOUT_H + 10;
+    <svg class="cal-leaders" aria-hidden="true" width=${width} height=${top + placed.rows * rowH + 10}>${placed.items.map((c) => {
+      const y = top + 6 + c.row * rowH + boxH / 2;
       return svg`<polyline points=${`${c.cx},${laneH - 6} ${c.cx},${y} ${c.left + 2},${y}`} class=${`cal-leader ${c.cls}`} />`;
     })}</svg>
     ${placed.items.map((c) => html`<button class="cal-callout ${c.cls}${c.mine ? ' mine' : ''}${c.risk ? ` risk ${c.risk}` : ''}" data-callout=${c.id} title=${c.tip}
-      style="left:${c.left}px;top:${top + 6 + c.row * CALLOUT_H}px;max-width:${c.w}px" @click=${(e) => { e.stopPropagation(); open(c.id); }}>${c.text}</button>`)}` : nothing);
+      style="left:${c.left}px;top:${top + 6 + c.row * rowH}px;max-width:${c.w}px" @click=${(e) => { e.stopPropagation(); open(c.id); }}>${c.text}</button>`)}` : nothing);
 
   return html`<div class="cal-frame">
     <div class="cal-heads">
@@ -711,7 +719,7 @@ function downtimePanel(ctx, now, focusForm = false) {
       ${b.error ? html`<span class="form-error" role="alert">${b.error}</span>` : nothing}</span>`;
   };
   return html`<section class="block ls-sec" data-downtime>
-    <div class="bh"><h3>Machine down time <span class="q" tabindex="0" role="note" aria-label="About down time">?<span class="tip" role="tooltip">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until the admin ends the down time.</span></span></h3>${admin ? nothing : html`<span class="right status-note">${runs ? 'Planned down time is set by the admin' : 'Set by the admin'}</span>`}</div>
+    <div class="bh"><h3>Machine down time <span class="q" tabindex="0" role="note" aria-label="About down time">?<span class="tip" role="tooltip">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until someone ends the down time.</span></span></h3>${admin ? nothing : html`<span class="right status-note">${runs ? 'Planning down time, back times and removing a mistake: ask the lab lead' : 'Set by the admin'}</span>`}</div>
     <div class="down-grid">${MACHINES.map((m) => {
       const cur = downNow(list, m, now);
       const ahead = downAhead(list, m, now);

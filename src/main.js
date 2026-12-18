@@ -225,10 +225,12 @@ async function startBoard(probe) {
       // "Not you? Switch" in a card panel: the person who is really here carries on with that card (with their own
       // comment box; what was typed under the other name stays that person's draft).
       const fromCard = ui.switchFromCard; ui.switchFromCard = null;
+      // Asked for a name to save something (pass 2, #2): stay where they were, so they can do it again right there.
+      const toSave = ui.who === 'to-save';
       ui.who = false; syncMe();
       const now = app.state.me.userId;
       if (putAway && putAway.who === now) {
-        ui.card = ui.card || putAway.card; ui.addItem = ui.addItem || putAway.addItem; ui.toast = null;
+        ui.card = ui.card || putAway.card; ui.addItem = ui.addItem || putAway.addItem; ui.add = ui.add || putAway.add || null; ui.toast = null;
       } else if (putAway || (before && before !== now)) {
         // Someone else's open card and form are not theirs: the form is kept for the person who typed it.
         if (before && ui.addItem) putItemAway(ui, before);
@@ -237,6 +239,7 @@ async function startBoard(probe) {
       if (fromCard && now && app.state.tasks.some((t) => t.id === fromCard)) ui.card = { id: fromCard };
       putAway = null;
       ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
+      if (toSave) { draw(); return; }
       ui.teamView = 'mine'; // back to My tasks for the person who just picked their name
       draw(); window.scrollTo(0, 0);
     },
@@ -280,8 +283,10 @@ async function startBoard(probe) {
     if (!before || who) return false;
     // The name timed out: close everything that belonged to that person, so the next person to walk up
     // can't send it under their own name.
-    const open = Boolean(ui.card || ui.addItem);
-    putAway = open ? { who: before, card: ui.card, addItem: ui.addItem } : null;
+    // Add task too (pass 2, #3): technicians use it since 1.3.0.
+    const open = Boolean(ui.card || ui.addItem || (role === 'team' && ui.add));
+    putAway = open ? { who: before, card: ui.card, addItem: ui.addItem, add: role === 'team' ? ui.add : null } : null;
+    if (role === 'team') ui.add = null;
     ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {}; ui.menu = null; ui.teamView = 'mine';
     if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; }
     ui.toast = open ? 'No one used this PC for 10 minutes, so the name was cleared and what was open was closed. Choose who you are to carry on.' : null;
@@ -454,7 +459,7 @@ async function startBoard(probe) {
     if (role === 'admin' && (!session.current() || ui.who)) {
       return whoScreen({
         people, title: 'Which person are you?', allowAdd: true,
-        note: ui.who === 'to-save' ? 'Choose your name to save this change.' : 'Your name is recorded on the tasks you add and change.',
+        note: ui.who === 'to-save' ? 'Nothing was saved yet: choose your name, then do it again.' : 'Your name is recorded on the tasks you add and change.',
         onPick: async (id) => { session.select(id); config = await lab.config.set({ person: id }); ctx.whoPicked(); },
         onAdd: async (label) => {
           const id = await app.addPerson({ userId: store.newId('people'), label });
@@ -465,7 +470,7 @@ async function startBoard(probe) {
     }
     if (role === 'team' && ui.who) {
       return whoScreen({
-        people, note: ui.who === 'to-save' ? 'Choose your name to save this change.' : null,
+        people, note: ui.who === 'to-save' ? 'Nothing was saved yet: choose your name, then do it again.' : null,
         onPick: (id) => { session.select(id); ctx.whoPicked(); },
         onCancel: () => { ui.who = false; ui.switchFromCard = null; draw(); },
       });
@@ -554,6 +559,12 @@ async function startBoard(probe) {
     whoOpen = Boolean(picker);
     if (focusKeeper) focusKeeper.after();
     placeSearchResults(root);
+    // A menu that would run off the bottom of the screen opens upward instead (pass 2, #13).
+    for (const m of root.querySelectorAll('.menu.right')) {
+      m.classList.remove('up');
+      const r = m.getBoundingClientRect();
+      if (r.bottom > window.innerHeight - 8 && r.top - r.height - 40 > 0) m.classList.add('up');
+    }
     if (role === 'tv' || location.hash === '#tv') fitTv(root);
   }
 

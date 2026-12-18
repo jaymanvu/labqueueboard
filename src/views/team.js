@@ -14,6 +14,7 @@ import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { boardView } from './board.js';
 import { addTaskDialog, newAddForm } from './addTask.js';
+import { addedNote } from './admin.js';
 import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
 import { downSoon, downAhead, downText, plannedText } from '../core/downtime.js';
@@ -222,7 +223,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
       <div class="my-rows">${rows}</div>${more}</section>` : nothing);
 
   const calButton = html`<button class="tb" data-calendar-view aria-pressed=${ui.teamCal ? 'true' : 'false'}
-    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? html`${ico('right', 18)} Back to my tasks` : html`${ico('cal', 18)} Calendar`}</button>`;
+    @click=${() => { if (ui.teamCal) leaveCalendar(ui); ui.teamCal = !ui.teamCal; draw(); }}>${ui.teamCal ? html`${ico('right', 18)} ${ui.teamView === 'board' ? 'Back to the board' : 'Back to my tasks'}` : html`${ico('cal', 18)} Calendar`}</button>`;
   const meMenu = me_
     ? html`<span class="menu-host">${menuTrigger(ctx, 'me', {
         cls: 'tb me', attr: 'data-me-menu', label: `Using this PC: ${me_.label}. Switch person or this PC`,
@@ -337,6 +338,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.add && !preview ? addTaskDialog(ctx) : nothing}
+    ${preview ? nothing : addedNote(ctx)}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
   </div>`;
