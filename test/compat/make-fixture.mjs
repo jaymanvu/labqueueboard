@@ -66,6 +66,7 @@ await A.saveJob({ jobNumber: '1513', partName: 'Lever', cavities: 2, atos: { min
 
 const v11 = has(A, 'setWeekHours');   // 1.1: lab hours, due dates on jobs, Task List job numbers
 const v12 = has(A, 'addDowntime');    // 1.2: down time, Needed by, parts done, links
+const v13 = has(A, 'recordMrBatch');  // 1.3: MR tag print runs
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -105,6 +106,14 @@ if (v12) {
 // --- Tablet (team, Alex) ---
 later(10);
 const tab = await openPc('pc-tablet', 'alex', 'team');
+if (v13) {
+  // MR tags: the lead prints two sheets, Alex one more on the tablet, then the lead reprints the first sheet.
+  await A.recordMrBatch({ from: 1, sheets: 2 });
+  later(1); await tab.store.refresh();
+  await tab.app.recordMrBatch({ from: 13, sheets: 1 });
+  later(1); await lead.store.refresh();
+  await A.recordMrBatch({ from: 1, sheets: 1, replace: true });
+}
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
 await tab.app.addComment(atosC, 'Started the second half.');
@@ -150,6 +159,7 @@ const shown = {
   comments: (s.comments || []).map((c) => ({ taskId: c.taskId, text: c.text })).sort((a, b) => (a.text < b.text ? -1 : 1)),
   history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
   hasAdminPin: Boolean(s.settings.adminPin),
+  ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3 },
 };
 const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };
