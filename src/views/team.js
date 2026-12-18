@@ -9,6 +9,7 @@ import { connectionBanner } from './banner.js';
 import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
+import { mrTagsDialog, openMrTags } from './mrTags.js';
 import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
@@ -228,6 +229,8 @@ export function teamView(ctx, { previewAs = null } = {}) {
       })}${menuList(ctx, 'me', [
         { info: html`Using this PC: <strong>${me_.label}</strong>`, icon: ico('user', 14) },
         'sep',
+        { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); draw(); } },
+        'sep',
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },
         { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
       ], { cls: 'me-menu', label: 'This PC' })}</span>
@@ -326,5 +329,6 @@ export function teamView(ctx, { previewAs = null } = {}) {
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
+    ${ui.mrTags && me && !preview ? mrTagsDialog(ctx) : nothing}
   </div>`;
 }

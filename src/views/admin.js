@@ -41,6 +41,7 @@ import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { leaveCalendar } from './calendar.js';
 import { menuTrigger, menuList } from './menu.js';
+import { mrTagsDialog, openMrTags } from './mrTags.js';
 
 /** The five tabs in the header; Job library, People & reasons and Settings are in the "<name> ▾" menu. */
 export const TOP_TABS = [['board', 'Board'], ['tasklist', 'Task List'], ['calendar', 'Calendar'], ['history', 'History'], ['stats', 'Stats']];
@@ -80,6 +81,8 @@ function adminMenu(ctx) {
     ctx.backup ? 'sep' : null,
     { heading: 'Lab setup' },
     ...MENU_TABS.map(([k, label, icon]) => ({ label, icon: ico(icon), attr: 'data-tab', value: k, checked: ui.tab === k, onSelect: () => goTab(ctx, k) })),
+    'sep',
+    { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); ctx.draw(); } },
     'sep',
     { heading: 'Preview' },
     { label: 'TV screen', icon: ico('tv'), attr: 'data-preview', value: 'tv', onSelect: () => { location.hash = 'tv'; } },
@@ -121,5 +124,6 @@ export function adminView(ctx) {
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && ui.tab !== 'history' ? historyDetail(ctx) : nothing}
+    ${ui.mrTags ? mrTagsDialog(ctx) : nothing}
   </div>`;
 }

@@ -296,6 +296,34 @@ accuracy but still count for jobs, parts and hours (the page says so in a footno
 `startedAt` (when the task was first put In progress); records finished before this version have none and are
 left out of the wait average. All figures come from `src/core/stats.js`.
 
+## MR tags (measurement requests)
+
+People who drop off parts fill in a **measurement request (MR) tag** and attach it to the parts. **Print MR tags…** is
+in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, and not in the admin's Team view preview).
+
+- **The tag** (100 × 80 mm, 6 on an A4 sheet, with cut lines and crop marks): its own number (`MR-000123`) as text
+  and as a QR code, Job number, # of shots / # of parts, Requester, Date run, Date dropped off, Reason (four lines to
+  describe it; no tick boxes, on purpose), a punch-hole mark, and a small **Parent MR (lab use)** box under the
+  number: `MR-` and six digit boxes. The requester fills in one tag; for extra bags of the same request the lab adds
+  tags and writes the first tag's number there, so the extra bags point back to one request.
+- **Printing:** choose the first number (it starts at the next number never printed, on any PC) and 1–20 sheets, then
+  **Print…** (the usual print dialog: A4, 100%) or **Save as PDF…**. The dialog shows the first tag at its printed
+  size and the last five print runs. The sheet is laid out in a hidden window with scripts off
+  (`tags:output` in `electron/main.mjs`).
+- **Numbers are never handed out twice:** a run is recorded only once it was printed or saved, and the next run starts
+  after the highest number ever printed. Starting at a number that was printed before shows how many repeat and
+  needs **These replace lost or damaged tags** ticked; such a run is marked "reprint". A cancelled or failed print
+  records nothing. If a run was printed but couldn't be recorded (data folder gone), the dialog names its numbers.
+- **Stored** in the data folder as `mrBatches/{id}`: `{from, to, prefix: "MR-", sheets, at, by, reprint}` (new,
+  optional documents: older versions of the app keep them and ignore them). They are in the daily backups
+  (`mrBatches`); **Restore from a backup adds the backup's runs back but never removes newer ones**, because those
+  tags are already out in the lab.
+- **Planned, not built yet:** photos of filled-in tags read into an **Unassigned** bucket of tasks. The QR gives the
+  MR number exactly; the handwritten fields become the task. A tag with a Parent MR attaches to that request instead
+  of making a new task; a Parent MR that matches no known MR, an extra bag that arrives before its parent, or a field
+  that can't be read clearly goes to a person to check. The MR records will be their own documents next to the print
+  runs.
+
 ## Repeating items and removing people
 
 - A repeating Task List item whose next due date falls on a day the lab is closed (Lab hours: no machine open, e.g. a
@@ -480,6 +508,9 @@ backups/board-YYYY-MM-DD.json   daily copy of the whole board, kept 90 days
 archive/YYYY.json          history weeks older than 12 months
 locks/                     short-lived files so only one PC does housekeeping at a time
 ```
+
+Inside `board.json` and the change files every document has a path such as `tasks/{id}`, `settings/hours` or
+`mrBatches/{id}` (MR tag print runs, see MR tags).
 
 Every save is its own new file, so two PCs never overwrite each other's work. Different fields edited at the
 same time both survive; if two people edit the same description at once, both versions are kept and the card

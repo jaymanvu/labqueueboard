@@ -19,6 +19,8 @@ const fs = createMemFs();
 let config;
 const tv = { on: false };
 const downloads = [];
+const tagCalls = [];
+let tagResult = null;
 // Pop-up notifications: every one the page asks for (shown only while this PC has them on, as in electron/main.mjs).
 const notes = [];
 let noteClick = null;
@@ -188,6 +190,14 @@ window.lab = {
     },
     onClick: (fn) => { noteClick = fn; },
   },
+  // MR tags: every call is recorded (window.__fake.tags); __fake.tagsResult sets the next answer.
+  tags: {
+    output: async (opts) => {
+      tagCalls.push({ mode: opts.mode, defaultName: opts.defaultName, size: opts.html.length, tags: (opts.html.match(/data-mr="/g) || []).length, first: (/data-mr="([^"]+)"/.exec(opts.html) || [])[1] });
+      const r = tagResult; tagResult = null;
+      return r || (opts.mode === 'pdf' ? { ok: true, path: `C:/Users/lab/Documents/${opts.defaultName}` } : { ok: true });
+    },
+  },
   setTvMode: async (on) => { tv.on = on; },
   // The separate TV window: the fake only remembers whether it is open and tells the page.
   tvWindow: {
@@ -208,7 +218,8 @@ window.lab = {
   reload: async () => { location.reload(); },
 };
 window.__fake = {
-  fs, downloads, tv, ready, links, notes,
+  fs, downloads, tv, ready, links, notes, tags: tagCalls,
+  tagsResult: (r) => { tagResult = r; },
   clickNote: (id) => { if (noteClick) noteClick(id); },
   setMissing: (p) => { links.missing.add(p); },
   denyWrites: (prefix) => { deny = { prefix }; },
