@@ -170,8 +170,8 @@ export const tests = {
     assert.match(await text(team, '[data-left-how]'), /Estimate 24 min · 1 h 6 min a part so far/);
     await team.click('[data-close-card]');
     await wholeBoard(team);
-    assert.equal(await text(team, '[data-board] [data-row="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
-    assert.equal(await text(team, '[data-board] [data-row="c2"] [data-left]'), 'Paused · over by 21 min');
+    assert.equal(await text(team, '[data-board] [data-task="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
+    assert.equal(await text(team, '[data-board] [data-task="c2"] [data-left]'), 'Paused · over by 21 min');
     const admin = await open({ role: 'admin' });
     await parts(admin, 2);
     await wait(admin, '[data-task="q1"] [data-left]', /~6 h 36 min left/);
@@ -193,26 +193,17 @@ export const tests = {
     assert.equal(await text(tv, '[data-card="q1"] [data-left]'), '~6 h 36 min left · over its estimate');
     assert.equal(await text(tv, '[data-card="c2"] [data-left]'), 'over by 21 min');
   },
-  'B2: the team\'s whole board uses quiet rows with Now and Waiting, my rows in bold with no blue fill': async ({ open, shot, assert }) => {
+  'B2 (1.3.0): the team\'s whole board is the working board, with Now and Waiting; my cards marked with a blue edge': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' }, { width: 1024, height: 768 });
     await wholeBoard(page);
     assert.deepEqual(await page.$$eval('[data-board] [data-col="Atos Q"] .sec', (els) => els.map((e) => e.textContent.trim())), ['Now', 'Waiting']);
-    assert.match(await text(page, '[data-board] [data-row="q1"] [data-left]'), /over by 1 h 48 min/);
-    const mine = await page.$eval('[data-board] [data-row="q3"]', (e) => ({ bg: getComputedStyle(e).backgroundColor, weight: getComputedStyle(e.querySelector('.card-open strong')).fontWeight, dir: getComputedStyle(e).flexDirection, h: e.getBoundingClientRect().height }));
-    assert.equal(mine.dir, 'row', 'one line like everyone else\'s, not centred and stacked');
-    assert.ok(mine.h < 70, `my row is not double height (${mine.h} px)`);
-    assert.equal(mine.bg, 'rgb(255, 255, 255)', 'no blue fill');
-    assert.equal(mine.weight, '700', 'bold');
-    const heights = await page.$$eval('[data-board] [data-row]', (els) => els.map((e) => e.getBoundingClientRect().height));
+    assert.match(await text(page, '[data-board] [data-task="q1"] [data-left]'), /over by 1 h 48 min/);
+    const mine = await page.$eval('[data-board] [data-task="q3"]', (e) => ({ mine: e.hasAttribute('data-mine'), edge: getComputedStyle(e).boxShadow }));
+    assert.ok(mine.mine, 'q3 is marked as mine');
+    assert.match(mine.edge, /inset/, 'with a blue edge');
+    const heights = await page.$$eval('[data-board] [data-task]', (els) => els.map((e) => e.getBoundingClientRect().height));
     assert.ok(heights.every((h) => h >= 44), `rows ${heights}`);
-    assert.equal(await page.locator('[data-board] [data-row="q3"] .pos').textContent().then((s) => s.trim()), '2');
-    // Nothing runs under the flag: each row's text ends where its flag, time and initial begin.
-    const overlaps = await page.$$eval('[data-board] [data-row]', (els) => els.filter((e) => {
-      const side = e.querySelector('.rside'); if (!side) return false;
-      const edge = side.getBoundingClientRect().left;
-      return [...e.querySelectorAll('.rmain > *')].some((c) => c.getBoundingClientRect().left + c.clientWidth > edge + 1);
-    }).map((e) => e.dataset.row));
-    assert.deepEqual(overlaps, []);
+    assert.equal(await page.locator('[data-board] [data-task="q3"] .pos').textContent().then((s) => s.trim()), '2');
     await shot(page, 'clarity-c1-whole-board');
   },
   'B3 B12: on a touch screen the drawer\'s controls are full size, and search shows no keyboard hint or Waiting chips': async ({ open, assert }) => {
@@ -250,13 +241,7 @@ export const tests = {
     await page.waitForSelector('[data-my="l1"] [data-unread]', { timeout: 10000 });
     assert.equal(await text(page, '[data-my="l1"] [data-unread]'), 'New');
   },
-  'B10: a read-only Due in the drawer lines up with the other values': async ({ open, assert }) => {
-    const page = await open({ role: 'team' }, { width: 1024, height: 768 });
-    await page.click('[data-my="q1"] [data-open-details]');
-    const x = await page.$eval('[data-due-readonly]', (e) => Math.round(e.getBoundingClientRect().left));
-    const ref = await page.$eval('[data-dialog="card"] [data-status-text]', (e) => Math.round(e.getBoundingClientRect().left));
-    assert.ok(Math.abs(x - ref) <= 2, `Due at ${x}, Status at ${ref}`);
-  },
+  // B10 (a read-only Due lining up in the drawer) is gone in 1.3.0: everyone who can open a card can now change its Due.
   'B11: the paperclip on a card opens the card at its Files': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await write(page, 'update', 'tasks/q3', { links: { k1: { id: 'k1', path: 'S:\\Jobs\\3071\\report.pdf', label: 'Report', addedBy: 'lead', addedAt: '2026-12-01T09:00:00Z' } } });

@@ -212,16 +212,18 @@ test('the forecast lays out what parts done leave', () => {
 
 // ---- who may do what ----
 
-test('role checks: Needed by / Requested by for the admin on machine tasks; parts done for the admin or the person running it', () => {
+test('role checks (1.3.0): Needed by / Requested by on machine tasks and parts done for the admin or any team member under their name', () => {
   const machineTask = { machine: 'CMM', assignee: 'alex', status: 'in_progress' };
   const item = { machine: 'Task List', assignee: 'alex', createdBy: 'alex', status: 'in_progress' };
   assert.equal(canEditField('neededBy', machineTask, { role: 'admin', me: 'lead' }), true);
   assert.equal(canEditField('requestedBy', machineTask, { role: 'admin', me: 'lead' }), true);
-  assert.equal(canEditField('neededBy', machineTask, { role: 'team', me: 'alex' }), false);
+  assert.equal(canEditField('neededBy', machineTask, { role: 'team', me: 'alex' }), true);
+  assert.equal(canEditField('neededBy', machineTask, { role: 'team', me: null }), false);
   assert.equal(canEditField('neededBy', item, { role: 'admin', me: 'lead' }), false);
   assert.equal(canSetProgress(machineTask, { role: 'admin', me: 'lead' }), true);
   assert.equal(canSetProgress(machineTask, { role: 'team', me: 'alex' }), true);
-  assert.equal(canSetProgress(machineTask, { role: 'team', me: 'sam' }), false);
+  assert.equal(canSetProgress(machineTask, { role: 'team', me: 'sam' }), true, 'covering for someone');
+  assert.equal(canSetProgress(machineTask, { role: 'team', me: null }), false);
   assert.equal(canSetProgress({ ...machineTask, status: 'paused' }, { role: 'team', me: 'alex' }), false);
   assert.equal(canSetProgress(machineTask, { role: 'tv', me: null }), false);
   assert.equal(canSetProgress(item, { role: 'admin', me: 'lead' }), false);
@@ -241,14 +243,15 @@ async function apps() {
   return { store, now, admin, alex, sam, tv };
 }
 
-test('Add task stores Needed by and Requested by; only the admin changes them, on machine tasks', async () => {
+test('Add task stores Needed by and Requested by; the admin or a team member changes them, on machine tasks', async () => {
   const { admin, alex, store } = await apps();
   await assert.rejects(() => admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'First article', neededBy: '2026-02-30' }), /bad-date/);
   const id = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'First article', assignee: 'alex', neededBy: '2026-12-07', requestedBy: '  Production  ' });
   let t = await store.getDoc(`tasks/${id}`);
   assert.deepEqual([t.neededBy, t.requestedBy], ['2026-12-07', 'Production']);
-  await assert.rejects(() => alex.updateCard(id, { neededBy: '2026-12-08' }), /not-allowed/);
-  await assert.rejects(() => alex.updateCard(id, { requestedBy: 'Me' }), /not-allowed/);
+  await alex.updateCard(id, { neededBy: '2026-12-09', requestedBy: 'Me' });
+  t = await store.getDoc(`tasks/${id}`);
+  assert.deepEqual([t.neededBy, t.requestedBy], ['2026-12-09', 'Me']);
   await assert.rejects(() => admin.updateCard(id, { neededBy: '0002-01-01' }), /bad-date/);
   await admin.updateCard(id, { neededBy: '2026-12-08', requestedBy: 'Customer return desk' });
   t = await store.getDoc(`tasks/${id}`);
@@ -259,7 +262,7 @@ test('Add task stores Needed by and Requested by; only the admin changes them, o
   await assert.rejects(() => admin.updateCard(item, { neededBy: '2026-12-08' }), /not-allowed/);
 });
 
-test('parts done: the person running it or the admin, only while In progress, kept within the part count', async () => {
+test('parts done: the admin or any team member, only while In progress, kept within the part count', async () => {
   const { admin, alex, sam, tv, store } = await apps();
   const id = await admin.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex' });
   await assert.rejects(() => alex.setPartsDone(id, 1), /not-running/);
@@ -271,7 +274,9 @@ test('parts done: the person running it or the admin, only while In progress, ke
   assert.equal((await store.getDoc(`tasks/${id}`)).partsDone, 4);
   await alex.stepPartsDone(id, -1);
   assert.equal((await store.getDoc(`tasks/${id}`)).partsDone, 3);
-  await assert.rejects(() => sam.setPartsDone(id, 5), /not-yours/);
+  await sam.setPartsDone(id, 4); // covering for Alex (1.3.0)
+  assert.equal((await store.getDoc(`tasks/${id}`)).partsDoneBy, 'sam');
+  await alex.setPartsDone(id, 3);
   await assert.rejects(() => tv.setPartsDone(id, 5), /no-person/);
   await assert.rejects(() => alex.setPartsDone(id, -2), /bad-parts/);
   await assert.rejects(() => alex.setPartsDone(id, 2.5), /bad-parts/);
@@ -283,11 +288,12 @@ test('parts done: the person running it or the admin, only while In progress, ke
   await assert.rejects(() => alex.setPartsDone(item, 1), /not-allowed/);
 });
 
-test('down time: only the admin marks a machine down, ends it, changes the back time or removes it', async () => {
+test('down time: a team member marks a machine down now and ends it; planning, back times and removing are the admin\'s', async () => {
   const { admin, alex, tv, store, now } = await apps();
+  await assert.rejects(() => tv.addDowntime({ machine: 'CMM', reason: 'Calibration' }), /not-allowed/);
+  await assert.rejects(() => tv.endDowntime('x'), /not-allowed/);
   for (const app of [alex, tv]) {
-    await assert.rejects(() => app.addDowntime({ machine: 'CMM', reason: 'Calibration' }), /not-allowed/);
-    await assert.rejects(() => app.endDowntime('x'), /not-allowed/);
+    await assert.rejects(() => app.addDowntime({ kind: 'planned', machine: 'CMM', from: iso(3, 8), to: iso(3, 12), reason: 'Maintenance' }), /not-allowed/);
     await assert.rejects(() => app.setDowntimeBack('x', null), /not-allowed/);
     await assert.rejects(() => app.removeDowntime('x'), /not-allowed/);
   }
@@ -311,6 +317,13 @@ test('down time: only the admin marks a machine down, ends it, changes the back 
   await admin.removeDowntime(p1);
   await admin.endDowntime(p2);
   assert.deepEqual(admin.state.downtime.map((e) => e.id), [id]);
+  // A technician sees the breakdown first: they mark it down now, and end it when it is back.
+  const byAlex = await alex.addDowntime({ machine: 'Atos C', reason: 'Breakdown' });
+  assert.equal(admin.state.downtime.find((e) => e.id === byAlex).by, 'alex');
+  now.advance(10);
+  await alex.endDowntime(byAlex);
+  assert.equal(admin.state.downtime.find((e) => e.id === byAlex).endedBy, 'alex');
+  assert.deepEqual(admin.state.downtime.map((e) => e.id), [id, byAlex]);
 });
 
 test('down time goes into backups; restoring an older backup keeps the current down time', async () => {

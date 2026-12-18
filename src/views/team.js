@@ -12,6 +12,8 @@ import { menuTrigger, menuList } from './menu.js';
 import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
+import { boardView } from './board.js';
+import { addTaskDialog, newAddForm } from './addTask.js';
 import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
 import { downSoon, downAhead, downText, plannedText } from '../core/downtime.js';
@@ -287,8 +289,11 @@ export function teamView(ctx, { previewAs = null } = {}) {
         <div class="meta">${statusLabel(t)}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}</div></div>
       <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
 
-  const wholeBoard = html`<section class="panel whole" data-board>
-    <div class="board">${[...MACHINES, TASK_LIST].map((m) => {
+  // Whole board (1.3.0): the same board the lead works on (Start / Pause, Assign, Move, drag and drop, Mark down now),
+  // then the Task List, so a technician can run the queue from a shared tablet.
+  const wholeBoard = html`<section class="whole team-board" data-board>${boardView(ctx)}</section>
+  <section class="panel whole" data-team-tasklist>
+    <div class="board">${[TASK_LIST].map((m) => {
       const q = m === TASK_LIST ? live.filter((t) => t.machine === TASK_LIST) : orderQueue(live, m);
       return html`<div class="col mini" data-col=${m}>
         <div class="col-head"><h3>${m}</h3><span class="col-meta" data-hours>${m === TASK_LIST ? `${q.length} to do`
@@ -320,10 +325,13 @@ export function teamView(ctx, { previewAs = null } = {}) {
       <div class="bar2"><div class="seg two team-switch" role="group" aria-label="Show">
           <button data-team-view="mine" aria-pressed=${view === 'mine' ? 'true' : 'false'} @click=${() => { ui.teamView = 'mine'; draw(); }}>My tasks${me ? ` · ${nOpen}` : ''}</button>
           <button data-team-view="board" aria-pressed=${view === 'board' ? 'true' : 'false'} @click=${() => { ui.teamView = 'board'; draw(); }}>Whole board</button></div>
-        ${!preview && me ? html`<button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>` : nothing}</div>
+        ${!preview && me ? html`<span class="team-adds">
+          <button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>
+          <button class="btn primary" data-add @click=${() => { ui.add = newAddForm(state); draw(); }}>${ico('plus', 18)} Add task</button></span>` : nothing}</div>
       ${view === 'board' ? wholeBoard : html`<div class="mine" data-my-tasks>${myTasks}</div>`}
     </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
+    ${ui.add && !preview ? addTaskDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
   </div>`;

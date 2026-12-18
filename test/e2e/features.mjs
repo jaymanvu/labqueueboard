@@ -88,19 +88,29 @@ export const tests = {
     await page.click('[data-save-back]');
     await page.waitForFunction(() => document.querySelector('[data-lane-head="CMM"] [data-booked-until]').textContent.includes('Booked until'));
   },
-  'team: sees a machine is down on the whole board and in the calendar, with no down time controls': async ({ open, assert }) => {
+  'team (1.3.0): sees a machine is down, ends it, and marks a machine down now; planning and removing stay with the lead': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     const list = [{ id: 'd1', machine: 'Atos C', from: new Date(2026, 11, 2, 9).toISOString(), to: null, reason: 'Calibration', note: '', by: 'lead' }];
     await page.evaluate((l) => window.__fake.write('set', 'settings/downtime', { list: l }), list);
     await wholeBoard(page);
     await page.waitForSelector('[data-board] [data-col="Atos C"] [data-down-state]', { timeout: 10000 });
     assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-down-state]'), /Down — Calibration, back time not known/);
+    assert.equal(await page.locator('[data-board] [data-end-down="d1"]').count(), 1, 'End down time on the board');
     await page.click('[data-calendar-view]');
-    await labSetup(page); // pass 2: read-only in the "Lab hours & down time" drawer
+    await labSetup(page);
     await page.waitForSelector('[data-downtime]');
-    assert.equal(await page.locator('[data-down-form]').count(), 0);
-    assert.equal(await page.locator('[data-end-down]').count(), 0);
     assert.equal(await text(page, '[data-lane-head="Atos C"] [data-booked-until]'), 'Finish unknown while down');
+    assert.equal(await page.locator('[data-downtime] [data-end-down="d1"]').count(), 1);
+    assert.equal(await page.locator('[data-downtime] [data-remove-down], [data-downtime] [data-change-back]').count(), 0, 'removing and back times are the lead\'s');
+    assert.equal(await page.locator('[data-down-kind="planned"]').count(), 0, 'no Planned ahead');
+    assert.match(await text(page, '[data-downtime] .bh'), /Planned down time is set by the admin/);
+    await page.selectOption('select[name="downMachine"]', 'CMM');
+    await page.selectOption('select[name="downReason"]', 'Breakdown');
+    await page.click('[data-add-down]');
+    await page.waitForSelector('[data-down-added]');
+    let l;
+    for (let i = 0; i < 50; i++) { l = (await page.evaluate(() => window.__fake.doc('settings/downtime'))).list; if (l.length === 2) break; await page.waitForTimeout(100); }
+    assert.deepEqual(l.map((e) => [e.machine, e.by]), [['Atos C', 'lead'], ['CMM', 'alex']]);
   },
   'Needed by: Add task stores it; late and at-risk tasks are flagged on board, TV, card panel and calendar': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', extraCmm: '30' });
@@ -158,14 +168,18 @@ export const tests = {
     assert.equal(await text(page, '[data-tv-preview] [data-col="CMM"] [data-more-late]'), '1 late: 1513 Lever');
     assert.equal(await page.locator('[data-tv-preview] [data-row="m4"] [data-risk="late"]').count(), 1, 'the row keeps its chip');
   },
-  'a team member sees Needed by but cannot change it': async ({ open, assert }) => {
+  'a team member (1.3.0) sees Needed by and Requested by and can change them': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await write(page, 'tasks/q1', { neededBy: '2026-12-01', requestedBy: 'Engineer' });
     await page.waitForSelector('[data-my="q1"] [data-risk="late"]', { timeout: 10000 });
     await page.click('[data-my="q1"] [data-open-details]');
-    assert.equal(await page.locator('[data-dialog="card"] input[name="neededBy"]').count(), 0);
-    assert.equal(await text(page, '[data-needed-readonly]'), '1 Dec');
-    assert.equal(await text(page, '[data-requested-readonly]'), 'Engineer');
+    assert.equal(await page.locator('[data-dialog="card"] input[name="neededBy"]').count(), 1);
+    assert.equal(await page.inputValue('[data-dialog="card"] input[name="requestedBy"]'), 'Engineer');
+    await page.fill('[data-dialog="card"] input[name="requestedBy"]', 'Quality');
+    await page.press('[data-dialog="card"] input[name="requestedBy"]', 'Enter');
+    let r;
+    for (let i = 0; i < 50 && r !== 'Quality'; i++) { r = (await page.evaluate(() => window.__fake.doc('tasks/q1'))).requestedBy; if (r !== 'Quality') await page.waitForTimeout(100); }
+    assert.equal(r, 'Quality');
   },
   'parts done: the person running it taps +1 / −1 and sets a number; time left follows; others see the bar': async ({ open, shot, assert }) => {
     const page = await open({ role: 'team' }); // Alex: q1 (Atos Q) is running
@@ -187,14 +201,14 @@ export const tests = {
     // Clarity round 2 (C2B2): from the rate per part, so with "~" on every screen (was '44 min left').
     assert.equal(await text(page, '[data-my="q1"] [data-left]'), '~44 min left');
     await shot(page, 'features-progress-team');
-    // Someone else's running job: no buttons, in the list or in its panel.
+    // Someone else's running job is not in My tasks, but since 1.3.0 Alex can record its parts from its panel (covering).
     assert.equal(await page.locator('[data-my="m1"]').count(), 0);
     await wholeBoard(page);
-    await page.click('[data-board] [data-row="m1"] .card-open');
-    assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 0);
+    await page.click('[data-board] [data-task="m1"] .card-open');
+    assert.equal(await page.locator('[data-dialog="card"] [data-progress-edit]').count(), 1);
     await page.click('[data-close-card]');
     // The whole board shows the bar on the running row.
-    assert.equal(await page.locator('[data-board] [data-row="q1"] [data-progress="6/8"]').count(), 1);
+    assert.equal(await page.locator('[data-board] [data-task="q1"] [data-progress="6/8"]').count(), 1);
     await myTasks(page);
     // Calendar: the block carries the progress.
     await page.click('[data-calendar-view]');

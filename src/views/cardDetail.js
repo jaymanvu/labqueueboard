@@ -3,7 +3,7 @@ import { live } from 'lit-html/directives/live.js';
 import { unsafeStatic, html as staticHtml } from 'lit-html/static.js';
 import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, MACHINES, STATUSES, STATUS_LABEL } from '../core/constants.js';
 import { itemJobInfo } from '../core/jobs.js';
-import { canEditField, canSetProgress, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
+import { canEditField, canSetProgress, canRunQueue, canDeleteTask, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone, orderQueue } from '../core/tasks.js';
 import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
 import { timeLeft, progressOf } from '../core/estimate.js';
@@ -72,7 +72,10 @@ export function cardDetail(ctx) {
   const done = isDone(t, state.completions);
   const comments = state.comments.filter((x) => x.taskId === t.id);
   const isItem = t.machine === TASK_LIST;
-  const admin = app.role === 'admin';
+  const isLead = app.role === 'admin';
+  // Runs the queue (status, assignee, machine, urgent): the lead, and since 1.3.0 a team member under their name.
+  const admin = canRunQueue(who);
+  const mayDelete = canDeleteTask(t, who);
   const name = cardTitle(state, t);
   const est = estimateFn(state);
   const now = new Date();
@@ -210,7 +213,6 @@ export function cardDetail(ctx) {
     c.renaming = false;
     run(app.updateCard(t.id, { title }));
   };
-  const mine = t.assignee && t.assignee === state.me.userId;
 
   // ---- the status block: where it stands, time left, parts done, and Mark complete ----
   const statusBlock = () => {
@@ -240,12 +242,14 @@ export function cardDetail(ctx) {
     }
     // (How time left is worked out is in the time's tooltip; the sentence that was here pushed Comments down, C2B6.)
     const progress = running && !isItem ? html`<div class="panel-progress" data-panel-progress>${progressControls(ctx, t)}</div>` : nothing;
-    // Finish or reopen: the admin for any card; a team member for their own. A team member's waiting machine job
-    // hasn't been started, so it asks first, naming the job.
+    // Finish or reopen: whoever runs the queue (the lead, or a team member under their name), on any card. A technician
+    // finishing their own card records it as theirs (with Undo, as in My tasks); anyone else's is completed as the lead would.
+    const mine = !isLead && t.assignee && t.assignee === state.me.userId;
+    const completeIt = () => run(mine ? app.completeOwn(t.id) : app.setStatus(t.id, 'done'));
     let actions = nothing;
     if (done.done) {
-      if (admin) actions = html`<button class="btn ghost" data-detail-reopen @click=${() => run(app.reopen(t.id))}>${ico('undo')} Reopen</button>`;
-      else if (mine && done.by === state.me.userId) actions = html`<button class="btn ghost" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>${ico('undo')} Undo</button>`;
+      if (mine && done.by === state.me.userId && t.status !== 'done') actions = html`<button class="btn ghost" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>${ico('undo')} Undo</button>`;
+      else if (admin) actions = html`<button class="btn ghost" data-detail-reopen @click=${() => run(app.reopen(t.id))}>${ico('undo')} Reopen</button>`;
     } else if (admin) {
       const next = t.status === 'in_progress' ? ['paused', 'Pause', 'pause'] : t.status === 'paused' ? ['in_progress', 'Resume', 'play'] : ['in_progress', 'Start', 'play'];
       // Waiting work: Start is what comes next, so it is the primary button; on running or paused work it is Mark complete (A4).
@@ -253,46 +257,28 @@ export function cardDetail(ctx) {
       // first, naming the running job and this job's place (C2A2).
       const startFirst = t.status === 'waiting';
       const warn = startFirst ? startWarning(state, t) : null;
-      const completeBtn = html`<button class="btn ${startFirst ? 'ghost' : 'primary'}" data-detail-complete @click=${() => run(app.setStatus(t.id, 'done'))}>${ico('check')} Mark complete</button>`;
+      const asksFirst = !isLead && startFirst && !isItem;
+      const completeBtn = asksFirst
+        ? html`<button class="btn small ghost" data-detail-complete data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${ico('check')} Mark complete…</button>`
+        : html`<button class="btn ${startFirst ? 'ghost' : 'primary'}" data-detail-complete @click=${() => completeIt()}>${ico('check')} Mark complete</button>`;
       const statusBtn = html`<button class="btn ${startFirst && !warn ? 'primary' : 'ghost'}" data-detail-status=${next[0]} ?data-start-asks=${Boolean(warn)}
         @click=${() => { if (warn) { c.confirmStart = true; draw(); } else run(app.setStatus(t.id, next[0])); }}>${ico(next[2])} ${next[1]}${warn ? '…' : ''}</button>`;
-      if (warn && c.confirmStart) {
+      // On a technician's tablet (C2B1, T10): paused work has Resume as the big button, and finishing a job nobody has started
+      // asks first, naming it, so a mis-tap on a shared tablet doesn't finish the wrong job.
+      if (!isLead && t.status === 'paused' && !isItem) {
+        actions = html`<button class="btn primary" data-detail-status="in_progress" @click=${() => run(app.setStatus(t.id, 'in_progress'))}>${ico('play')} Resume</button>
+          <button class="btn ghost" data-detail-complete @click=${() => completeIt()}>${ico('check')} Mark complete</button>`;
+      } else if (!isLead && startFirst && !isItem && ui.confirmComplete === t.id) {
+        actions = html`<div class="confirm complete-confirm" role="alertdialog" aria-label=${`Mark ${name} complete?`} data-confirm-id=${`complete-${t.id}`} data-return-to="data-complete-waiting" data-complete-confirm>
+            <span>Mark <strong>${name}</strong> (${whereText(state, t, done)}) complete? It hasn't been started.</span>
+            <span class="my-actions"><button class="btn small complete-sm" data-complete-yes @click=${() => { ui.confirmComplete = null; completeIt(); }}>${ico('check')} Yes, mark complete</button>
+              <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
+      } else if (warn && c.confirmStart) {
         actions = html`<div class="confirm start-confirm" role="alertdialog" aria-label=${`Start ${name}?`} data-confirm-id=${`start-${t.id}`} data-return-to="data-detail-status" data-start-confirm>
           <span>Start <strong>${name}</strong> now? ${warn}</span>
           <span class="my-actions"><button class="btn small primary" data-start-yes @click=${() => { c.confirmStart = false; run(app.setStatus(t.id, 'in_progress')); }}>${ico('play')} Start anyway</button>
             <button class="btn small" data-start-no data-confirm-cancel @click=${() => { c.confirmStart = false; draw(); }}>Cancel</button></span></div>`;
       } else actions = startFirst ? html`${statusBtn}${completeBtn}` : html`${completeBtn}${statusBtn}`;
-    } else if (app.role === 'team' && mine) {
-      const where = whereText(state, t, done);
-      // A team member starts, pauses and resumes their own machine jobs, like the admin: Start asks first when the machine
-      // is already running something or the job isn't first in line, naming both (as for the admin, C2A2).
-      const warn = !isItem && t.status === 'waiting' ? startWarning(state, t) : null;
-      const startConfirm = html`<div class="confirm start-confirm" role="alertdialog" aria-label=${`Start ${name}?`} data-confirm-id=${`start-${t.id}`} data-return-to="data-detail-status" data-start-confirm>
-          <span>Start <strong>${name}</strong> now? ${warn}</span>
-          <span class="my-actions"><button class="btn small primary" data-start-yes @click=${() => { c.confirmStart = false; run(app.setOwnStatus(t.id, 'in_progress')); }}>${ico('play')} Start anyway</button>
-            <button class="btn small" data-start-no data-confirm-cancel @click=${() => { c.confirmStart = false; draw(); }}>Cancel</button></span></div>`;
-      if (!isItem && t.status === 'waiting') {
-        const startBtn = html`<button class="btn ${warn ? 'ghost' : 'primary'}" data-detail-status="in_progress" ?data-start-asks=${Boolean(warn)}
-          @click=${() => { if (warn) { c.confirmStart = true; draw(); } else run(app.setOwnStatus(t.id, 'in_progress')); }}>${ico('play')} Start${warn ? '…' : ''}</button>`;
-        if (warn && c.confirmStart) actions = startConfirm;
-        else if (ui.confirmComplete === t.id) {
-          actions = html`<div class="confirm complete-confirm" role="alertdialog" aria-label=${`Mark ${name} complete?`} data-confirm-id=${`complete-${t.id}`} data-return-to="data-complete-waiting" data-complete-confirm>
-              <span>Mark <strong>${name}</strong> (${where}) complete? It hasn't been started.</span>
-              <span class="my-actions"><button class="btn small complete-sm" data-complete-yes @click=${() => { ui.confirmComplete = null; run(app.completeOwn(t.id)); }}>${ico('check')} Yes, mark complete</button>
-                <button class="btn small" data-complete-no data-confirm-cancel @click=${() => { ui.confirmComplete = null; draw(); }}>Cancel</button></span></div>`;
-        } else {
-          actions = html`${startBtn}<button class="btn small ghost" data-detail-complete data-complete data-complete-waiting aria-label=${`Mark ${name} complete…`} @click=${() => { ui.confirmComplete = t.id; draw(); }}>${ico('check')} Mark complete…</button>`;
-        }
-      } else if (!isItem && t.status === 'paused') {
-        // Paused: Resume is what comes next; finishing it is the quiet button (C2B1).
-        actions = html`<button class="btn primary" data-detail-status="in_progress" @click=${() => run(app.setOwnStatus(t.id, 'in_progress'))}>${ico('play')} Resume</button>
-          <button class="btn ghost" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
-      } else if (!isItem && t.status === 'in_progress') {
-        actions = html`<button class="btn primary" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>
-          <button class="btn ghost" data-detail-status="paused" @click=${() => run(app.setOwnStatus(t.id, 'paused'))}>${ico('pause')} Pause</button>`;
-      } else {
-        actions = html`<button class="btn primary" data-detail-complete @click=${() => run(app.completeOwn(t.id))}>${ico('check')} Mark complete</button>`;
-      }
     }
     return html`<div class="block status-block" data-status-block>${line}${progress}
       ${actions === nothing ? nothing : html`<div class="detail-actions actions-row">${actions}</div>`}</div>`;
@@ -348,6 +334,14 @@ export function cardDetail(ctx) {
       ${c.dueError ? html`<span class="form-error" role="alert" data-due-error>Couldn't read that date, so the due date was not changed. Pick it from the calendar.</span>` : nothing}
       ${t.scheduledDue && t.scheduledDue !== t.dueDate ? html`<span class="field-hint" data-due-moved>Moved from ${dateLabel(t.scheduledDue)}: the lab is closed that day.</span>` : nothing}`
     : html`<div class="dd wrap"><span data-due-readonly>${t.dueDate ? dateLabel(t.dueDate) : 'No due date'}</span>${t.scheduledDue && t.scheduledDue !== t.dueDate ? html` <span class="status-note" data-due-moved>(moved from ${dateLabel(t.scheduledDue)}: the lab is closed that day)</span>` : nothing}${isItem && t.assignee && t.assignee === state.me.userId ? html` <span class="status-note">(set by ${nameOf(state, t.createdBy)} — comment to ask for a change)</span>` : nothing}</div>`}</dd>`;
+  // On a technician's tablet, empty optional dates sit behind one "Add Needed by, Requested by or Due" line, so Comments
+  // (what they use most) still start on screen now that they can change every field (C2B6, 1.3.0).
+  const hideEmpty = !isLead && !c.moreFields;
+  const hidden = hideEmpty ? [
+    !isItem && can('neededBy') && !t.neededBy ? 'Needed by' : null,
+    !isItem && can('requestedBy') && !t.requestedBy ? 'Requested by' : null,
+    can('dueDate') && !t.dueDate ? 'Due' : null,
+  ].filter(Boolean) : [];
   const urgentRow = admin ? html`<dt>Urgent</dt><dd><div class="dd"><button class="toggle urgent-btn" role="switch" aria-checked=${t.urgent ? 'true' : 'false'} aria-pressed=${t.urgent ? 'true' : 'false'}
       aria-label=${`Urgent: ${name}`} data-panel-urgent @click=${() => run(app.toggleUrgent(t.id))}></button><span class="dnote">${t.urgent ? 'Goes before the rest of the line' : ''}</span></div></dd>` : nothing;
   const jobRow = isItem ? html`<dt>Job</dt><dd>${c.jobEdit
@@ -365,11 +359,11 @@ export function cardDetail(ctx) {
   const menuItems = [
     can('title') ? { label: 'Rename…', icon: ico('edit'), attr: 'data-rename', onSelect: () => { c.renaming = true; c.titleDraft = t.title || ''; } } : null,
     admin && !isItem ? { label: t.urgent ? 'Remove urgent' : 'Mark urgent', icon: ico('flag'), attr: 'data-panel-menu-urgent', checked: Boolean(t.urgent), onSelect: () => run(app.toggleUrgent(t.id)) } : null,
-    admin ? 'sep' : null,
-    admin ? { label: 'Delete…', icon: ico('trash'), attr: isItem ? 'data-delete-item' : 'data-panel-delete', danger: true, onSelect: () => { c.confirmDelete = true; } } : null,
+    mayDelete ? 'sep' : null,
+    mayDelete ? { label: 'Delete…', icon: ico('trash'), attr: isItem ? 'data-delete-item' : 'data-panel-delete', danger: true, onSelect: () => { c.confirmDelete = true; } } : null,
   ].filter(Boolean);
   if (menuItems[0] === 'sep') menuItems.shift();
-  const deleteConfirm = c.confirmDelete && admin ? html`<div class="confirm panel-confirm" role="alertdialog" aria-label=${isItem ? 'Delete this item?' : `Delete ${name}?`}
+  const deleteConfirm = c.confirmDelete && mayDelete ? html`<div class="confirm panel-confirm" role="alertdialog" aria-label=${isItem ? 'Delete this item?' : `Delete ${name}?`}
       data-confirm-id=${`delete-${isItem ? 'item-' : ''}${t.id}`} data-return-to="data-panel-menu" data-delete-confirm>
       <span>${isItem ? 'Delete this item' : 'Delete this task'}${comments.length ? ` and its ${plural(comments.length, 'comment')}` : ''}?</span>
       <span class="menu-confirm-btns">${isItem
@@ -380,7 +374,7 @@ export function cardDetail(ctx) {
 
   // ---- the sections under the fields. For a team member Comments come first (what they use most on a shared tablet), and
   // an empty description they can't change is left out, so Comments aren't pushed below the fold (C2B6). ----
-  const teamOrder = !admin;
+  const teamOrder = !isLead;
   const descBlock = () => (!t.description && !can('description') && !conflicts.length ? nothing : html`
         <section class="block detail-block">
           <div class="bh panel-head"><h3>Description</h3>
@@ -417,7 +411,7 @@ export function cardDetail(ctx) {
           <div class="comments">${comments.map((x) => html`<div class="comment cm" data-comment=${x.id}>${avatar(state, x.by)}
             <div class="cm-body"><div class="comment-head"><strong>${nameOf(state, x.by)}</strong><span class="status-note">${stamp(x.at)}${x.editedAt ? ' · edited' : ''}</span>
               ${x.by === state.me.userId ? html`<button class="link-btn" data-edit-comment @click=${() => { c.editComment = { id: x.id, text: x.text }; draw(); }}>Edit</button>` : nothing}
-              ${x.by === state.me.userId || admin
+              ${x.by === state.me.userId || isLead
                 ? (c.confirmDeleteComment === x.id
                   ? html`<span class="confirm" role="alertdialog" aria-label="Delete this comment?" data-confirm-id=${`delete-comment-${x.id}`} data-return-to="data-delete-comment" data-delete-comment-confirm>Delete this comment?
                       <button class="btn small danger" data-confirm-delete-comment @click=${() => { c.confirmDeleteComment = null; run(app.deleteComment(x.id)); }}>Delete</button>
@@ -461,7 +455,8 @@ export function cardDetail(ctx) {
         ${deleteConfirm}
         ${statusBlock()}
         <div class="block"><dl class="facts dl">
-          ${statusRow}${assignRow}${machineRow}${jobRow}${neededRow}${requestedRow}${dueRow}${urgentRow}${repeatRow}${completedRow}
+          ${statusRow}${assignRow}${machineRow}${jobRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${urgentRow}${repeatRow}${completedRow}
+          ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} Add ${hidden.join(', ').replace(/, ([^,]*)$/, ' or $1')}</button></dd>` : nothing}
         </dl></div>
 
         ${teamOrder ? html`${commentsBlock()}${descBlock()}${filesBlock()}${activityBlock()}` : html`${descBlock()}${filesBlock()}${activityBlock()}${commentsBlock()}`}

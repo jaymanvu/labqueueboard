@@ -481,7 +481,7 @@ async function startBoard(probe) {
   // Keyboard focus survives redraws: into dialogs and back out, and on the same control of the same card (n3 E1 E2 E9).
   const focusKeeper = role === 'tv' ? null : createFocusKeeper(root);
   // Admin: drag cards to reorder them, to another machine (Board) or to another person (Task List).
-  const dnd = role === 'admin' ? installDragDrop(root, {
+  const dnd = role === 'admin' || role === 'team' ? installDragDrop(root, {
     onDrop: ({ id, kind, from, to, beforeId, rect }) => {
       flip.hint(id, rect);
       if (kind === 'item' && ui.tl && ui.tl.byDue && from === to) { draw(); return; } // sorted by due date: order is fixed

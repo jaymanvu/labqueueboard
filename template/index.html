@@ -89,6 +89,10 @@ button{cursor:pointer}
 .tv-controls{position:fixed;right:24px;bottom:24px;z-index:50;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 20px;background:rgba(13,16,22,.92);color:#e8ebf1;border:1px solid rgba(255,255,255,.18);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,.45);font-size:16px}
 .tv-controls .btn{min-height:48px;font-size:16px}
 .tv-controls-hint{opacity:.85}
+.team-adds{display:flex;gap:8px;align-items:center;margin-left:auto}
+.team-board{margin-bottom:16px}
+/* A technician's own cards on the shared board: a blue edge, as their rows in My tasks. */
+.team-board .row.mine{box-shadow:inset 4px 0 0 var(--run, #2f6fde)}
 /* The pointer is hidden on the TV; it comes back while the controls are up. */
 body:has(.tv-controls) .tv{cursor:default}
 .tv-pin-card{width:900px;background:var(--col);border-radius:24px;padding:48px 56px;display:flex;flex-direction:column;gap:24px}

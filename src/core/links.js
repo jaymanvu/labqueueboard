@@ -39,8 +39,7 @@ export function isLocalOnlyPath(path) {
 /** Who may add or remove links: the admin on any card; a team member on cards assigned to them. */
 export function canEditLinks(task, { role, me }) {
   if (!task) return false;
-  if (role === 'admin') return true;
-  return role === 'team' && Boolean(me) && task.assignee === me;
+  return role === 'admin' || (role === 'team' && Boolean(me));
 }
 
 /** A task's (or history record's) links, oldest first. Accepts the stored map or an array. */

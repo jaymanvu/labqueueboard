@@ -5,7 +5,7 @@ import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes, progressOf } from '../core/estimate.js';
-import { dueState } from '../core/cards.js';
+import { dueState, canDeleteTask } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
 import { liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
@@ -197,8 +197,9 @@ function cardMenu(ctx, t, q, name) {
       { label: 'Move to top', icon: ico('top'), attr: 'data-move-top', aria: `Move ${name} to the top of its group`, keepOpen: true, disabled: !top, onSelect: () => run(app.moveTo(t.id, top)) },
     ] : []),
     { label: 'Move to machine…', icon: ico('move'), attr: 'data-machine-menu', sub: t.machine, page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'machine') },
-    'sep',
-    { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } },
+    // Deleting: the lead, or the team member who added the task (1.3.0).
+    ...(canDeleteTask(t, { role: app.role, me: state.me.userId }) ? ['sep',
+      { label: 'Delete…', icon: ico('trash'), attr: 'data-delete', aria: `Delete ${name}`, danger: true, keepOpen: true, onSelect: () => { ui.confirmDelete = t.id; draw(); } }] : []),
   ], { cls: 'card-menu', label: `${name}: actions`, extra });
 }
 
@@ -235,7 +236,7 @@ function nowCard(ctx, t, est, q, now, risk) {
     if (e.target.closest('button, a, input, select, textarea, [data-menu], [role="menu"]')) return;
     ui.card = { id: t.id }; draw();
   };
-  return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''}" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
+  return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
       <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
@@ -271,13 +272,16 @@ export function runState({ running, stopped, left, words, est, estMin = null, la
     <span class="right muted">${sinceWords ? html`<span class="sr-only"> · </span>${sinceWords}` : nothing}<span class="sr-only"> · estimate <span data-est>${est}</span></span></span></div>`;
 }
 
+/** On a technician's board, their own cards are marked (as My tasks has them); the lead's board marks nothing. */
+const mineOnBoard = (app, t) => app.role === 'team' && Boolean(app.state.me.userId) && t.assignee === app.state.me.userId;
+
 /** A waiting job: one line with its place, job · part, parts · reason, one flag, time and who. */
 function row(ctx, t, est, q, pos, risk) {
   const { app, ui, draw } = ctx;
   const state = app.state;
   const name = titleOf(state, t);
   const src = sourceOf(state, t);
-  return html`<article class="row draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''}" data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
+  return html`<article class="row draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}</div>
@@ -296,13 +300,15 @@ function pausedLabel(iso, now) {
 
 /** A column's "⋯" menu: Mark down now…, Plan down time…, Open in Calendar, Show only late / at risk. */
 function columnMenu(ctx, m, { down, flagged, only }) {
-  const { ui, draw } = ctx;
+  const { ui, draw, app } = ctx;
   const id = `col:${m}`;
-  const toCal = (fn) => { leaveCalendar(ui); fn(); ui.tab = 'calendar'; draw(); };
+  const lead = app.role === 'admin';
+  // The lead's Calendar is a tab; a team member's opens from the Calendar button in their header.
+  const toCal = (fn) => { leaveCalendar(ui); fn(); if (lead) ui.tab = 'calendar'; else ui.teamCal = true; draw(); };
   return html`${menuTrigger(ctx, id, { attr: 'data-col-menu', value: m, label: `${m}: down time, calendar and filter`, content: ico('kebab') })}
     ${menuList(ctx, id, [
       down ? null : { label: 'Mark down now…', icon: ico('wrench'), attr: 'data-mark-down', value: m, aria: `Mark ${m} down…`, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true })) },
-      { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true, kind: 'planned' })) },
+      lead ? { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true, kind: 'planned' })) } : null,
       { label: 'Open in Calendar', icon: ico('cal'), attr: 'data-open-cal', value: m, onSelect: () => toCal(() => showMachine(ui, m)) },
       'sep',
       { label: 'Show only late / at risk', icon: ico('filter'), attr: 'data-risk-menu', value: m, checked: only, disabled: !flagged, onSelect: () => { ui.riskOnly = only ? null : m; draw(); } },
@@ -330,6 +336,7 @@ export function setupSteps(state) {
 }
 function setupChecklist(ctx, live) {
   const { app, ui, draw, run } = ctx;
+  if (app.role !== 'admin') return nothing; // setting up the lab is the lead's
   const steps = setupSteps(app.state);
   if (live.some((t) => MACHINES.includes(t.machine)) || steps.every((x) => x.done)) return nothing;
   // The Lab hours drawer opened from here goes back to the board when it is closed (C2A3).

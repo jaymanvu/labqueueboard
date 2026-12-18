@@ -1,5 +1,5 @@
 import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME } from '../core/constants.js';
-import { canEditField, canSetProgress, isTaskList, validDueDate } from '../core/cards.js';
+import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate } from '../core/cards.js';
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
@@ -120,6 +120,12 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   };
   const partsBackPatch = (t) => (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null });
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
+  /** Running the queue (1.3.0): the admin, or a team member under their own name. */
+  const runsQueue = () => {
+    if (isAdmin()) return;
+    if (role !== 'team') throw err('not-allowed');
+    requirePerson();
+  };
   /** Ranks are per machine queue, or per person on the Task List. */
   const queueTasks = (t) => (isTaskList(t) ? state.tasks.filter((x) => isTaskList(x) && x.assignee === t.assignee) : state.tasks);
   /** After an undo/reopen of a repeating item: delete its next item if nobody has used it yet. */
@@ -190,6 +196,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await ensureJobForItems(GENERAL_JOB);
     },
     async saveJob(job) {
+      runsQueue();
       const jobNumber = normalizeJobNumber(job.jobNumber);
       if (!jobNumber) throw err('bad-job-number');
       const cavities = Number(job.cavities);
@@ -204,6 +211,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       return jobNumber;
     },
     async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '' }) {
+      runsQueue();
       const jn = normalizeJobNumber(jobNumber);
       // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
       if (jn === GENERAL_JOB) throw err('general-job');
@@ -236,7 +244,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.deleteDoc(`jobs/${jobDocId(jobNumber)}`);
     },
     async setStatus(id, status) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       if (status !== 'done') {
         // Reopening from the Status menu: clear a team completion too, and an untouched next repeat.
@@ -252,7 +260,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     /** beforeId (Task List items): drop the item just above that one in the new person's list; null = the end. */
     async setAssignee(id, userId, { beforeId } = {}) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       // Clear the previous assignee's completion entry so it can't count again if the task comes back.
       if (t.assignee && t.assignee !== (userId || null)) await removeCompletion(t);
@@ -267,11 +275,12 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     /** Change only the given job fields (nested objects merge; null clears a value). */
     async updateJob(jobNumber, patch) {
+      runsQueue();
       await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, patch);
     },
     /** Move a task to another machine. If its job has no time there, `times` must supply it. */
     async setMachine(id, machine, { times = null, beforeId } = {}) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       if (isTaskList(t) || machine === TASK_LIST) throw err('not-allowed');
       if (t.machine === machine) return;
@@ -289,7 +298,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
     async moveTo(id, beforeId) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       if (t.status !== 'waiting') return false;
       const rank = rankAt(queueTasks(t), t.machine, id, beforeId);
@@ -303,7 +312,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
      * machine throws 'time-missing' unless `times` is given, as with setMachine.
      */
     async dropTask(id, { to, beforeId = null, times = null }) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       if (isDone(t, state.completions).done) return false;
       if (isTaskList(t)) {
@@ -316,16 +325,17 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       return app.moveTo(id, beforeId);
     },
     async toggleUrgent(id) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       await store.updateDoc(`tasks/${id}`, { urgent: !t.urgent, urgentAt: iso(), urgentBy: me.userId });
     },
     async setOverride(id, minutes) {
+      runsQueue();
       task(id);
       await store.updateDoc(`tasks/${id}`, { estimateOverrideMin: minutes ?? null });
     },
     async move(id, dir) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       const rank = rankForMove(queueTasks(t), t.machine, id, dir);
       if (rank === null) return false;
@@ -333,7 +343,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       return true;
     },
     async moveBefore(id, targetId) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       const target = task(targetId);
       if (isTaskList(t) && target.assignee !== t.assignee) return false;
@@ -343,7 +353,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       return true;
     },
     async reopen(id) {
-      adminOnly();
+      runsQueue();
       const t = task(id);
       const wasDone = isDone(t, state.completions).done;
       await removeCompletion(t);
@@ -355,7 +365,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       }
     },
     async deleteTask(id) {
-      adminOnly();
+      requirePerson();
+      if (!canDeleteTask(task(id), { role, me: me.userId })) throw err('not-allowed');
       const t = task(id);
       await removeCompletion(t);
       for (const c of state.comments.filter((x) => x.taskId === id)) await store.deleteDoc(`comments/${c.id}`);
@@ -451,7 +462,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
      * ended. kind 'planned': a window ahead, `from` and `to` (ISO). Returns the new entry's id.
      */
     async addDowntime({ kind = 'now', machine, from = null, to = null, reason, note = '' }) {
-      adminOnly();
+      if (kind === 'now') runsQueue(); else adminOnly(); // a technician marks a machine down now; planning down time is setup
       requirePerson();
       const doc = await store.getDoc('settings/downtime');
       const list = (doc && doc.list) || [];
@@ -466,7 +477,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     /** The machine is back: the down time ends now (planned down time that hasn't started is removed instead). */
     async endDowntime(id) {
-      adminOnly();
+      runsQueue();
       const doc = await store.getDoc('settings/downtime');
       const list = (doc && doc.list) || [];
       const e = list.find((x) => x.id === id);

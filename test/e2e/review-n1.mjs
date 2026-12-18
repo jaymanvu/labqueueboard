@@ -182,7 +182,7 @@ export const tests = {
     assert.equal(await text(page, `${section} [data-my-down]`), 'CMM down — Breakdown, back time not known');
     await wholeBoard(page);
     assert.match(await text(page, '[data-board] [data-col="CMM"] [data-hours]'), /^Finish unknown · .* of work$/);
-    assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-planned-down="dp1"]'), /^Planned down — Maintenance, Thu 3 Dec/);
+    assert.match(await text(page, '[data-board] [data-col="Atos C"] [data-down-ahead="Atos C"]'), /^Planned down — Maintenance, Thu 3 Dec/);
     await shot(page, 'review-n1-team-down');
     // Jordan's Atos C work runs past tomorrow 1 pm: his card says the planned down time comes first.
     const jordan = await open({ role: 'team', who: 'jordan', seed: 'busy' });

@@ -3,7 +3,7 @@ import { live } from 'lit-html/directives/live.js';
 import { MACHINES, TASK_LIST, STATUS_LABEL } from '../core/constants.js';
 import { fmtIsoDate, fmtMinutes, fmtHour, fmtClock as fmtTime } from '../core/format.js';
 import { isDone } from '../core/tasks.js';
-import { dueState } from '../core/cards.js';
+import { dueState, canRunQueue } from '../core/cards.js';
 import {
   fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
@@ -565,9 +565,13 @@ function downtimePanel(ctx, now, focusForm = false) {
   const { app, ui, draw, run } = ctx;
   const state = app.state;
   const v = ui.cal;
+  // The lead plans, changes and removes down time; since 1.3.0 a team member (under their name) marks a machine down
+  // now and ends it, as they are usually the first to see a breakdown.
   const admin = app.role === 'admin';
+  const runs = canRunQueue({ role: app.role, me: state.me.userId });
   const list = state.downtime || [];
   const d = v.down;
+  if (!admin && d) d.kind = 'now'; // a team member only marks a machine down now
   const setD = (k) => (e) => { d[k] = e.target.value; d.error = null; draw(); };
   const add = () => {
     const entry = d.kind === 'now'
@@ -586,7 +590,7 @@ function downtimePanel(ctx, now, focusForm = false) {
       setTimeout(() => { const el = document.querySelector('[data-down-added]'); if (el) el.scrollIntoView({ block: 'nearest' }); }, 0);
     }, () => {});
   };
-  const backToBoard = () => { closeLabSetup(ui); ui.tab = 'board'; draw(); };
+  const backToBoard = () => { closeLabSetup(ui); if (admin) ui.tab = 'board'; else ui.teamCal = false; draw(); };
   const confirmRemove = (e) => (v.confirmDown === e.id
     ? html`<span class="confirm" role="alertdialog" aria-label="Remove this down time?" data-confirm-id=${`remove-down-${e.id}`} data-return-to=${`[data-remove-down="${e.id}"]`} data-confirm-remove-down>Remove this down time?
         <button class="btn small danger" data-confirm-remove-down-btn=${e.id} @click=${() => { v.confirmDown = null; run(app.removeDowntime(e.id)); }}>Remove</button>
@@ -607,7 +611,7 @@ function downtimePanel(ctx, now, focusForm = false) {
       ${b.error ? html`<span class="form-error" role="alert">${b.error}</span>` : nothing}</span>`;
   };
   return html`<section class="block ls-sec" data-downtime>
-    <div class="bh"><h3>Machine down time <span class="q" tabindex="0" role="note" aria-label="About down time">?<span class="tip" role="tooltip">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until the admin ends the down time.</span></span></h3>${admin ? nothing : html`<span class="right status-note">Set by the admin</span>`}</div>
+    <div class="bh"><h3>Machine down time <span class="q" tabindex="0" role="note" aria-label="About down time">?<span class="tip" role="tooltip">While a machine is down the forecast skips that time. Down with no back time: its finish times are unknown until the admin ends the down time.</span></span></h3>${admin ? nothing : html`<span class="right status-note">${runs ? 'Planned down time is set by the admin' : 'Set by the admin'}</span>`}</div>
     <div class="down-grid">${MACHINES.map((m) => {
       const cur = downNow(list, m, now);
       const ahead = downAhead(list, m, now);
@@ -616,10 +620,10 @@ function downtimePanel(ctx, now, focusForm = false) {
         <h4>${m}${cur ? nothing : html`<span class="up-word" data-up-now>Running normally</span>`}</h4>
         ${cur ? html`<div class="list-row" data-down-current=${cur.id}>
             <span class="grow">${downLine(cur, now, 'down-word')}<span class="status-note">since ${whenFrom(cur.from, now)}${cur.by ? ` · ${nameOf(state, cur.by)}` : ''}</span></span>
-            ${admin ? html`<span class="controls">
+            ${runs ? html`<span class="controls">
               <button class="btn small primary" data-end-down=${cur.id} @click=${() => run(app.endDowntime(cur.id))}>Back up — end down time</button>
-              ${v.backEdit && v.backEdit.id === cur.id ? backEditor(cur) : html`<button class="btn small" data-change-back=${cur.id} @click=${() => { v.backEdit = { id: cur.id, value: toLocalInput(cur.to), error: null }; draw(); }}>${cur.to ? 'Change back time' : 'Set back time'}</button>`}
-              ${confirmRemove(cur)}</span>` : nothing}
+              ${!admin ? nothing : v.backEdit && v.backEdit.id === cur.id ? backEditor(cur) : html`<button class="btn small" data-change-back=${cur.id} @click=${() => { v.backEdit = { id: cur.id, value: toLocalInput(cur.to), error: null }; draw(); }}>${cur.to ? 'Change back time' : 'Set back time'}</button>`}
+              ${admin ? confirmRemove(cur) : nothing}</span>` : nothing}
           </div>` : nothing}
         ${ahead.map((e) => html`<div class="list-row" data-down-planned=${e.id}><span class="grow">${plannedText(e, now)}${e.note && e.reason !== 'Other' ? ` · ${e.note}` : ''}</span>${admin ? confirmRemove(e) : nothing}</div>`)}
         <details class="down-past" data-down-past=${m}><summary>Past down time (${past.length})</summary>
@@ -627,21 +631,21 @@ function downtimePanel(ctx, now, focusForm = false) {
         </details>
       </div>`;
     })}</div>
-    ${admin && v.added ? html`<div class="hours-add down-added" role="status" data-down-added>
+    ${runs && v.added ? html`<div class="hours-add down-added" role="status" data-down-added>
       <p><strong>${v.added.kind === 'now' ? `${v.added.machine} is marked down.` : `Down time planned for ${v.added.machine}.`}</strong>
         ${v.added.kind === 'now' ? ' Its column on the board says so, with End down time.' : ''}</p>
       ${v.returnTo === 'board' ? html`<div class="controls"><button class="btn small primary" data-back-to-board @click=${backToBoard}>Back to board</button>
         <button class="btn small ghost" data-down-another @click=${() => { v.added = null; v.returnTo = null; draw(); }}>Mark another down…</button></div>` : nothing}
     </div>` : nothing}
-    ${admin && !(v.added && v.returnTo === 'board') ? html`<div class="hours-add" data-down-form>
+    ${runs && !(v.added && v.returnTo === 'board') ? html`<div class="hours-add" data-down-form>
       <h4 class="sub-h">Mark a machine down</h4>
       <div class="controls">
         <label class="field">Machine<select name="downMachine" ?data-autofocus=${focusForm} .value=${d.machine} @change=${setD('machine')}>
           ${MACHINES.map((m) => html`<option value=${m} ?selected=${m === d.machine}>${m}</option>`)}</select></label>
-        <div class="seg two" role="group" aria-label="Down now or planned">
+        ${admin ? html`<div class="seg two" role="group" aria-label="Down now or planned">
           <button data-down-kind="now" aria-pressed=${d.kind === 'now' ? 'true' : 'false'} @click=${() => { d.kind = 'now'; d.error = null; draw(); }}>Down now</button>
           <button data-down-kind="planned" aria-pressed=${d.kind === 'planned' ? 'true' : 'false'} @click=${() => { d.kind = 'planned'; d.error = null; draw(); }}>Planned ahead</button>
-        </div>
+        </div>` : nothing}
         <label class="field">Reason<select name="downReason" .value=${d.reason} @change=${setD('reason')}>
           ${DOWN_REASONS.map((r) => html`<option value=${r} ?selected=${r === d.reason}>${r}</option>`)}</select></label>
       </div>

@@ -85,10 +85,10 @@ export const tests = {
     await page.click('[data-submit-item]');
     await page.waitForSelector('[data-dialog="item"]', { state: 'detached' });
   },
-  '#1 #18 a team member changes the repeat on their own item only': async ({ open, assert }) => {
+  '#1 #18 (1.3.0) a team member changes the repeat on any item, the lead\'s too': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-my="l1"] [data-open-card]');
-    assert.equal(await page.locator('[data-change-repeat]').count(), 0, 'the lead set this one');
+    assert.equal(await page.locator('[data-change-repeat]').count(), 1, 'the lead set this one, and Alex may change it now');
     await page.click('[data-close-card]');
     await page.click('[data-my="l2"] [data-open-card]');
     await page.click('[data-change-repeat]');
@@ -329,21 +329,24 @@ export const tests = {
     await page.waitForSelector('[data-dialog="card"]', { state: 'detached' });
     assert.equal(await page.evaluate(() => document.activeElement.closest('[data-task]')?.dataset.task), 'q1');
   },
-  'drawer: a team member sees the fields as text, who things are saved as, and no ⋯ on someone else\'s card': async ({ open, assert }) => {
+  'drawer (1.3.0): a team member has the lead\'s Status / Assigned to / Machine controls and who things are saved as; Delete only on cards they added': async ({ open, assert }) => {
     const page = await open({ role: 'team' });
     await page.click('[data-my="q1"] [data-open-details]');
     await page.waitForSelector('[data-dialog="card"]');
-    assert.equal(await page.locator('[data-dialog="card"] select').count(), 0, 'no drop-downs for the team');
+    for (const sel of ['[data-status]', '[data-assign]', '[data-machine]']) assert.equal(await page.locator(`[data-dialog="card"] select${sel}`).count(), 1, sel);
     assert.equal((await page.textContent('[data-dialog="card"] [data-assignee-text]')).trim(), 'Alex');
     // Clarity round 1 (B9): said once, in the drawer's sticky header (was also "Recorded as Alex" beside the parts).
     assert.match(await page.textContent('[data-dialog="card"] .dh [data-panel-who]'), /Using this PC: Alex/);
     assert.equal(await page.locator('[data-dialog="card"] [data-as-who]').count(), 0);
     assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 1);
     await page.click('[data-close-card]');
+    // Someone else's job, added by the lead: Alex can run it (Start, Mark urgent) but not delete it.
     await page.click('[data-team-view="board"]');
-    await page.click('[data-board] [data-row="m1"] .card-open');
+    await page.click('[data-board] [data-task="m1"] .card-open');
     await page.waitForSelector('[data-dialog="card"]');
-    assert.equal(await page.locator('[data-dialog="card"] [data-panel-menu]').count(), 0);
-    assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 0);
+    assert.equal(await page.locator('[data-dialog="card"] [data-detail-complete]').count(), 1);
+    await page.click('[data-dialog="card"] [data-panel-menu]');
+    assert.equal(await page.locator('[data-menu="panel"] [data-panel-menu-urgent]').count(), 1);
+    assert.equal(await page.locator('[data-menu="panel"] [data-panel-delete]').count(), 0, 'Delete is the lead\'s, or whoever added it');
   },
 };

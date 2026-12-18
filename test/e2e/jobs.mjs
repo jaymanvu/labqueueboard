@@ -266,11 +266,11 @@ export const tests = {
     const page = await open({ role: 'team' });
     assert.equal((await page.textContent('[data-my="l1"] .chip')).trim(), 'To do');
     await page.click('[data-my="l1"] [data-open-details]');
-    assert.equal((await page.textContent('[data-status-text]')).trim(), 'To do');
+    assert.match(await page.textContent('[data-dialog="card"] [data-status-block] .status-line'), /To do/);
     await page.click('[data-close-card]');
     await wholeBoard(page);
-    await page.click('[data-row="l3"] .card-open');
-    assert.equal((await page.textContent('[data-assignee-text]')).trim(), 'Unassigned');
+    await page.click('[data-team-tasklist] [data-row="l3"] .card-open');
+    assert.equal(await page.inputValue('[data-dialog="card"] select[data-item-assign]'), '', 'Unassigned');
   },
   'r2 #15: deleting a comment asks first; Edit and Delete are apart': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
