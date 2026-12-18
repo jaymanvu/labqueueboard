@@ -21,6 +21,7 @@ const { createApp } = await imp('src/app/app.js');
 const { createFolderStore } = await imp('src/store/folder/folderStore.js');
 const { createNodeFs } = await imp('src/node/nodeFs.js');
 const { buildSnapshot } = await imp('src/core/backup.js');
+const consts = await imp('src/core/constants.js');
 const fold = await tryImp('src/app/fold.js');
 const daily = await tryImp('src/app/dailyBackup.js');
 
@@ -67,6 +68,7 @@ await A.saveJob({ jobNumber: '1513', partName: 'Lever', cavities: 2, atos: { min
 const v11 = has(A, 'setWeekHours');   // 1.1: lab hours, due dates on jobs, Task List job numbers
 const v12 = has(A, 'addDowntime');    // 1.2: down time, Needed by, parts done, links
 const v13 = has(A, 'recordMrBatch');  // 1.3: MR tag print runs
+const v15 = Boolean(consts.UNASSIGNED); // 1.5: tasks with no machine yet (Unassigned)
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -101,6 +103,15 @@ if (v12) {
   await A.addDowntime({ kind: 'planned', machine: 'CMM', from: '2026-12-22T13:00:00Z', to: '2026-12-22T16:00:00Z', reason: 'Maintenance', note: 'Service visit' });
   await A.setPartsDone(cmm1, 3);
   await A.addLink(cmm1, { path: 'S:\\Jobs\\2238\\layout.pdf', label: 'Layout' });
+}
+
+let un1 = null;
+let un2 = null;
+if (v15) {
+  // Unassigned: two tasks with no machine yet ("Decide later"); the second goes to the Atos Q later on.
+  un1 = await A.addTask({ machine: consts.UNASSIGNED, jobNumber: '4410', parts: 16, reason: 'Re-check' });
+  un2 = await A.addTask({ machine: consts.UNASSIGNED, jobNumber: '2238', parts: 4, reason: 'First article', urgent: true });
+  later(2); await A.setMachine(un2, 'Atos Q');
 }
 
 // --- Tablet (team, Alex) ---
@@ -160,7 +171,7 @@ const shown = {
   history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
   hasAdminPin: Boolean(s.settings.adminPin),
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
-  ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3 },
+  ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}) },
 };
 const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };
 const outDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/compat');

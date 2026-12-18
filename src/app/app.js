@@ -1,4 +1,4 @@
-import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME, OTHER_REASON } from '../core/constants.js';
+import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
 import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate } from '../core/cards.js';
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
@@ -221,7 +221,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const job = savedJob || (jn && state.jobs.get(jn));
       if (!job) throw err('job-missing');
       if (!validDueDate(dueDate) || !validDueDate(neededBy)) throw err('bad-date');
-      if (jobNeeds(job, machine) !== 'ok') throw err('time-missing');
+      if (machine !== UNASSIGNED && !MACHINES.includes(machine)) throw err('bad-machine');
+      // Unassigned (no machine yet): its times are asked for when it goes to a machine.
+      if (machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') throw err('time-missing');
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
       const id = store.newId('tasks');
       await store.setDoc(`tasks/${id}`, {
@@ -249,6 +251,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setStatus(id, status) {
       runsQueue();
       const t = task(id);
+      if (t.machine === UNASSIGNED && status !== 'waiting') throw err('no-machine');
       if (status !== 'done') {
         // Reopening from the Status menu: clear a team completion too, and an untouched next repeat.
         const wasDone = isDone(t, state.completions).done;
@@ -287,8 +290,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       if (isTaskList(t) || machine === TASK_LIST) throw err('not-allowed');
       if (t.machine === machine) return;
+      // Back to Unassigned only while nobody has started it (running work has a machine).
+      if (machine === UNASSIGNED && t.status !== 'waiting') throw err('started');
       const job = state.jobs.get(t.jobNumber);
-      if (job && jobNeeds(job, machine) !== 'ok') {
+      if (job && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
         if (!times) throw err('time-missing');
         await app.updateJob(t.jobNumber, { [groupFor(machine, job)]: times });
       }
@@ -323,7 +328,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if ((to || null) !== (t.assignee || null)) { await app.setAssignee(id, to || null, { beforeId }); return true; }
         return app.moveTo(id, beforeId);
       }
-      if (!MACHINES.includes(to)) throw err('not-allowed');
+      if (!MACHINES.includes(to) && to !== UNASSIGNED) throw err('not-allowed');
       if (to !== t.machine) { await app.setMachine(id, to, { times, beforeId }); return true; }
       return app.moveTo(id, beforeId);
     },
@@ -792,6 +797,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       requirePerson();
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
+      if (t.machine === UNASSIGNED) throw err('no-machine');
       // Finished with fewer parts recorded than the job has: the job is done, so all its parts are (C2B12; Undo puts the number back).
       const parts = allPartsPatch(t);
       if (Object.keys(parts).length) await store.updateDoc(`tasks/${id}`, parts);
@@ -817,6 +823,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const t = task(id);
       if (t.assignee !== me.userId) throw err('not-yours');
       if (isTaskList(t)) throw err('not-allowed');
+      if (t.machine === UNASSIGNED) throw err('no-machine');
       if (isDone(t, state.completions).done) throw err('not-allowed');
       const ok = (t.status === 'waiting' && status === 'in_progress') || (t.status === 'in_progress' && status === 'paused')
         || (t.status === 'paused' && status === 'in_progress');
@@ -898,10 +905,17 @@ export function statsFor(state, jobNumber, group) {
 
 /** Estimate in minutes for any task in this state (entered, history or override). */
 export function estimateFn(state) {
+  const one = (task, job) => estimateFor(task, job, statsFor(state, task.jobNumber, groupFor(task.machine, job))).minutes;
   return (task) => {
     const job = state.jobs.get(task.jobNumber);
     if (!job) return null;
-    return estimateFor(task, job, statsFor(state, task.jobNumber, groupFor(task.machine, job))).minutes;
+    // No machine yet: the longest of the job's machine times, so the bucket errs on the side of more work (1.5.0).
+    if (task.machine === UNASSIGNED) {
+      if (task.estimateOverrideMin != null) return task.estimateOverrideMin;
+      const all = MACHINES.map((m) => one({ ...task, machine: m }, job)).filter((x) => x != null);
+      return all.length ? Math.max(...all) : null;
+    }
+    return one(task, job);
   };
 }
 

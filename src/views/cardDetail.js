@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { unsafeStatic, html as staticHtml } from 'lit-html/static.js';
-import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, MACHINES, STATUSES, STATUS_LABEL, OTHER_REASON } from '../core/constants.js';
+import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, MACHINES, STATUSES, STATUS_LABEL, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
 import { itemJobInfo } from '../core/jobs.js';
 import { canEditField, canSetProgress, canRunQueue, canDeleteTask, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone, orderQueue } from '../core/tasks.js';
@@ -237,8 +237,8 @@ export function cardDetail(ctx) {
       line = html`<div class="status-line"><span class="dot ${ds === 'overdue' ? 'late' : ds === 'today' ? 'risk' : 'hollow'}" aria-hidden="true"></span>
         <span>${statusLabel(t)}${ds === 'overdue' ? html` · <span class="t-late">Overdue</span>` : ds === 'today' ? html` · <span class="t-risk">Due today</span>` : ''}</span></div>`;
     } else {
-      line = html`<div class="status-line"><span class="dot hollow" aria-hidden="true"></span><span>Waiting · ${whereText(state, t, done).split(' · ').slice(1).join(' · ') || 'in line'}</span>
-        <span class="right">${fmtMinutes(est(t))}</span></div>`;
+      line = html`<div class="status-line"><span class="dot hollow" aria-hidden="true"></span><span>${t.machine === UNASSIGNED ? 'Waiting for a machine' : `Waiting · ${whereText(state, t, done).split(' · ').slice(1).join(' · ') || 'in line'}`}</span>
+        <span class="right">${t.machine === UNASSIGNED ? (est(t) == null ? '' : `~${fmtMinutes(est(t))}`) : fmtMinutes(est(t))}</span></div>`;
     }
     // (How time left is worked out is in the time's tooltip; the sentence that was here pushed Comments down, C2B6.)
     const progress = running && !isItem ? html`<div class="panel-progress" data-panel-progress>${progressControls(ctx, t)}</div>` : nothing;
@@ -253,6 +253,10 @@ export function cardDetail(ctx) {
     if (done.done) {
       if (mine && done.by === state.me.userId && t.status !== 'done') actions = html`<button class="btn ghost" data-detail-undo @click=${() => run(app.undoOwn(t.id))}>${ico('undo')} Undo</button>`;
       else if (admin) actions = html`<button class="btn ghost" data-detail-reopen @click=${() => run(app.reopen(t.id))}>${ico('undo')} Reopen</button>`;
+    } else if (admin && t.machine === UNASSIGNED) {
+      // No machine yet (1.5.0): routing it is the next step, one tap per machine (a missing time is asked for on the board).
+      actions = html`<span class="status-note route-note" data-route-note>No machine yet. Choose one to start it:</span>
+        ${MACHINES.map((m) => html`<button class="btn small" data-route-to=${m} @click=${() => pickMachine(ctx, t, { target: { value: m } })}>${m}</button>`)}`;
     } else if (admin && !isLead && !t.assignee && state.me.userId && ui.card && !c.skipTake && !c.confirmStart) {
       // Unassigned work on a technician's tablet: taking it is the first step (pass 1, #2); Start and the rest follow.
       actions = html`<button class="btn primary" data-take @click=${() => run(app.setAssignee(t.id, state.me.userId))}>${ico('user')} ${isItem ? 'Take this item' : 'Take this job'}</button>
@@ -307,7 +311,7 @@ export function cardDetail(ctx) {
     if (!isLead && !isItem && v === 'in_progress' && t.status === 'waiting' && startWarning(state, t)) { c.confirmStart = true; c.skipTake = true; draw(); return; }
     run(app.setStatus(t.id, v));
   };
-  const statusOptions = isItem ? ['waiting', 'in_progress', 'paused', 'done'] : STATUSES;
+  const statusOptions = t.machine === UNASSIGNED ? ['waiting'] : isItem ? ['waiting', 'in_progress', 'paused', 'done'] : STATUSES;
   const statusRow = admin
     ? html`<dt>Status</dt><dd>${selectField(html`<span class="val" ?data-status-text=${!isItem}>${done.done ? 'Done' : statusLabel(t)}</span>`,
       isItem
@@ -322,10 +326,11 @@ export function cardDetail(ctx) {
     : html`<dt>Assigned to</dt><dd><div class="dd">${avatar(state, t.assignee)}<span class="val" data-assignee-text>${nameOf(state, t.assignee)}</span> ${assignNote}</div></dd>`;
   const machineRow = isItem ? nothing : admin
     ? html`<dt>Machine</dt><dd>${selectField(html`<span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span>`,
-      savedSelect({ key: `machine:${t.id}`, stored: t.machine, attrs: 'data-machine', label: `${name}: machine`, onSave: (v, el) => pickMachine(ctx, t, { target: el }), options: MACHINES.map((m) => [m, m]) }))}</dd>`
+      savedSelect({ key: `machine:${t.id}`, stored: t.machine, attrs: 'data-machine', label: `${name}: machine`, onSave: (v, el) => (v === UNASSIGNED ? run(app.setMachine(t.id, UNASSIGNED)) : pickMachine(ctx, t, { target: el })),
+        options: [...MACHINES.map((m) => [m, m]), ...(t.status === 'waiting' && !done.done ? [[UNASSIGNED, 'Unassigned (decide later)']] : [])] }))}</dd>`
     : html`<dt>Machine</dt><dd><div class="dd"><span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span></div></dd>`;
   // Parts, reason and estimate of a machine task: shown, with Change… to correct a typo from Add task (pass 1, #6).
-  const workRow = isItem ? nothing : html`<dt>Work</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${reasonText(t)} · est. ${fmtMinutes(est(t))}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
+  const workRow = isItem ? nothing : html`<dt>Work</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${reasonText(t)} · ${est(t) == null ? 'no estimate yet' : `est. ${t.machine === UNASSIGNED ? '~' : ''}${fmtMinutes(est(t))}`}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
       ${can('parts') ? html` <button class="link-btn" data-change-work @click=${() => { c.workEdit = { parts: String(t.parts), reason: t.reason, reasonOther: t.reasonOther || '', est: t.estimateOverrideMin == null ? '' : String(t.estimateOverrideMin), error: null }; draw(); }}>Change…</button>` : nothing}</div>`}</dd>`;
   function workEditor() {
     const w = c.workEdit;

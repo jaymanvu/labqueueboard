@@ -1,5 +1,5 @@
 import { html, nothing } from 'lit-html';
-import { MACHINES, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
+import { MACHINES, STATUS_LABEL, TASK_LIST, UNASSIGNED } from '../core/constants.js';
 import { fmtClock, fmtMinutes } from '../core/format.js';
 import { orderQueue, isDone } from '../core/tasks.js';
 import { dueState, dueFirst, splitDone } from '../core/cards.js';
@@ -25,6 +25,7 @@ function whereLabel(t, m, done, pos) {
   if (done.done) return `${m} · finished`;
   if (t.status === 'in_progress') return `${m} · running now`;
   if (t.status === 'paused') return `${m} · paused`;
+  if (m === UNASSIGNED) return 'Unassigned · no machine yet';
   if (m === TASK_LIST) return t.dueDate ? `${m} · due ${dateLabel(t.dueDate)}` : pos === 0 ? `${m} · next up` : m;
   return pos >= 0 ? `${m} · ${ordinal(pos + 1)} in line` : m;
 }

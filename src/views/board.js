@@ -1,6 +1,6 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { TASK_LIST, MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB } from '../core/constants.js';
+import { TASK_LIST, MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB, UNASSIGNED } from '../core/constants.js';
 import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds } from '../core/jobs.js';
@@ -25,10 +25,11 @@ function sourceOf(state, t) {
 export function pickMachine(ctx, t, e) {
   const machine = e.target.value;
   const job = ctx.app.state.jobs.get(t.jobNumber);
-  if (job && jobNeeds(job, machine) !== 'ok') {
+  if (job && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
     e.target.value = t.machine; // stay put until a time is given
     ctx.ui.moveTime = { id: t.id, machine, tpp: '', setup: '' };
     ctx.ui.card = null; // the time is asked for on the board, where the card will land
+    if (ctx.app.role === 'team') { ctx.ui.teamView = 'board'; ctx.ui.teamCal = false; }
     ctx.draw();
     return;
   }
@@ -179,10 +180,14 @@ function cardMenu(ctx, t, q, name) {
       'sep',
       { heading: `Move ${name} to` },
       ...MACHINES.map((m) => ({ label: m, attr: 'data-move-to', value: m, checked: t.machine === m, onSelect: () => { if (m !== t.machine) pickMachine(ctx, t, { target: { value: m } }); } })),
+      // Back to Unassigned (no machine yet) while nobody has started it (1.5.0).
+      ...(t.status === 'waiting' ? ['sep', { label: 'Unassigned (decide later)', attr: 'data-move-to', value: UNASSIGNED, checked: t.machine === UNASSIGNED, onSelect: () => { if (t.machine !== UNASSIGNED) run(app.setMachine(t.id, UNASSIGNED)); } }] : []),
     ], { cls: 'card-menu', label: `Move ${name} to a machine` });
   }
   const confirming = ui.confirmDelete === t.id;
-  const statusItems = t.status === 'in_progress'
+  // No machine yet (1.5.0): nothing to start; the first step is choosing a machine.
+  const statusItems = t.machine === UNASSIGNED ? [{ label: 'Choose a machine…', icon: ico('move'), attr: 'data-choose-machine', page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'machine') }]
+    : t.status === 'in_progress'
     ? [{ label: 'Pause', icon: ico('pause'), attr: 'data-menu-status', value: 'paused', onSelect: () => run(app.setStatus(t.id, 'paused')) },
       { label: 'Mark complete', icon: ico('check'), attr: 'data-menu-status', value: 'done', onSelect: () => completeWithUndo(ctx, t) }]
     : t.status === 'paused'
@@ -297,6 +302,23 @@ const splitTitle = (name) => {
   return i < 0 ? name : html`<span class="t-jn">${name.slice(0, i)}</span><span class="t-part">${name.slice(i)}</span>`;
 };
 
+/**
+ * Unassigned (1.5.0): tasks with no machine yet, in a strip above the machines, waiting to be routed. Each row has its
+ * "⋯" (Choose a machine…, Assign to…, …) and can be dragged onto a machine. Shown only while something is in it.
+ */
+function unassignedStrip(ctx, live, est, risks) {
+  const q = orderQueue(live, UNASSIGNED);
+  if (!q.length) return nothing;
+  const mins = q.reduce((sum, t) => sum + (est(t) || 0), 0);
+  const none = q.filter((t) => est(t) == null).length;
+  return html`<section class="unassigned-strip bcol" data-col=${UNASSIGNED} data-drop=${UNASSIGNED} data-drop-kind="machine" data-unassigned aria-label="Unassigned: tasks with no machine yet">
+    <div class="col-head"><div class="col-title"><h2>Unassigned</h2>
+      <strong class="col-hours" data-hours title="The longest of each task's machine times, added up">${q.length} ${q.length === 1 ? 'task' : 'tasks'} · ~${hours(mins)}${none ? html` · <span class="noest-note">${none} with no estimate</span>` : nothing}</strong></div>
+      <div class="col-sub status-note" data-unassigned-how>No machine yet: drag a task onto a machine, or use its ⋯ → Choose a machine…</div></div>
+    <div class="unassigned-rows">${q.map((t, i) => row(ctx, t, est, q, i + 1, risks.get(t.id)))}</div>
+  </section>`;
+}
+
 /** On a technician's board, their own cards are marked (as My tasks has them); the lead's board marks nothing. */
 const mineOnBoard = (app, t) => app.role === 'team' && Boolean(app.state.me.userId) && t.assignee === app.state.me.userId;
 
@@ -311,7 +333,7 @@ function row(ctx, t, est, q, pos, risk) {
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
       <div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.parts} parts · ${reasonText(t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
-    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est>${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
+    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED ? 'The longest of its machine times: it has no machine yet' : nothing}>${t.machine === UNASSIGNED && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
 }
@@ -413,7 +435,7 @@ export function boardView(ctx) {
   if (moving) revealMoveTime(mt);
   // On a touch screen dragging can't be seen (the grip shows on hover): say once how to (pass 2, #12).
   const touchTip = html`<p class="touch-tip" data-touch-tip>Tip: press and hold a card, then drag it to reorder or move it to another machine. Or use its ⋯ menu.</p>`;
-  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}${touchTip}<div class="board admin-board">${MACHINES.map((m) => {
+  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}${touchTip}${unassignedStrip(ctx, live, est, risks)}<div class="board admin-board">${MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const done = doneNow.filter((t) => t.machine === m);
     const shown = q.filter((t) => !moving || t.id !== moving.id).map((t) => ({ t, pending: false }));

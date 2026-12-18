@@ -17,7 +17,7 @@ export const tests = {
     assert.deepEqual(r.filter((x) => x.startsWith('board:')).map((x) => x.split(':')[1]).sort(), ['c3', 'm2', 'q1']);
     assert.match(await page.textContent('[data-result-group="board"]'), /On the board/);
     assert.match(await page.textContent('[data-result="q1"]'), /Atos Q · running now · Alex/);
-    assert.match(await page.textContent('[data-result="m2"]'), /CMM · 1st in line · Unassigned/);
+    assert.match(await page.textContent('[data-result="m2"]'), /CMM · 1st in line · No one/);
     assert.equal(await page.getAttribute('[data-result]:nth-of-type(1)', 'aria-selected'), 'true');
     await shot(page, 'search-admin');
     // Arrow down to the second result, then Enter opens its card panel.
@@ -45,7 +45,7 @@ export const tests = {
     await page.fill('input[name="quickSearch"]', 'ruby');
     await page.waitForSelector('[data-result="l3"]');
     assert.deepEqual(await results(page), ['tasklist:l3']);
-    assert.match(await page.textContent('[data-result="l3"]'), /Order new styli.*To do.*Task List · Unassigned/s);
+    assert.match(await page.textContent('[data-result="l3"]'), /Order new styli.*To do.*Task List · No one/s);
     await page.click('[data-result="l3"]');
     await page.waitForSelector('[data-dialog="card"] >> text=Order new styli');
     await page.click('[data-close-card]');

@@ -13,7 +13,7 @@ export const tests = {
     await page.click('[data-tab="calendar"]');
     await page.waitForSelector('[data-calendar]');
     const lanes = await page.$$eval('[data-lane]', (els) => els.map((e) => e.dataset.lane));
-    assert.deepEqual(lanes, ['Atos Q', 'Atos C', 'CMM', 'Task List']);
+    assert.deepEqual(lanes, ['Atos Q', 'Atos C', 'CMM', 'Unassigned', 'Task List']); // 1.5.0: Unassigned (no machine yet)
     // CMM: m1 running and already over its estimate (0 min left; was a made-up 5 min before r2 #4) + m5 38 + m2 68 + m3 95 + m4 60 = 261 min from 10:42.
     // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later (was 2:25 pm, 3 h 43 min left, blocks m1, m2, m3, m4).
     assert.equal(await until(page, 'CMM'), 'Booked until Wed 2 Dec, 3:03 pm');
@@ -48,7 +48,7 @@ export const tests = {
     // Clarity round 2 (C2B3): the sample data has one more running job on the CMM, m5 (on track: 38 min left), so the CMM forecast ends 38 min later: m5 is 2nd and m2 starts after it (were rows m1, m2, m3, m4; m2 2nd, 10:42 am – 11:50 am; m4 ends 2:25 pm).
     assert.deepEqual(rows, ['m1', 'm5', 'm2', 'm3', 'm4']);
     const cells = (id) => page.$$eval(`[data-cal-row="${id}"] td`, (tds) => tds.map((td) => td.textContent.replace(/\s+/g, ' ').trim()));
-    assert.deepEqual(await cells('m2'), ['3', '2238 · Gear Urgent', 'Unassigned', '1 h 8 min', 'Wed 2 Dec, 11:20 am', 'Wed 2 Dec, 12:28 pm']);
+    assert.deepEqual(await cells('m2'), ['3', '2238 · Gear Urgent', 'No one', '1 h 8 min', 'Wed 2 Dec, 11:20 am', 'Wed 2 Dec, 12:28 pm']);
     assert.match((await cells('m1'))[3], /1 h 10 min \(over by 1 h 2 min\)/); // r2 #4: was "(5 min left)"
     assert.match((await cells('m5'))[3], /1 h \(38 min left\)/);
     assert.equal((await cells('m4'))[5], 'Wed 2 Dec, 3:03 pm');
@@ -60,7 +60,7 @@ export const tests = {
     await page.click('[data-dialog="card"] [aria-label="Close"]');
     await page.click('[data-cal-mode="all"]');
     assert.equal(await page.locator('[data-cal-table]').count(), 0);
-    assert.equal(await page.locator('[data-lane]').count(), 4);
+    assert.equal(await page.locator('[data-lane]').count(), 5); // 1.5.0: with Unassigned
   },
   'admin: a longer shift for the CMM moves its Booked until date; removing it moves it back': async ({ open, shot, assert }) => {
     const page = await open({ role: 'admin', extraCmm: '6' }); // 553 min of CMM work from 10:42

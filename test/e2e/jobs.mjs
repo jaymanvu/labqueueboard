@@ -238,7 +238,7 @@ export const tests = {
   'r2 #11 #28 #29: the panel shows assignee and status once, "Unassigned" and "To do"; the due box is full height': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await page.click('[data-tab="tasklist"]');
-    assert.equal((await page.textContent('[data-tl-group="open"] h2')).trim(), 'Unassigned');
+    assert.equal((await page.textContent('[data-tl-group="open"] h2')).trim(), 'No one'); // 1.5.0
     // Clarity round 2 (C2A12): no "· 0 overdue" when nothing is overdue (was '1 to do · 0 overdue').
     assert.match(await page.textContent('[data-tl-group="open"] .col-meta'), /^1 to do$/);
     assert.equal((await page.textContent('[data-item="l3"] .chip')).trim(), 'To do');
@@ -259,7 +259,7 @@ export const tests = {
     // A machine task keeps the text rows (there are no controls for them in its panel).
     await page.click('[data-tab="board"]');
     await details(page, 'q2');
-    assert.equal((await page.textContent('[data-assignee-text]')).trim(), 'Unassigned');
+    assert.equal((await page.textContent('[data-assignee-text]')).trim(), 'No one');
     assert.equal((await page.textContent('[data-status-text]')).trim(), 'Waiting');
   },
   'r2 #29: a team member sees "To do" for a Task List item in Details, as on the card': async ({ open, assert }) => {

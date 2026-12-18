@@ -128,12 +128,12 @@ test('finished work is credited to the assignee, "marked done by" whoever else m
   assert.equal(doneByText(s, t, 'lead'), 'Alex · marked done by Lead');
   assert.equal(doneByText(s, t, 'alex'), 'Alex');
   assert.equal(doneByText(s, { assignee: null }, 'lead'), 'done by Lead');
-  assert.equal(doneByText(s, { assignee: null }, null), 'Unassigned');
+  assert.equal(doneByText(s, { assignee: null }, null), 'No one');
 });
 
 test('one word for no assignee, and Task List items are "To do", not "Waiting"', () => {
-  assert.equal(OPEN_LABEL, 'Unassigned');
-  assert.equal(nameOf({ people: [] }, null), 'Unassigned');
+  assert.equal(OPEN_LABEL, 'No one');
+  assert.equal(nameOf({ people: [] }, null), 'No one');
   assert.equal(statusLabel({ machine: 'Task List', status: 'waiting' }), 'To do');
   assert.equal(statusLabel({ machine: 'Atos Q', status: 'waiting' }), 'Waiting');
   assert.equal(statusLabel({ machine: 'Task List', status: 'waiting' }, 'paused'), 'Paused');

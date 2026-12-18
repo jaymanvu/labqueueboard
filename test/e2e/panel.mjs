@@ -229,7 +229,7 @@ export const tests = {
     await details(page, 'q1');
     assert.match(await page.textContent('[data-dialog="card"] [data-assigned-date]'), /2 Dec by Lead/);
     const names = await page.$$eval('[data-dialog="card"] select[data-assign] option', (els) => els.map((e) => e.textContent.trim()));
-    assert.deepEqual(names, ['Unassigned', 'Alex', 'Jordan', 'Lead', 'Priya', 'Sam'], 'r2 #28: "Unassigned", not "Open"');
+    assert.deepEqual(names, ['No one', 'Alex', 'Jordan', 'Lead', 'Priya', 'Sam'], 'r2 #28, 1.5.0: "No one" ("Unassigned" now means no machine yet)');
     await page.click('[data-close-card]');
     await me(page, '[data-tab="people"]');
     // Clarity round 2 (C2B3): Sam runs the sample data's on-track job m5 too, so 2 (was '1 to do').

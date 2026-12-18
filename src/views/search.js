@@ -2,7 +2,7 @@
 // arrow keys + Enter. Ctrl+K (or "/" when not typing) puts the cursor in it (src/main.js); Esc closes it.
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
-import { MACHINES, STATUS_LABEL, TASK_LIST, GENERAL_JOB } from '../core/constants.js';
+import { MACHINES, STATUS_LABEL, TASK_LIST, GENERAL_JOB, OPEN_LABEL } from '../core/constants.js';
 import { orderQueue } from '../core/tasks.js';
 import { itemJob } from '../core/cards.js';
 import { quickSearch, boardTie } from '../core/search.js';
@@ -50,7 +50,7 @@ export function searchGroups(state, query) {
       }), boardTie(placeOf)),
       item: (t) => ({
         kind: 'task', id: t.id, task: t, title: titleOf(state, t), status: STATUS_LABEL[t.status], statusKey: t.status, risk: risks.get(t.id) || null,
-        where: `${whereOnBoard(t)} · ${t.assignee ? nameOf(state, t.assignee) : 'Unassigned'}`,
+        where: `${whereOnBoard(t)} · ${t.assignee ? nameOf(state, t.assignee) : OPEN_LABEL}`,
       }),
     },
     {
