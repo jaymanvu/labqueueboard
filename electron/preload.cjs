@@ -29,6 +29,8 @@ contextBridge.exposeInMainWorld('lab', {
     show: (note) => ipcRenderer.invoke('notify:show', note),
     onClick: (fn) => { ipcRenderer.on('notify:click', (_e, id) => fn(String(id))); },
   },
+  // MR tags: print the sheet, or save it as a PDF ({html, mode: 'print' | 'pdf', defaultName}) → {ok, code, path}.
+  tags: { output: (opts) => ipcRenderer.invoke('tags:output', opts) },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   // The separate TV window (This PC → Open TV window): open / close it from the main window, and hear when it opens
   // or closes; inside the TV window, toggle its full screen.

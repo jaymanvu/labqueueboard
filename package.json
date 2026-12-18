@@ -1,6 +1,6 @@
 {
   "name": "lab-queue-board",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "type": "module",
   "description": "Lab Queue Board: task queues for Atos Q, Atos C, CMM and a Task List, shared through a data folder",
@@ -20,7 +20,8 @@
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
     "lit-html": "3.3.3",
-    "playwright": "1.63.0"
+    "playwright": "1.63.0",
+    "qrcode-generator": "^1.4.4"
   },
   "main": "electron/main.mjs",
   "build": {

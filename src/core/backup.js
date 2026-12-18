@@ -24,6 +24,8 @@ export function buildSnapshot(state, now = new Date()) {
     ...(state.hoursDoc ? { hours: state.hoursDoc } : {}),
     // Machine down time (absent while none was ever entered).
     ...(state.downtimeDoc ? { downtime: state.downtimeDoc } : {}),
+    // MR tag print runs (absent while none was ever printed).
+    ...(state.mrBatches && state.mrBatches.length ? { mrBatches: state.mrBatches } : {}),
   };
 }
 
@@ -77,6 +79,13 @@ export function parseSnapshot(text) {
       if (!isObj(e) || typeof e.id !== 'string' || !SAFE.test(e.id) || !MACHINES.includes(e.machine) || typeof e.from !== 'string') return { error: 'A down time entry in the backup is invalid.' };
     }
   } else delete snap.downtime;
+  // Older backups have no MR tag print runs.
+  if (snap.mrBatches !== undefined && snap.mrBatches !== null) {
+    if (!Array.isArray(snap.mrBatches)) return { error: 'The MR tag print runs in the backup are invalid.' };
+    for (const b of snap.mrBatches) {
+      if (!isObj(b) || typeof b.id !== 'string' || !SAFE.test(b.id) || !Number.isInteger(b.from) || !Number.isInteger(b.to)) return { error: 'An MR tag print run in the backup is invalid.' };
+    }
+  } else delete snap.mrBatches;
   return snap;
 }
 

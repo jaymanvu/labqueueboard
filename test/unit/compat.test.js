@@ -17,6 +17,7 @@ import { foldFinished, ensureNextRepeats } from '../../src/app/fold.js';
 import { runDailyBackup } from '../../src/app/dailyBackup.js';
 import { parseSnapshot, buildSnapshot } from '../../src/core/backup.js';
 import { timeLeft } from '../../src/core/estimate.js';
+import { nextMrNumber } from '../../src/core/mrTags.js';
 
 const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/compat');
 const fixtures = readdirSync(dir).filter((f) => /^lqb-.*\.json$/.test(f)).sort().map((f) => JSON.parse(readFileSync(path.join(dir, f), 'utf8')));
@@ -77,6 +78,10 @@ for (const fx of fixtures) {
     assert.deepEqual((s.comments || []).map((c) => ({ taskId: c.taskId, text: c.text })).sort((a, b) => (a.text < b.text ? -1 : 1)), fx.shown.comments);
     assert.deepEqual(s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)), fx.shown.history);
     assert.equal(app.hasAdminPin(), fx.shown.hasAdminPin);
+    if (fx.shown.mrBatches) {
+      assert.deepEqual(s.mrBatches.map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })), fx.shown.mrBatches);
+      assert.equal(nextMrNumber(s.mrBatches), Math.max(...fx.shown.mrBatches.map((b) => b.to)) + 1, 'the next MR tag starts after every printed one');
+    } else assert.deepEqual(s.mrBatches, [], 'no MR print runs before 1.3');
     assert.equal(await app.checkAdminPin('1234'), true, 'the old admin PIN still unlocks');
     // What the screens work out from each job doesn't trip on fields the old version never wrote.
     const est = estimateFn(s);

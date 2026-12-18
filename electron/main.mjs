@@ -2,6 +2,7 @@
 // only reaches the chosen data folder through the narrow bridge in preload.cjs.
 import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen } from 'electron';
 import path from 'node:path';
+import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -69,6 +70,41 @@ ipcMain.handle('file:save', async (_e, { defaultName, data }) => {
   if (r.canceled || !r.filePath) return { saved: false };
   await fsp.writeFile(r.filePath, data, 'utf8');
   return { saved: true, path: r.filePath };
+});
+// MR tags: the page sends the finished sheet (one HTML document, no script, no outside files). It is laid out in a
+// hidden window with scripts off and printed (the usual print dialog) or saved as a PDF at A4, 100%, no margins.
+// Results: {ok: true, path?} or {ok: false, code: 'cancelled' | 'failed', message}.
+ipcMain.handle('tags:output', async (e, { html, mode, defaultName } = {}) => {
+  if (!win || e.sender !== win.webContents) return { ok: false, code: 'failed', message: 'Not from the main window' };
+  if (typeof html !== 'string' || html.length > 20e6 || !html.startsWith('<!DOCTYPE html>')) return { ok: false, code: 'failed', message: 'Not a tag sheet' };
+  let target = null;
+  if (mode === 'pdf') {
+    const r = await dialog.showSaveDialog(win, { defaultPath: String(defaultName || 'MR tags.pdf'), filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+    if (r.canceled || !r.filePath) return { ok: false, code: 'cancelled' };
+    target = r.filePath;
+  }
+  const tmp = path.join(os.tmpdir(), `lqb-mr-tags-${randomUUID()}.html`);
+  const sheet = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true, contextIsolation: true } });
+  sheet.webContents.on('will-navigate', (ev) => ev.preventDefault());
+  sheet.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  try {
+    await fsp.writeFile(tmp, html, 'utf8');
+    await sheet.loadFile(tmp);
+    if (mode === 'pdf') {
+      const pdf = await sheet.webContents.printToPDF({ preferCSSPageSize: true, printBackground: true, margins: { marginType: 'none' } });
+      await fsp.writeFile(target, pdf);
+      return { ok: true, path: target };
+    }
+    return await new Promise((resolve) => {
+      sheet.webContents.print({ silent: false, printBackground: true, margins: { marginType: 'none' }, pageSize: 'A4', scaleFactor: 100 },
+        (success, reason) => resolve(success ? { ok: true } : { ok: false, code: /cancel/i.test(String(reason)) ? 'cancelled' : 'failed', message: String(reason || '') }));
+    });
+  } catch (err) {
+    return { ok: false, code: 'failed', message: String((err && err.message) || err) };
+  } finally {
+    if (!sheet.isDestroyed()) sheet.destroy();
+    fsp.rm(tmp, { force: true }).catch(() => {});
+  }
 });
 // File links on cards: only an absolute local or network-share path string is accepted (no web addresses,
 // no relative paths), and nothing is read or written: the file is opened with its own program or shown in
