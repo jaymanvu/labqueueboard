@@ -5,7 +5,7 @@ import { itemJobInfo } from '../core/jobs.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { dueState, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { repeatProblem, REPEAT_PROBLEM } from '../core/repeat.js';
-import { nameOf, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice, avatar, clipCount } from './shared.js';
+import { nameOf, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice, avatar, clipCount, outsideClick } from './shared.js';
 import { repeatLabel } from '../core/repeat.js';
 import { closeIcon, ico } from './icons.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
@@ -112,7 +112,7 @@ export function addItemDialog(ctx) {
   const close = () => { putItemAway(ui, state.me.userId); draw(); };
   const cancel = () => { ui.addItem = null; draw(); };
   const backdrop = (e) => {
-    if (e.target !== e.currentTarget) return;
+    if (!outsideClick(e)) return;
     if (itemTyped(f)) { f.keepOpenNote = true; draw(); return; }
     close();
   };

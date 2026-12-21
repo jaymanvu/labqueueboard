@@ -10,6 +10,7 @@ import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { restorableBackups } from './core/backup.js';
 import { activePeople, forecastFor, flushPartsDrafts, saveErrorWords } from './views/shared.js';
 import { putItemAway } from './views/taskList.js';
+import { putAddAway } from './views/addTask.js';
 import { createNotifier, notifySnapshot, ownChangeScope, OWN_CHANGE_MS } from './core/notify.js';
 import { closeSearch, placeSearchResults } from './views/search.js';
 import { tvView, fitTv, tvControls } from './views/tv.js';
@@ -358,7 +359,7 @@ async function startBoard(probe) {
     // The Lab hours & down time drawer over the Calendar View (admin Calendar tab, or the team's Calendar).
     if (ui.cal && ui.cal.setup && !c && ((role === 'admin' && ui.tab === 'calendar') || (role === 'team' && ui.teamCal))) return close(() => closeLabSetup(ui));
     if (ui.mrTags) return close(() => { ui.mrTags = null; });
-    if (ui.add) return close(() => { ui.add = null; });
+    if (ui.add) return close(() => { putAddAway(ui, app.state.me.userId); });
     if (ui.addItem) return close(() => { putItemAway(ui, app.state.me.userId); });
     if (c) {
       const inner = ['confirmDelete', 'confirmRemoveLink', 'linkAdd', 'repeatEdit', 'jobEdit', 'renaming', 'editComment', 'editing'].find((k) => c[k]);

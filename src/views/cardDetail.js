@@ -9,7 +9,7 @@ import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
 import { timeLeft, progressOf, hasSetups, setupsMinutes } from '../core/estimate.js';
 import { estimateFn } from '../app/app.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning } from './shared.js';
+import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning, outsideClick } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
 import { ico } from './icons.js';
 import { canEditLinks } from '../core/links.js';
@@ -200,7 +200,7 @@ export function cardDetail(ctx) {
     || (c.editComment && c.editComment.text !== (comments.find((x) => x.id === c.editComment.id) || {}).text) || (c.renaming && (c.titleDraft || '') !== (t.title || ''))
     || Boolean(c.linkAdd && ((c.linkAdd.path || '').trim() || (c.linkAdd.label || '').trim()));
   const backdrop = (e) => {
-    if (e.target !== e.currentTarget) return;
+    if (!outsideClick(e)) return;
     if (isUnsaved()) { c.keepOpenNote = true; draw(); return; }
     close();
   };
@@ -545,7 +545,7 @@ export function historyDetail(ctx) {
   const state = app.state;
   const r = ui.histCard;
   const close = () => { ui.histCard = null; draw(); };
-  return html`<div class="overlay drawer-overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay drawer-overlay" @click=${(e) => { if (outsideClick(e)) close(); }}>
     <div class="dialog drawer" role="dialog" aria-modal="true" aria-labelledby="history-title" data-dialog="history-card">
       <div class="dh"><div class="dh-top"><span>History · finished ${shortDate(r.finishedAt)}</span>
           <div class="acts"><button class="ib" aria-label="Close" title="Close (Esc)" @click=${close}>${ico('x', 18)}</button></div></div>

@@ -14,7 +14,7 @@ import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { boardView } from './board.js';
-import { addTaskDialog, newAddForm } from './addTask.js';
+import { addTaskDialog, openAddForm } from './addTask.js';
 import { addedNote } from './admin.js';
 import { searchBox } from './search.js';
 import { calendarView, leaveCalendar } from './calendar.js';
@@ -337,7 +337,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
           <button data-team-view="board" aria-pressed=${view === 'board' ? 'true' : 'false'} @click=${() => { ui.teamView = 'board'; draw(); }}>Whole board</button></div>
         ${!preview && me ? html`<span class="team-adds">
           <button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>
-          <button class="btn primary" data-add @click=${() => { ui.add = newAddForm(state); draw(); }}>${ico('plus', 18)} Add task</button></span>` : nothing}</div>
+          <button class="btn primary" data-add @click=${() => { ui.add = openAddForm(ui, state); draw(); }}>${ico('plus', 18)} Add task</button></span>` : nothing}</div>
       ${view === 'board' ? wholeBoard : html`<div class="mine" data-my-tasks>${myTasks}</div>`}
     </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}

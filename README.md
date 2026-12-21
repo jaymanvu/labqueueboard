@@ -13,6 +13,12 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.6.1: windows don't close by accident.** A click on a window's dark backdrop counts only when the mouse button was
+also pressed there (`outsideClick` in `views/shared.js`): pressing inside (say, selecting text) and letting go outside
+no longer closes it. With something typed, Add task (and a changed Job library editor) stays open on a click beside it
+and says how to close; × and Esc keep Add task's entries for that person (Add task brings them back), Cancel throws
+them away — as the Add Task List item form already did.
+
 **1.6.0: setups.** A part measured in several setups (for example 3 on the CMM and 3 on the Atos) has them listed on
 its job in the Job library: "CMM: several setups…" (or Atos), each with a name, minutes per part and setup minutes
 (`job.setups = {cmm: [...], atos: [...]}`; the group's own time is kept as their sum, so versions before 1.6.0 see all
