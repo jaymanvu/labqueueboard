@@ -3,8 +3,8 @@ import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate }
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
-import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor } from '../core/jobs.js';
-import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft } from '../core/estimate.js';
+import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor, jobSetups, setupsGroup } from '../core/jobs.js';
+import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft, hasSetups, progressCount } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
 import { workingDayFor } from '../core/hours.js';
@@ -118,10 +118,14 @@ export function createApp({ store, me, role, now = () => new Date() }) {
    * the number it had (partsDoneWas, 'none' when nothing was recorded) so Undo / Reopen can put it back (C2B12). {} when nothing changes.
    */
   const allPartsPatch = (t) => {
+    // Setups (1.6.0): finishing it finishes every setup; Undo puts the count back.
+    if (hasSetups(t)) return (t.setupsDone || 0) >= t.setups.length ? {} : { setupsDone: t.setups.length, setupsDoneWas: t.setupsDone ?? 'none', setupsDoneAt: iso(), setupsDoneBy: me.userId };
     if (isTaskList(t) || !Number.isInteger(t.parts) || t.parts <= 0 || (t.partsDone || 0) >= t.parts) return {};
     return { partsDone: t.parts, partsDoneWas: t.partsDone ?? 'none', partsDoneAt: iso(), partsDoneBy: me.userId };
   };
-  const partsBackPatch = (t) => (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null });
+  const partsBackPatch = (t) => (hasSetups(t)
+    ? (t.setupsDoneWas == null ? {} : { setupsDone: t.setupsDoneWas === 'none' ? 0 : t.setupsDoneWas, setupsDoneWas: null })
+    : (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null }));
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
   /** Running the queue (1.4.0): the admin, or a team member under their own name. */
   const runsQueue = () => {
@@ -213,7 +217,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '' }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '', setups = null, requestId = null }) {
       runsQueue();
       const jn = normalizeJobNumber(jobNumber);
       // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
@@ -225,6 +229,14 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // Unassigned (no machine yet): its times are asked for when it goes to a machine.
       if (machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') throw err('time-missing');
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
+      // Setups (1.6.0): the ticked ones, copied from the job so later changes to the job don't change this task.
+      let chosen = null;
+      if (setups != null) {
+        if (!MACHINES.includes(machine)) throw err('bad-setups'); // setups belong to a machine (not to Unassigned)
+        const list = jobSetups(job, machine);
+        chosen = setups.map((id) => list.find((x) => x.id === id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name, minPerPart: Number(x.minPerPart) || 0, setupMin: Number(x.setupMin) || 0 }));
+        if (!chosen.length || chosen.length !== setups.length) throw err('bad-setups');
+      }
       const id = store.newId('tasks');
       await store.setDoc(`tasks/${id}`, {
         machine, jobNumber: jn, parts, reason, reasonOther, assignee, urgent,
@@ -232,6 +244,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         estimateOverrideMin, excludeFromHistory: false,
         dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
         neededBy: neededBy || null, requestedBy: String(requestedBy || '').trim(),
+        ...(chosen ? { setups: chosen, setupsDone: 0 } : {}), ...(requestId ? { requestId } : {}),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
       });
       return id;
@@ -292,6 +305,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (t.machine === machine) return;
       // Back to Unassigned only while nobody has started it (running work has a machine).
       if (machine === UNASSIGNED && t.status !== 'waiting') throw err('started');
+      // A task's setups are for one kind of machine: Atos Q and Atos C share theirs; the CMM has its own (1.6.0).
+      if (hasSetups(t) && (machine === UNASSIGNED || setupsGroup(machine) !== setupsGroup(t.machine))) throw err('setups-machine');
       const job = state.jobs.get(t.jobNumber);
       if (job && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
         if (!times) throw err('time-missing');
@@ -849,14 +864,36 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (t.status !== 'in_progress') throw err('not-running');
       if (!canSetProgress(t, { role, me: me.userId })) throw err(role === 'team' ? 'not-yours' : 'not-allowed');
       if (!Number.isInteger(n) || n < 0) throw err('bad-parts');
+      if (hasSetups(t)) {
+        // Setups done (1.6.0): the same counter, counting setups.
+        const doneS = Math.min(n, t.setups.length);
+        if (doneS === (t.setupsDone || 0)) return;
+        await store.updateDoc(`tasks/${id}`, { setupsDone: doneS, setupsDoneAt: iso(), setupsDoneBy: me.userId });
+        return;
+      }
       const done = Math.min(n, t.parts || 0);
       if (done === (t.partsDone || 0) && t.partsDone !== undefined) return;
       await store.updateDoc(`tasks/${id}`, { partsDone: done, partsDoneAt: iso(), partsDoneBy: me.userId });
     },
-    /** +1 / −1 on parts done. */
+    /** +1 / −1 on parts done (or setups done). */
     async stepPartsDone(id, dir) {
       const t = task(id);
-      return app.setPartsDone(id, Math.max(0, Math.min((t.partsDone || 0) + dir, t.parts || 0)));
+      const p = progressCount(t);
+      return app.setPartsDone(id, Math.max(0, Math.min((p ? p.done : 0) + dir, p ? p.of : 0)));
+    },
+    /**
+     * One request, one card per machine (1.6.0): a job with setups is added once, with the setups ticked for each
+     * machine; every card with at least one gets made, all sharing a requestId. `cards`: [{machine, setups: [ids]}].
+     */
+    async addRequest({ cards, ...common }) {
+      runsQueue();
+      // A machine with no setups listed for this job can join as one ordinary card ({machine, plain: true}).
+      const use = cards.filter((c) => c.plain || (c.setups && c.setups.length));
+      if (!use.length) throw err('bad-setups');
+      const requestId = use.length > 1 ? store.newId('requests') : null;
+      const ids = [];
+      for (const c of use) ids.push(await app.addTask({ ...common, machine: c.machine, setups: c.plain ? null : c.setups, requestId }));
+      return ids;
     },
   };
   return app;

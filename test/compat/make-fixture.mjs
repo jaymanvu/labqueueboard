@@ -69,6 +69,7 @@ const v11 = has(A, 'setWeekHours');   // 1.1: lab hours, due dates on jobs, Task
 const v12 = has(A, 'addDowntime');    // 1.2: down time, Needed by, parts done, links
 const v13 = has(A, 'recordMrBatch');  // 1.3: MR tag print runs
 const v15 = Boolean(consts.UNASSIGNED); // 1.5: tasks with no machine yet (Unassigned)
+const v16 = has(A, 'addRequest');       // 1.6: jobs with several setups; one request, one card per machine
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -112,6 +113,19 @@ if (v15) {
   un1 = await A.addTask({ machine: consts.UNASSIGNED, jobNumber: '4410', parts: 16, reason: 'Re-check' });
   un2 = await A.addTask({ machine: consts.UNASSIGNED, jobNumber: '2238', parts: 4, reason: 'First article', urgent: true });
   later(2); await A.setMachine(un2, 'Atos Q');
+}
+
+let req = [];
+if (v16) {
+  // A job measured in setups: 3 on the CMM, 2 on the Atos; added once (two linked cards), and once more for one setup.
+  const cmm = [{ id: 'c1', name: 'Datum A up', minPerPart: 5, setupMin: 20 }, { id: 'c2', name: 'Flipped', minPerPart: 4, setupMin: 15 }, { id: 'c3', name: 'Side bores', minPerPart: 3, setupMin: 10 }];
+  const atos = [{ id: 'a1', name: 'Top', minPerPart: 2, setupMin: 10 }, { id: 'a2', name: 'Bottom', minPerPart: 2, setupMin: 10 }];
+  const sum = (l) => ({ minPerPart: l.reduce((x, y) => x + y.minPerPart, 0), setupMin: l.reduce((x, y) => x + y.setupMin, 0) });
+  await A.saveJob({ jobNumber: '6100', partName: 'Housing', cavities: 1, setups: { cmm, atos }, cmm: sum(cmm), atos: sum(atos) });
+  req = await A.addRequest({ jobNumber: '6100', parts: 4, reason: 'First article', assignee: 'alex', cards: [{ machine: 'Atos Q', setups: ['a1', 'a2'] }, { machine: 'CMM', setups: ['c1', 'c2', 'c3'] }] });
+  await A.addRequest({ jobNumber: '6100', parts: 2, reason: 'Re-check', cards: [{ machine: 'CMM', setups: ['c2'] }] });
+  later(3); await A.setStatus(req[1], 'in_progress');
+  later(30); await A.setPartsDone(req[1], 1);
 }
 
 // --- Tablet (team, Alex) ---
@@ -171,7 +185,7 @@ const shown = {
   history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
   hasAdminPin: Boolean(s.settings.adminPin),
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
-  ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}) },
+  ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };
 const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };
 const outDir = path.join(path.dirname(fileURLToPath(import.meta.url)), '../fixtures/compat');

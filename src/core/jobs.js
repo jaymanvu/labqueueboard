@@ -112,3 +112,12 @@ export function itemJobInfo(jobs, typed, partName = '') {
   const zeros = similar.find((x) => x.why === 'zeros') || null;
   return { jn, known, isNew, similar, zeros: zeros && zeros.job };
 }
+
+/** Setups (1.6.0) are kept per kind of machine: 'cmm' for the CMM, 'atos' for both Atos scanners. */
+export const setupsGroup = (machine) => (machine === 'CMM' ? 'cmm' : machine === 'Atos Q' || machine === 'Atos C' ? 'atos' : null);
+
+/** A job's setups for a machine ([] when it has none): [{id, name, minPerPart, setupMin}]. */
+export function jobSetups(job, machine) {
+  const g = setupsGroup(machine);
+  return g && job && job.setups && Array.isArray(job.setups[g]) ? job.setups[g] : [];
+}

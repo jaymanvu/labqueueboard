@@ -13,6 +13,17 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.6.0: setups.** A part measured in several setups (for example 3 on the CMM and 3 on the Atos) has them listed on
+its job in the Job library: "CMM: several setups…" (or Atos), each with a name, minutes per part and setup minutes
+(`job.setups = {cmm: [...], atos: [...]}`; the group's own time is kept as their sum, so versions before 1.6.0 see all
+of them). Add task for such a job shows **Machines & setups** instead of the machine choice: every setup ticked to
+start; untick the ones not needed (for example only Setup 2). Each machine with any ticked gets **one card** (the Atos
+card on Atos Q or Atos C), its time the sum of its ticked setups (each: its setup minutes + the parts at its pace); two
+cards are linked as one request (`requestId`) and say so ("· also CMM", "Same request on 2 machines · 1 of 2 done",
+with a link to the other). On the card the counter counts setups ("1 of 3 setups done · Next: Flipped", + / −, the
+same as parts done), and the panel lists them, done ones struck through. A card's setups belong to its kind of
+machine: it moves between the Atos scanners but not to the CMM or to Unassigned. Stats count each card as a machine job.
+
 **1.5.0: Unassigned — tasks with no machine yet.** Add task's **Decide later** (and, later, imports such as MR tag
 photos) puts a machine task in **Unassigned** (`machine: "Unassigned"`), above the machine columns. It waits there
 until someone moves it to a machine: drag it onto one, ⋯ → **Choose a machine…**, or one of the machine buttons in its
@@ -603,7 +614,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, and 1.6.0 (setups, linked cards) for 1.0.0–1.5.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

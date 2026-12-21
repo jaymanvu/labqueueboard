@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { HISTORY_MIN, GENERAL_JOB, MACHINES } from '../core/constants.js';
 import { cavitiesText, normalizeJobNumber } from '../core/jobs.js';
+import { setupsTotals } from '../core/estimate.js';
 import { fmtMinutes } from '../core/format.js';
 import { statsFor, historySwitchEffect } from '../app/app.js';
 import { hours } from './shared.js';
@@ -73,7 +74,8 @@ function groupRow(ctx, job, key, label) {
   const fx = ok ? switchEffect(ctx, job, key, mode, effect) : null;
   return html`<div class="job-group" data-group=${key}>
     <span class="g-name">${label}</span>
-    <span class="g-times">${times ? `${times.minPerPart} min a part · ${times.setupMin ? `${times.setupMin} min setup` : 'no setup'}` : html`<span class="not-set">not set yet</span>`}</span>
+    <span class="g-times">${times ? `${times.minPerPart} min a part · ${times.setupMin ? `${times.setupMin} min setup` : 'no setup'}` : html`<span class="not-set">not set yet</span>`}${job.setups && Array.isArray(job.setups[key]) && job.setups[key].length
+      ? html`<span class="g-setups" data-job-setups=${key} title=${job.setups[key].map((x, i) => `${i + 1}. ${x.name}: ${x.minPerPart} min a part${x.setupMin ? `, ${x.setupMin} min setup` : ''}`).join('\n')}> · ${job.setups[key].length} setups (${job.setups[key].map((x) => x.name).join(', ')})</span>` : nothing}</span>
     <span class="g-hist-cell"><span class="g-hist ${ok ? '' : 'muted'}" data-hist title=${ok ? HIST_TITLE : ''}>${times ? histText(stats, effect) : '—'}</span>${fx ? fx.tip : nothing}</span>
     <span class="seg two small" role="group" aria-label="${label} estimate from">
       <button type="button" data-from="entered" aria-pressed=${mode === 'entered' ? 'true' : 'false'} ?disabled=${!times}
@@ -109,6 +111,14 @@ function editDialog(ctx) {
     for (const g of ['atos', 'atosC', 'cmm']) {
       if (!num(f[`${g}Tpp`]) || !setupOk(f[`${g}Setup`])) errors.push('Times must be positive numbers of minutes.');
     }
+    // Setups (1.6.0): each needs a name and its minutes per part; its setup minutes are optional.
+    for (const g of ['atos', 'cmm']) {
+      for (const r of f.setups[g] || []) {
+        if (!r.name.trim()) errors.push('Give every setup a name.');
+        if (!(Number(r.tpp) > 0)) errors.push(`Enter the minutes per part for setup "${r.name || '…'}".`);
+        if (!setupOk(r.setup)) errors.push('Setup minutes must be a number, or blank.');
+      }
+    }
   }
   // null clears a machine group or its setup; the save merges only these fields into the job,
   // so an Entered/History switch made meanwhile in another window is kept.
@@ -116,9 +126,13 @@ function editDialog(ctx) {
     : { minPerPart: Number(f[`${g}Tpp`]), setupMin: String(f[`${g}Setup`]).trim() !== '' ? Number(f[`${g}Setup`]) : null });
   async function save() {
     if (errors.length) return;
+    // A group with setups keeps their sums as its times, so versions before 1.6.0 (and the forecast) see all of them.
+    const list = (g) => ((f.setups[g] || []).length ? f.setups[g].map((r) => ({ id: r.id, name: r.name.trim(), minPerPart: Number(r.tpp), setupMin: String(r.setup).trim() === '' ? 0 : Number(r.setup) })) : null);
+    const setups = { atos: list('atos'), cmm: list('cmm') };
     const patch = builtin ? { partName: f.partName.trim() } : {
       partName: f.partName.trim(), cavities: Number(f.cavities), partsPerShot: Number(f.partsPerShot),
-      atos: times('atos'), atosC: f.ownAtosC ? times('atosC') : null, cmm: times('cmm'),
+      atos: setups.atos ? setupsTotals(setups.atos) : times('atos'), atosC: f.ownAtosC ? times('atosC') : null, cmm: setups.cmm ? setupsTotals(setups.cmm) : times('cmm'),
+      setups: setups.atos || setups.cmm ? setups : null,
     };
     try {
       if (f.isNew) await app.saveJob({ jobNumber: jn, ...patch, estimateFrom: {} });
@@ -129,6 +143,28 @@ function editDialog(ctx) {
   }
   const pair = (g, label) => html`<label class="field">${label} min per part<input name="${g}Tpp" inputmode="decimal" .value=${f[`${g}Tpp`]} @input=${set(`${g}Tpp`)}></label>
     <label class="field">${label} setup min (optional)<input name="${g}Setup" inputmode="decimal" placeholder="blank = 0" .value=${f[`${g}Setup`]} @input=${set(`${g}Setup`)}></label>`;
+  // Several setups on one machine (1.6.0): a list of named setups, each with its own times, instead of one time.
+  const newRow = (n, tpp = '', setup = '') => ({ id: Math.random().toString(36).slice(2, 8), name: `Setup ${n}`, tpp, setup });
+  const group = (g, label) => {
+    const rows = f.setups[g];
+    if (!rows) {
+      return html`${pair(g, label)}
+        <span class="setups-offer"><button class="link-btn" type="button" data-setups-on=${g} @click=${() => { f.setups[g] = [newRow(1, f[`${g}Tpp`], f[`${g}Setup`]), newRow(2)]; draw(); }}>${label}: several setups…</button></span><span></span>`;
+    }
+    const setRow = (r, k) => (e) => { r[k] = e.target.value; draw(); };
+    return html`<div class="setups-edit" data-setups-edit=${g}>
+      <div class="setups-head"><strong>${label} setups</strong><span class="status-note">Measured one after another; Add task ticks the ones needed each time.</span></div>
+      ${rows.map((r, i) => html`<div class="setup-row" data-setup-row=${r.id}>
+        <span class="setup-n">${i + 1}</span>
+        <label class="field grow">Name<input name=${`${g}SetupName${i}`} .value=${r.name} @input=${setRow(r, 'name')}></label>
+        <label class="field">Min per part<input name=${`${g}SetupTpp${i}`} inputmode="decimal" .value=${r.tpp} @input=${setRow(r, 'tpp')}></label>
+        <label class="field">Setup min<input name=${`${g}SetupMin${i}`} inputmode="decimal" placeholder="blank = 0" .value=${r.setup} @input=${setRow(r, 'setup')}></label>
+        <button class="btn small ghost" type="button" data-setup-remove=${r.id} aria-label=${`Remove ${r.name}`} @click=${() => { rows.splice(i, 1); if (!rows.length) f.setups[g] = null; draw(); }}>Remove</button>
+      </div>`)}
+      <div class="controls"><button class="btn small" type="button" data-setup-add=${g} @click=${() => { rows.push(newRow(rows.length + 1)); draw(); }}>+ Add a setup</button>
+        <span class="status-note">Total: ${setupsTotals(rows.map((r) => ({ minPerPart: Number(r.tpp) || 0, setupMin: Number(r.setup) || 0 }))).minPerPart} min a part · ${setupsTotals(rows.map((r) => ({ minPerPart: 0, setupMin: Number(r.setup) || 0 }))).setupMin} min of setups</span></div>
+    </div>`;
+  };
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="job-title" data-dialog="job">
       <div class="top"><h2 id="job-title">${f.isNew ? 'Add a job' : `Job ${f.original.jobNumber}`}</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
@@ -140,9 +176,9 @@ function editDialog(ctx) {
         <label class="field">Cavities<input name="cavities" inputmode="numeric" .value=${f.cavities} @input=${set('cavities')}></label>
         <label class="field">Parts per shot<input name="partsPerShot" inputmode="numeric" .value=${f.partsPerShot} @input=${set('partsPerShot')}></label>
         <span></span>
-        ${pair('atos', 'Atos')}
+        ${group('atos', 'Atos')}
         ${f.ownAtosC ? pair('atosC', 'Atos C') : nothing}
-        ${pair('cmm', 'CMM')}
+        ${group('cmm', 'CMM')}
       </div>
       <button class="btn small" type="button" data-atosc-toggle aria-pressed=${f.ownAtosC ? 'true' : 'false'} @click=${() => { f.ownAtosC = !f.ownAtosC; draw(); }}>
         ${f.ownAtosC ? 'Atos C uses the shared Atos time' : 'Atos C needs its own time'}</button>`}
@@ -152,12 +188,16 @@ function editDialog(ctx) {
     </div></div>`;
 }
 
+const rowsOf = (job, g) => (job.setups && Array.isArray(job.setups[g]) && job.setups[g].length
+  ? job.setups[g].map((x) => ({ id: x.id, name: x.name, tpp: String(x.minPerPart ?? ''), setup: x.setupMin ? String(x.setupMin) : '' })) : null);
+
 function openEditor(ctx, job) {
   const v = (g, k) => (job[g] && job[g][k] != null ? String(job[g][k]) : '');
   ctx.ui.jobEdit = {
     original: job, partName: job.partName || '', cavities: String(job.cavities ?? ''), partsPerShot: String(job.partsPerShot ?? job.cavities ?? ''),
     atosTpp: v('atos', 'minPerPart'), atosSetup: v('atos', 'setupMin'), atosCTpp: v('atosC', 'minPerPart'), atosCSetup: v('atosC', 'setupMin'),
     cmmTpp: v('cmm', 'minPerPart'), cmmSetup: v('cmm', 'setupMin'), ownAtosC: Boolean(job.atosC), error: null,
+    setups: { atos: rowsOf(job, 'atos'), cmm: rowsOf(job, 'cmm') },
   };
   ctx.draw();
 }
@@ -167,6 +207,7 @@ function openNew(ctx) {
   ctx.ui.jobEdit = {
     isNew: true, original: {}, jobNumber: '', partName: '', cavities: '', partsPerShot: '',
     atosTpp: '', atosSetup: '', atosCTpp: '', atosCSetup: '', cmmTpp: '', cmmSetup: '', ownAtosC: false, error: null,
+    setups: { atos: null, cmm: null },
   };
   ctx.draw();
 }
