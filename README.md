@@ -357,11 +357,49 @@ in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, a
   optional documents: older versions of the app keep them and ignore them). They are in the daily backups
   (`mrBatches`); **Restore from a backup adds the backup's runs back but never removes newer ones**, because those
   tags are already out in the lab.
-- **Planned, not built yet:** photos of filled-in tags read into an **Unassigned** bucket of tasks. The QR gives the
-  MR number exactly; the handwritten fields become the task. A tag with a Parent MR attaches to that request instead
-  of making a new task; a Parent MR that matches no known MR, an extra bag that arrives before its parent, or a field
-  that can't be read clearly goes to a person to check. The MR records will be their own documents next to the print
-  runs.
+- **Filled-in tags** are read from photos: see Tag photos.
+
+## Tag photos (MR requests read from photos)
+
+Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.
+
+- **Getting photos in:** put them in the data folder's `inbox` folder (a phone or tablet syncing into it, or copying by
+  hand), or **Tag photos… → Add photos…** (copies the picked files in). JPEG, PNG and WebP are read; HEIC (iPhone)
+  and RAW are left in the inbox and named in the window (iPhone: Settings → Camera → Formats → Most Compatible).
+- **Who reads them:** an admin PC with a Claude API key (**Settings → Tag photo reading**: Save and test, Remove).
+  The key is this PC's own: stored encrypted with Windows' protection for the signed-in user (Electron
+  `safeStorage`) in the PC's settings, never in the data folder, and never handed to the page (the main process
+  makes the calls, `src/node/tagReader.js`). That PC checks the inbox every minute and right after photos are added;
+  a lease (`locks/photo-inbox`) keeps it to one PC at a time. Team PCs see the counts and can check requests but don't
+  read photos.
+- **How a photo is read:** on the PC, the QR code gives the exact MR number (`src/views/photoDecode.js`, jsQR, tried
+  at a few sizes; the photo is turned the right way up first), and a copy scaled to 1568 px goes to Claude
+  (`claude-opus-5-6`, structured JSON output, effort high, server-side fallback on a refusal). Claude copies the
+  handwriting as written and lists the fields it isn't sure of; it never guesses missing values. A photo with no
+  readable QR uses the printed number Claude read (marked for checking), or none. The photo then moves to `photos/`
+  and the reading is saved. About one to two cents a photo. Anthropic keeps API requests for up to 30 days.
+- **What happens to a request** (`src/core/mrRequests.js`):
+  - **Clean reading → Unassigned by itself:** a known MR number, nothing unsure in job, shots/parts, reason or Parent
+    MR, the job already in the Job library, a parts count (# of parts, or # of shots × the job's parts per shot), a
+    reason, and no Parent MR. The task gets Requested by = Requester, the reason (a reason from the list when the
+    words name one, else Other), the full reason and the dates in its description, and `mr: "MR-000123"`; its panel
+    shows **MR tag** with **View tag photo**.
+  - **Extra bag** (Parent MR written): joins its parent request and makes no task. If the parent hasn't come in yet,
+    it waits in To check and joins the parent when it arrives.
+  - **Anything else waits in Tag photos → To check**, with a "N tag photos to check" bar above the board (and on a
+    technician's My tasks). The window shows the photo beside the fields, what stops it, "not sure" fields marked,
+    and Claude's note. A person corrects fields, then **Add to Unassigned…** (the Add task form, filled in, set to
+    Decide later; a new job number asks for its part name as usual), **Mark as extra bag** of a request, or **Not a
+    request**. A request with no number gets its number typed in.
+  - A second photo of the same tag adds the photo and fills only fields that were still empty.
+- **Failures:** a photo Claude couldn't read (network, rate limit) stays in the inbox and is tried again after 1, 5,
+  15 then 60 minutes; a refused key stops the run and the window says so. Nothing is ever made up.
+- **Stored** as `mrRequests/{MR-000123}` (or `photo-<id>` with no number): `{mr, mrFrom ('qr' | 'printed' | 'typed'),
+  photos: [{path, at, by, qr}], fields: {jobNumber, shots, parts, requester, dateRun, dateDroppedOff, reason,
+  parentMr}, unsure, note, notTag, status ('check' | 'added' | 'extra' | 'dismissed'), taskIds, parent, readAt,
+  readBy, addedAt, addedBy, auto, …}`; tasks get an optional `mr`. New, optional documents and fields only. Daily
+  backups include `mrRequests`; a restore adds the backup's requests back and never removes newer ones. The photos
+  stay in `photos/` (not in the backups).
 
 ## Repeating items and removing people
 
@@ -546,10 +584,12 @@ changes/YYYY-MM-DD/*.json  one small file per save, folded into board.json after
 backups/board-YYYY-MM-DD.json   daily copy of the whole board, kept 90 days
 archive/YYYY.json          history weeks older than 12 months
 locks/                     short-lived files so only one PC does housekeeping at a time
+inbox/                     tag photos waiting to be read (see Tag photos)
+photos/                    tag photos that were read, kept with their requests
 ```
 
 Inside `board.json` and the change files every document has a path such as `tasks/{id}`, `settings/hours` or
-`mrBatches/{id}` (MR tag print runs, see MR tags).
+`mrBatches/{id}` (MR tag print runs, see MR tags) or `mrRequests/{id}` (see Tag photos).
 
 Every save is its own new file, so two PCs never overwrite each other's work. Different fields edited at the
 same time both survive; if two people edit the same description at once, both versions are kept and the card

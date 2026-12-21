@@ -282,7 +282,7 @@ tests['tablet: header with Search, Calendar and "<name> ▾"; My tasks / Whole b
   await shot(page, 'redesign-team-mytasks');
   // The "Alex ▾" menu: Switch person… and This PC…, 48 px items on touch.
   await page.click('[data-me-menu]');
-  assert.deepEqual(await page.$$eval('[data-menu="me"] .mi-label', (els) => els.map((e) => e.textContent.trim())), ['Print MR tags…', 'Switch person…', 'This PC…']);
+  assert.deepEqual(await page.$$eval('[data-menu="me"] .mi-label', (els) => els.map((e) => e.textContent.trim())), ['Print MR tags…', 'Tag photos…', 'Switch person…', 'This PC…']);
   assert.ok(await page.$eval('[data-menu="me"] [data-who-switch]', (e) => e.getBoundingClientRect().height) >= 48);
   await page.click('[data-menu="me"] [data-open-pc]');
   await page.waitForSelector('[data-pc-menu]');

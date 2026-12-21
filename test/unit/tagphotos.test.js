@@ -1,0 +1,273 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import Anthropic from '@anthropic-ai/sdk';
+import { createApp } from '../../src/app/app.js';
+import { createMemoryAdapter } from '../../src/store/memory.js';
+import { createMemFs } from '../fakes/memFs.js';
+import { createPhotoImport } from '../../src/app/photoImport.js';
+import { buildSnapshot, parseSnapshot } from '../../src/core/backup.js';
+import { UNASSIGNED, OTHER_REASON } from '../../src/core/constants.js';
+import { cleanReading, autoProblems, reasonFrom, partsFrom, taskFrom, toCheck } from '../../src/core/mrRequests.js';
+import { readTag, TAG_MODEL, TAG_SCHEMA } from '../../src/node/tagReader.js';
+
+const now = () => new Date('2026-12-02T09:00:00Z');
+const gear = { jobNumber: '2238', partName: 'Gear', cavities: 4, partsPerShot: 4, atos: { minPerPart: 3 }, cmm: { minPerPart: 12 } };
+const reading = (over = {}) => ({ notTag: false, mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP', parentMr: null, unsure: [], note: null, ...over });
+
+async function setup(role = 'admin', userId = 'lead') {
+  const store = createMemoryAdapter();
+  const app = createApp({ store, me: { userId }, role, now });
+  await app.ready;
+  if (role === 'admin') { await app.ensureDefaults(); await app.saveJob(gear); }
+  return { store, app };
+}
+
+test('cleanReading: blanks are empty strings, counts are digits, Parent MR is MR-000123, unsure keeps known fields', () => {
+  const r = cleanReading(reading({ parts: '12 pcs', shots: 'x3', parentMr: '000123', requester: '  Priya  S ', unsure: ['parts', 'bogus'], mrNumber: 'MR-000045' }));
+  assert.deepEqual([r.fields.parts, r.fields.shots, r.fields.parentMr, r.fields.requester], ['12', '3', 'MR-000123', 'Priya S']);
+  assert.deepEqual(r.unsure, ['parts']);
+  assert.equal(r.printedMr, 'MR-000045');
+  assert.equal(cleanReading(reading({ parentMr: null })).fields.parentMr, '');
+});
+
+test('reason, parts and the task a clean tag becomes', async () => {
+  const { app } = await setup();
+  assert.deepEqual(reasonFrom('first article for PPAP', app.state.reasons), { reason: 'First article', reasonOther: null });
+  assert.deepEqual(reasonFrom('T2245-5, reference TSO label', app.state.reasons), { reason: OTHER_REASON, reasonOther: 'T2245-5, reference TSO label' });
+  assert.equal(partsFrom({ parts: '', shots: '3' }, gear), 12, 'shots × parts per shot');
+  assert.equal(partsFrom({ parts: '', shots: '3' }, { partsPerShot: null }), null);
+  const req = { mr: 'MR-000045', fields: cleanReading(reading()).fields, unsure: [] };
+  assert.deepEqual(autoProblems(req, app.state), []);
+  const t = taskFrom(req, app.state);
+  assert.equal(t.machine, UNASSIGNED);
+  assert.equal(t.parts, 8);
+  assert.equal(t.requestedBy, 'Priya');
+  assert.equal(t.mr, 'MR-000045');
+  assert.match(t.description, /First article for PPAP\nDate run: 30 Nov\nDropped off: 2 Dec\nTag MR-000045/);
+});
+
+test('autoProblems names what a person has to check', async () => {
+  const { app } = await setup();
+  const p = (over, extra = {}) => autoProblems({ mr: 'MR-000001', fields: cleanReading(reading(over)).fields, unsure: over.unsure || [], ...extra }, app.state);
+  assert.match(p({ jobNumber: '9999' }).join(' '), /Job 9999 isn't in the Job library yet/);
+  assert.match(p({ unsure: ['parts'] }).join(' '), /Not sure of: # of parts/);
+  assert.match(p({ parts: null, shots: null }).join(' '), /No number of parts/);
+  assert.match(p({ reason: null }).join(' '), /No reason/);
+  assert.match(p({ parentMr: '000001' }).join(' '), /extra bag/);
+  assert.match(p({}, { mr: null }).join(' '), /number couldn't be read/);
+  assert.deepEqual(p({ unsure: ['requester'] }), [], 'an unsure requester alone does not stop it');
+});
+
+test('a clean reading goes straight to Unassigned, linked both ways', async () => {
+  const { app } = await setup();
+  const r = await app.saveTagReading({ qr: 'MR-000045', photo: 'photos/a.jpg', reading: reading() });
+  assert.equal(r.status, 'added');
+  const t = app.state.tasks.find((x) => x.id === r.taskIds[0]);
+  assert.equal(t.machine, UNASSIGNED);
+  assert.equal(t.mr, 'MR-000045');
+  assert.equal(t.parts, 8);
+  assert.equal(t.reason, 'First article');
+  const req = app.state.mrRequests.find((x) => x.id === 'MR-000045');
+  assert.deepEqual([req.status, req.auto, req.mrFrom, req.photos.length], ['added', true, 'qr', 1]);
+});
+
+test('an unclear reading waits for a person; editing clears "not sure"; markMrAdded links the task', async () => {
+  const { app } = await setup();
+  const r = await app.saveTagReading({ qr: 'MR-000046', photo: 'photos/b.jpg', reading: reading({ parts: '8', unsure: ['parts', 'jobNumber'] }) });
+  assert.equal(r.status, 'check');
+  assert.equal(toCheck(app.state.mrRequests).length, 1);
+  await app.updateMrRequest('MR-000046', { parts: '18 ' });
+  const req = app.state.mrRequests.find((x) => x.id === 'MR-000046');
+  assert.equal(req.fields.parts, '18');
+  assert.deepEqual(req.unsure, ['jobNumber']);
+  const id = await app.addTask({ ...taskFrom(req, app.state) });
+  await app.markMrAdded('MR-000046', [id]);
+  assert.equal(app.state.mrRequests.find((x) => x.id === 'MR-000046').status, 'added');
+  assert.equal(toCheck(app.state.mrRequests).length, 0);
+});
+
+test('extra bags join their parent, whichever photo comes in first', async () => {
+  const { app } = await setup();
+  // Extra bag first: it waits.
+  const extra = await app.saveTagReading({ qr: 'MR-000061', photo: 'p/1.jpg', reading: reading({ jobNumber: null, parts: null, reason: null, requester: null, parentMr: '000060' }) });
+  assert.equal(extra.status, 'check');
+  // Then the parent: a clean reading, added; the waiting extra bag joins it.
+  const parent = await app.saveTagReading({ qr: 'MR-000060', photo: 'p/2.jpg', reading: reading() });
+  assert.equal(parent.status, 'added');
+  const e = app.state.mrRequests.find((x) => x.id === 'MR-000061');
+  assert.deepEqual([e.status, e.parent], ['extra', 'MR-000060']);
+  // An extra bag after its parent joins at once and makes no task.
+  const tasks = app.state.tasks.length;
+  const late = await app.saveTagReading({ qr: 'MR-000062', photo: 'p/3.jpg', reading: reading({ parentMr: 'MR-000060' }) });
+  assert.equal(late.status, 'extra');
+  assert.equal(app.state.tasks.length, tasks);
+  // A person can say which request a bag belongs to.
+  await app.saveTagReading({ qr: 'MR-000063', photo: 'p/4.jpg', reading: reading({ jobNumber: '9999' }) });
+  await assert.rejects(() => app.markMrExtra('MR-000063', 'MR-000063'), /own-parent/);
+  assert.equal((await app.markMrExtra('MR-000063', '60')).status, 'extra');
+});
+
+test('a second photo of the same tag adds the photo and fills only empty fields', async () => {
+  const { app } = await setup();
+  await app.saveTagReading({ qr: 'MR-000070', photo: 'p/1.jpg', reading: reading({ jobNumber: '9999', requester: null }) });
+  await app.saveTagReading({ qr: 'MR-000070', photo: 'p/2.jpg', reading: reading({ jobNumber: '1111', requester: 'Sam' }) });
+  const req = app.state.mrRequests.find((x) => x.id === 'MR-000070');
+  assert.equal(req.photos.length, 2);
+  assert.equal(req.fields.jobNumber, '9999', 'kept');
+  assert.equal(req.fields.requester, 'Sam', 'filled');
+  assert.equal(app.state.mrRequests.length, 1);
+});
+
+test('no QR: the printed number is used (and checked by a person); with none, a typed number moves the request', async () => {
+  const { app } = await setup();
+  const a = await app.saveTagReading({ qr: null, photo: 'p/1.jpg', reading: reading({ mrNumber: 'MR-000080' }) });
+  assert.equal(a.id, 'MR-000080');
+  assert.equal(app.state.mrRequests.find((x) => x.id === 'MR-000080').mrFrom, 'printed');
+  const b = await app.saveTagReading({ qr: null, photo: 'p/2.jpg', reading: reading() });
+  assert.match(b.id, /^photo-/);
+  assert.equal(b.status, 'check', "no number: a person checks it");
+  await assert.rejects(() => app.setMrNumber(b.id, 'MR-000080'), /mr-exists/);
+  const mr = await app.setMrNumber(b.id, '81');
+  assert.equal(mr, 'MR-000081');
+  assert.ok(app.state.mrRequests.some((x) => x.id === 'MR-000081' && x.mrFrom === 'typed'));
+  assert.ok(!app.state.mrRequests.some((x) => x.id === b.id));
+});
+
+test('dismiss and reopen; the TV and a team PC with no name can\'t change requests; a technician can', async () => {
+  const { store, app } = await setup();
+  await app.saveTagReading({ qr: 'MR-000090', photo: 'p/1.jpg', reading: reading({ notTag: true }) });
+  await app.dismissMrRequest('MR-000090', 'a TSO label photo');
+  assert.equal(app.state.mrRequests[0].status, 'dismissed');
+  await app.reopenMrRequest('MR-000090');
+  assert.equal(app.state.mrRequests[0].status, 'check');
+  const tv = createApp({ store, me: { userId: null }, role: 'tv', now }); await tv.ready;
+  const nobody = createApp({ store, me: { userId: null }, role: 'team', now }); await nobody.ready;
+  const alex = createApp({ store, me: { userId: 'alex' }, role: 'team', now }); await alex.ready;
+  await assert.rejects(() => tv.dismissMrRequest('MR-000090'), /not-allowed/);
+  await assert.rejects(() => nobody.updateMrRequest('MR-000090', { parts: '2' }), /no-person/);
+  await alex.updateMrRequest('MR-000090', { parts: '2' });
+  assert.equal(alex.state.mrRequests[0].editedBy, 'alex');
+});
+
+test('backups keep the requests; a restore adds them back and never removes newer ones', async () => {
+  const { app } = await setup();
+  await app.saveTagReading({ qr: 'MR-000100', photo: 'p/1.jpg', reading: reading() });
+  const snap = parseSnapshot(JSON.stringify(buildSnapshot(app.state)));
+  assert.equal(snap.mrRequests.length, 1);
+  await app.saveTagReading({ qr: 'MR-000101', photo: 'p/2.jpg', reading: reading({ jobNumber: '9999' }) });
+  await app.importSnapshot(snap);
+  assert.deepEqual(app.state.mrRequests.map((r) => r.id).sort(), ['MR-000100', 'MR-000101']);
+  assert.match(parseSnapshot(JSON.stringify({ ...buildSnapshot(app.state), mrRequests: [{}] })).error, /tag photo request/);
+});
+
+// ---- The inbox ----
+const PNG = btoa('fake image bytes');
+function inbox({ replies = [], decodeFails = [] } = {}) {
+  const fs = createMemFs();
+  const calls = [];
+  const readTag = async (o) => { calls.push(o); const r = replies.length ? replies.shift() : { ok: true, reading: reading() }; return r; };
+  const decode = async (b64, mime) => { if (decodeFails.includes(b64)) throw new Error('bad image'); return { qr: b64 === PNG ? 'MR-000200' : null, jpeg: `jpeg:${mime}` }; };
+  return { fs, calls, readTag, decode };
+}
+
+test('inbox: a photo is read, moved to photos/ and becomes a request; HEIC is left and named', async () => {
+  const { app } = await setup();
+  const ib = inbox();
+  ib.fs._putBase64('inbox/IMG_1.jpg', PNG, 0);
+  ib.fs._putBase64('inbox/IMG_2.HEIC', btoa('heic'), 0);
+  await ib.fs.writeText('inbox/notes.txt', 'ignore me');
+  const imp = createPhotoImport({ app, fs: ib.fs, readTag: ib.readTag, decode: ib.decode, lease: async () => true, now });
+  const st = await imp.runOnce();
+  assert.equal(st.waiting, 0);
+  assert.deepEqual(st.others, ['IMG_2.HEIC']);
+  assert.equal(ib.calls.length, 1);
+  assert.equal(ib.calls[0].mediaType, 'image/jpeg');
+  const req = app.state.mrRequests.find((x) => x.id === 'MR-000200');
+  assert.equal(req.status, 'added');
+  assert.match(req.photos[0].path, /^photos\/2026-12-02T09-00-00-000Z-IMG_1\.jpg$/);
+  assert.ok(await ib.fs.exists(req.photos[0].path));
+  assert.ok(!(await ib.fs.exists('inbox/IMG_1.jpg')));
+});
+
+test('inbox: a failed reading stays and is tried again later; a refused key stops the run; another PC holding the lease skips', async () => {
+  const { app } = await setup();
+  let t = Date.parse('2026-12-02T09:00:00Z');
+  const clock = () => new Date(t);
+  const ib = inbox({ replies: [{ ok: false, code: 'network', message: 'offline' }] });
+  ib.fs._putBase64('inbox/a.jpg', PNG, 0);
+  const imp = createPhotoImport({ app, fs: ib.fs, readTag: ib.readTag, decode: ib.decode, lease: async () => true, now: clock });
+  let st = await imp.runOnce();
+  assert.deepEqual(st.failing.map((f) => [f.name, f.tries, f.message]), [['a.jpg', 1, 'offline']]);
+  assert.equal(st.waiting, 1);
+  st = await imp.runOnce(); // within the minute: not tried again
+  assert.equal(ib.calls.length, 1);
+  t += 61000;
+  st = await imp.runOnce();
+  assert.equal(ib.calls.length, 2);
+  assert.equal(st.waiting, 0);
+  assert.equal(app.state.mrRequests.length, 1);
+  // A refused key: the run stops at the first photo and says why.
+  const ib2 = inbox({ replies: [{ ok: false, code: 'auth', message: 'The Claude API key was refused.' }] });
+  ib2.fs._putBase64('inbox/a.jpg', PNG, 0);
+  ib2.fs._putBase64('inbox/b.jpg', PNG, 0);
+  const imp2 = createPhotoImport({ app, fs: ib2.fs, readTag: ib2.readTag, decode: ib2.decode, lease: async () => true, now: clock });
+  st = await imp2.runOnce();
+  assert.equal(ib2.calls.length, 1);
+  assert.match(st.stopped.message, /refused/);
+  // Another PC is reading: nothing happens here.
+  const imp3 = createPhotoImport({ app, fs: ib2.fs, readTag: ib2.readTag, decode: ib2.decode, lease: async () => false, now: clock });
+  await imp3.runOnce();
+  assert.equal(ib2.calls.length, 1);
+});
+
+test('inbox: a photo still being copied waits; one that can\'t be opened is named and not sent', async () => {
+  const { app } = await setup();
+  const ib = inbox({ decodeFails: [btoa('broken')] });
+  ib.fs._putBase64('inbox/new.jpg', PNG, Date.parse('2026-12-02T08:59:58Z'));
+  ib.fs._putBase64('inbox/broken.jpg', btoa('broken'), 0);
+  const imp = createPhotoImport({ app, fs: ib.fs, readTag: ib.readTag, decode: ib.decode, lease: async () => true, now });
+  const st = await imp.runOnce();
+  assert.equal(ib.calls.length, 0);
+  assert.deepEqual(st.others, ['broken.jpg']);
+  assert.equal(st.waiting, 2);
+});
+
+// ---- The Claude call (a fake client with the SDK's shape) ----
+function fakeClient(...responses) {
+  const sent = [];
+  return { sent, beta: { messages: { create: async (body) => { sent.push(body); const r = responses.shift(); if (r instanceof Error) throw r; return r; } } } };
+}
+const msg = (stop, textBody) => ({ model: TAG_MODEL, stop_reason: stop, content: textBody == null ? [] : [{ type: 'text', text: textBody }], usage: { input_tokens: 1600, output_tokens: 120 } });
+
+test('readTag: sends the image with the schema, fallbacks and high effort; parses the answer', async () => {
+  const c = fakeClient(msg('end_turn', JSON.stringify(reading({ mrNumber: 'MR-000001' }))));
+  const r = await readTag({ client: c, image: 'abc', mediaType: 'image/jpeg' });
+  assert.equal(r.ok, true);
+  assert.equal(r.reading.mrNumber, 'MR-000001');
+  const body = c.sent[0];
+  assert.equal(body.model, 'claude-opus-5-6');
+  assert.deepEqual(body.betas, ['server-side-fallback-2026-07-01']);
+  assert.equal(body.fallbacks, 'default');
+  assert.equal(body.output_config.effort, 'high');
+  assert.deepEqual(body.output_config.format, { type: 'json_schema', schema: TAG_SCHEMA });
+  assert.equal(body.messages[0].content[0].source.data, 'abc');
+  assert.equal(body.thinking, undefined, 'thinking is left to the model (always on for this model)');
+});
+
+test('readTag: a schema failure is sent once more; refusals, cut-off and bad JSON are reported, not guessed', async () => {
+  const c = fakeClient(msg('schema_enforcement_failed', null), msg('end_turn', JSON.stringify(reading())));
+  assert.equal((await readTag({ client: c, image: 'x' })).ok, true);
+  assert.equal(c.sent.length, 2);
+  assert.equal((await readTag({ client: fakeClient(msg('refusal', null)), image: 'x' })).code, 'refused');
+  assert.equal((await readTag({ client: fakeClient(msg('max_tokens', '{"a":')), image: 'x' })).code, 'unreadable');
+  assert.equal((await readTag({ client: fakeClient(msg('end_turn', 'not json')), image: 'x' })).code, 'unreadable');
+});
+
+test('readTag: SDK errors become plain words', async () => {
+  const conn = new Anthropic.APIConnectionError({ message: 'offline' });
+  assert.equal((await readTag({ client: fakeClient(conn), image: 'x' })).code, 'network');
+  const auth = new Anthropic.AuthenticationError(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }, 'invalid x-api-key', new Headers());
+  const r = await readTag({ client: fakeClient(auth), image: 'x' });
+  assert.equal(r.code, 'auth');
+  assert.match(r.message, /Settings → Tag photo reading/);
+});
