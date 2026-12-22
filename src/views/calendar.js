@@ -11,13 +11,20 @@ import {
 import { nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts, outsideClick } from './shared.js';
 import { progressOf, progressWords } from '../core/estimate.js';
 import { ico } from './icons.js';
+import { barPointerDown, canDragBar, nearestBar } from './calDrag.js';
 import { riskText, riskLabel } from '../core/risk.js';
 import {
   DOWN_REASONS, downProblem, downNow, downAhead, downPast, downText, plannedText, pastText, fromLocalInput, toLocalInput,
 } from '../core/downtime.js';
 
 const MODES = [['all', 'All machines'], ...MACHINES.map((m) => [m, m])];
+// Zoom (1.8.0) is the width of a working day in pixels, anywhere from the whole 4 months on one screen to a few minutes a
+// pixel; Hours, Days and Weeks are three stops on the way.
 const ZOOMS = [['hours', 'Hours', 480], ['days', 'Days', 120], ['weeks', 'Weeks', 30]];
+const ZOOM_MIN = 8;
+const ZOOM_MAX = 1600;
+const ZOOM_STEP = 1.5; // one press of + or −
+const SCALE_MIN_W = 90; // days at least this wide have the hour scale
 const DATES_H = 56; // month + date rows
 const HOURS_H = 18; // the hour scale under the dates (Hours and Days zoom)
 const LANE_H = 76;
@@ -29,7 +36,7 @@ const DAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const RUN_MIN_W = 24; // a running task is always at least this wide, so it can be seen and clicked
 const LABEL_MIN_W = 50; // a block (or each day's piece of one) at least this wide shows its whole job number (1.4.0: was 30, which gave "2…")
 // 1.4.0: a day the lab is closed (weekends) is a thin strip, so the working days get the room.
-const CLOSED_W = { hours: 18, days: 18, weeks: 8 };
+const closedWidth = (W) => (W >= SCALE_MIN_W ? 18 : Math.max(4, Math.min(18, Math.round(W * 0.27))));
 // Expanded: each block too narrow for its job number gets a callout under its lane, joined to it by a thin line.
 const CALLOUT_H = 26; // one row of callouts
 const CALLOUT_ROWS = 40; // as many rows as it takes: a label never shares a spot with another
@@ -38,12 +45,12 @@ function savedExpanded() { try { return localStorage.getItem(EXPANDED_KEY) === '
 function saveExpanded(on) { try { localStorage.setItem(EXPANDED_KEY, on ? '1' : '0'); } catch { /* per-PC convenience only */ } }
 
 /** Where each day sits on the timeline: open days W wide, closed days (no lab hours at all) a thin strip. */
-function dayGeometry(f, W, zoom) {
+function dayGeometry(f, W) {
   const left = [];
   const width = [];
   let at = 0;
   for (const d of f.days) {
-    const w = d.span ? W : Math.min(W, CLOSED_W[zoom] || 18);
+    const w = d.span ? W : Math.min(W, closedWidth(W));
     left.push(at); width.push(w); at += w;
   }
   return { left, width, total: at };
@@ -139,7 +146,8 @@ export function calendarView(ctx, { me = null } = {}) {
   if (v.focusDown) v.setup = true;
   if (!v.zoom) v.zoom = autoZoom(f);
   const machines = v.mode === 'all' ? MACHINES : [v.mode];
-  const W = ZOOMS.find((z) => z[0] === v.zoom)[2];
+  const W = v.zoom;
+  const zoomTo = (w, at) => zoomCalendar(ctx, w, at);
   const onlyMine = Boolean(me && v.onlyMine);
   const opts = { me, onlyMine, risks };
   const admin = app.role === 'admin';
@@ -147,10 +155,13 @@ export function calendarView(ctx, { me = null } = {}) {
   const jump = () => { v.setup = true; v.jumpTo = 'down'; v.returnTo = null; draw(); };
   return html`<section class="panel cal" data-calendar data-cal-mode-now=${v.mode}>
       <div class="panel-head cal-head-row"><div class="cal-title"><h2>Calendar View</h2>
-          ${hint(html`When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}`)}</div>
+          ${hint(html`When each machine's queue should be done, working through it in order from now in the lab's working hours (next 4 months). Click a block to open the task; drag a waiting one left or right to change its place in line. Zoom with + and −, Ctrl + mouse wheel over the timeline, or two fingers.${v.mode === 'all' ? html` <span data-pick-hint>Pick a machine above for each task's start and finish times.</span>` : nothing}`)}</div>
         <div class="controls cal-controls">
           <div class="seg cal-seg" role="group" aria-label="Show">${MODES.map(([k, label]) => html`<button data-cal-mode=${k} aria-pressed=${v.mode === k ? 'true' : 'false'} @click=${() => { v.mode = k; draw(); }}>${label}</button>`)}</div>
-          <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === k ? 'true' : 'false'} @click=${() => { v.zoom = k; saveZoom(k); draw(); }}>${label}</button>`)}</div>
+          <div class="seg cal-seg" role="group" aria-label="Zoom">${ZOOMS.map(([k, label, px]) => html`<button data-cal-zoom=${k} aria-pressed=${v.zoom === px ? 'true' : 'false'} @click=${() => zoomTo(px)}>${label}</button>`)}</div>
+          <div class="seg cal-seg cal-zoom-steps" role="group" aria-label="Zoom out or in">
+            <button data-cal-zoom-out aria-label="Zoom out" title="Zoom out (or Ctrl + mouse wheel over the timeline, or pinch)" ?disabled=${W <= ZOOM_MIN} @click=${() => zoomTo(W / ZOOM_STEP)}>−</button>
+            <button data-cal-zoom-in aria-label="Zoom in" title="Zoom in (or Ctrl + mouse wheel over the timeline, or pinch)" ?disabled=${W >= ZOOM_MAX} @click=${() => zoomTo(W * ZOOM_STEP)}>+</button></div>
           <button class="btn small cal-expand" data-cal-expanded aria-pressed=${v.expanded && !onlyMine ? 'true' : 'false'} ?disabled=${onlyMine}
             title=${onlyMine ? 'Show only mine already writes each job number on its bar' : 'Name every job too short for its number in a label under its machine, joined to it by a line'}
             @click=${() => { v.expanded = !v.expanded; saveExpanded(v.expanded); draw(); }}>Label short jobs</button>
@@ -243,11 +254,79 @@ function legend(mine, taskList) {
 /** This PC remembers the zoom last chosen here (a per-viewer convenience; nothing breaks without it). */
 const ZOOM_KEY = 'lqb-cal-zoom';
 function savedZoom() {
-  try { const z = localStorage.getItem(ZOOM_KEY); return ZOOMS.some(([k]) => k === z) ? z : null; } catch { return null; }
+  try {
+    const z = localStorage.getItem(ZOOM_KEY);
+    const stop = ZOOMS.find(([k]) => k === z);
+    if (stop) return stop[2];
+    return z && Number(z) >= ZOOM_MIN && Number(z) <= ZOOM_MAX ? Number(z) : null;
+  } catch { return null; }
 }
-function saveZoom(z) {
-  try { localStorage.setItem(ZOOM_KEY, z); } catch { /* not kept: the default is used next time */ }
+/** A stop is kept by its name (as before 1.8.0), any other zoom as its width. */
+function saveZoom(w) {
+  const stop = ZOOMS.find(([, , px]) => px === w);
+  try { localStorage.setItem(ZOOM_KEY, stop ? stop[0] : String(w)); } catch { /* not kept: the default is used next time */ }
 }
+
+/**
+ * Zoom to `to` px a day, keeping one moment where it is on screen: the one under the mouse or fingers
+ * (at = {x: screen x now, day, share} from momentAt), else now when it is in view, else the middle of the view.
+ */
+function zoomCalendar(ctx, to, at = null) {
+  const v = ctx.ui.cal;
+  let w = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, Math.round(to)));
+  // + and − stop at Hours, Days and Weeks on the way past, so the three stay easy to land on.
+  if (!at) { const stop = ZOOMS.map((z) => z[2]).find((px) => px !== v.zoom && px !== w && (px - v.zoom) * (px - w) < 0); if (stop && !ZOOMS.some((z) => z[2] === w)) w = stop; }
+  const el = document.querySelector('[data-cal-scroll]');
+  let keep = at;
+  if (!keep && el && v.geo) {
+    const r = el.getBoundingClientRect();
+    const line = el.querySelector('[data-now]');
+    const nx = line ? line.getBoundingClientRect().left : -1;
+    keep = momentAt(el, v.geo, nx >= r.left && nx <= r.right ? nx : r.left + r.width / 2);
+  }
+  if (w === v.zoom && !at) return;
+  if (w !== v.zoom) { v.zoom = w; saveZoom(w); ctx.draw(); }
+  if (!el || !keep || !v.geo) return;
+  el.scrollLeft = v.geo.left[keep.day] + keep.share * v.geo.width[keep.day] - (keep.x - el.getBoundingClientRect().left);
+}
+
+/** The moment at a screen x on the timeline, as its day column and how far across it: the same at every zoom. */
+function momentAt(el, geo, clientX) {
+  const px = Math.max(0, Math.min(geo.total - 0.01, el.scrollLeft + clientX - el.getBoundingClientRect().left));
+  let day = geo.left.findIndex((l, i) => px < l + geo.width[i]);
+  if (day < 0) day = geo.left.length - 1;
+  return { x: clientX, day, share: (px - geo.left[day]) / geo.width[day] };
+}
+
+/** Ctrl + wheel over the timeline (a touchpad's pinch arrives the same way). A plain wheel scrolls as always. */
+const wheelZoom = (ctx) => (e) => {
+  if (!e.ctrlKey && !e.metaKey) return;
+  e.preventDefault(); // even at the last zoom, so the page itself never zooms
+  const dy = e.deltaMode === 1 ? e.deltaY * 33 : e.deltaY;
+  if (!dy) return;
+  const v = ctx.ui.cal;
+  // A mouse wheel notch is about 100; a touchpad sends many small steps.
+  const factor = Math.exp(-Math.max(-200, Math.min(200, dy)) * (Math.abs(dy) < 40 ? 0.01 : 0.002));
+  const next = Math.round(v.zoom * factor);
+  zoomCalendar(ctx, next === v.zoom ? v.zoom - Math.sign(dy) : next, momentAt(e.currentTarget, v.geo, e.clientX));
+};
+
+/** Pinch with two fingers: the moment between them stays between them. One finger scrolls as always. */
+let pinch = null;
+const fingers = (e) => { const [a, b] = e.touches; return { gap: Math.max(20, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), x: (a.clientX + b.clientX) / 2 }; };
+const pinchStart = (ctx) => (e) => {
+  if (e.touches.length !== 2) { pinch = null; return; }
+  const v = ctx.ui.cal;
+  const t = fingers(e);
+  pinch = { gap: t.gap, zoom: v.zoom, at: momentAt(e.currentTarget, v.geo, t.x) };
+};
+const pinchMove = (ctx) => (e) => {
+  if (!pinch || e.touches.length !== 2) return;
+  if (e.cancelable) e.preventDefault();
+  const t = fingers(e);
+  zoomCalendar(ctx, pinch.zoom * (t.gap / pinch.gap), { ...pinch.at, x: t.x });
+};
+const pinchEnd = (e) => { if (e.touches.length < 2) pinch = null; };
 
 /**
  * First zoom: the one last chosen on this PC, else close enough to read the blocks (Hours for a few days of work,
@@ -257,9 +336,9 @@ function autoZoom(f) {
   const saved = savedZoom();
   if (saved) return saved;
   const ends = MACHINES.map((m) => f.machines[m]).map((fm) => (fm.beyond ? f.end : fm.bookedUntil)).filter(Boolean);
-  if (!ends.length) return 'days';
+  if (!ends.length) return 120;
   const days = (Math.max(...ends.map((d) => d.getTime())) - parseDate(f.start).getTime()) / 86400000;
-  return days < 3 ? 'hours' : 'days';
+  return days < 3 ? 480 : 120;
 }
 
 /** Position on the timeline of a moment: its day column, and the share of that day's shown span. */
@@ -310,13 +389,14 @@ function laneSummary(fm) {
   return { until, work: fm.unknown ? `${hours(fm.totalMinutes)} of work` : hoursLeft(fm.totalMinutes), missing };
 }
 
-/** The hour scale under the dates: a tick every hour, labelled every hour (Hours zoom) or every 4 hours (Days). */
+/** The hour scale under the dates: a tick every hour, labelled as often as there is room (every hour, 2 or 4 hours). */
 function hourScale(f, W, geo) {
   const marks = [];
   f.days.forEach((d, i) => {
     if (!d.span) return;
     const len = d.span.end - d.span.start;
-    const every = (W * 60) / len >= 40 ? 1 : 4;
+    const hourW = (W * 60) / len;
+    const every = hourW >= 40 ? 1 : hourW >= 22 ? 2 : 4;
     for (let h = Math.ceil(d.span.start / 60); h * 60 <= d.span.end; h++) {
       const px = geo.left[i] + ((h * 60 - d.span.start) / len) * W;
       // No label right at the end of a day, where it would run into the next day's first one.
@@ -334,23 +414,18 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   const laneH = big ? BIG_LANE_H : LANE_H;
   // "Label short jobs" (Expanded); Show only mine already writes every number up its bar, so it is off there.
   const expanded = Boolean(ui.cal.expanded) && !onlyMine;
-  const geo = dayGeometry(f, W, ui.cal.zoom);
+  const geo = dayGeometry(f, W);
+  ui.cal.geo = geo; // for zooming about a point
   const x = xMapper(f, geo);
   const width = geo.total;
   const open = (id) => { ui.card = { id }; draw(); };
-  const scale = ui.cal.zoom !== 'weeks';
+  const scale = W >= SCALE_MIN_W;
   const headH = DATES_H + (scale ? HOURS_H : 0);
   const isMine = (t) => Boolean(me) && t.assignee === me;
   // A tap just beside a narrow block (a finger is wider than a 4 px job) opens the nearest one within 24 px.
   const tapNear = (e) => {
     if (e.target.closest('[data-block]')) return;
-    let best = null;
-    let bestD = 25;
-    for (const el of e.currentTarget.querySelectorAll('[data-block]')) {
-      const r = el.getBoundingClientRect();
-      const d = e.clientX < r.left ? r.left - e.clientX : e.clientX > r.right ? e.clientX - r.right : 0;
-      if (d < bestD) { bestD = d; best = el; }
-    }
+    const best = nearestBar(e.currentTarget, e.clientX);
     if (best) open(best.getAttribute('data-block'));
   };
 
@@ -380,13 +455,18 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
   // least 4 px, so it can be seen and tapped). After a run of very short jobs a bar can sit a few pixels later than its
   // exact time; its end stays at its real end whenever it has the room, so the drift doesn't build up. Its tooltip and
   // card give the exact times.
-  const GAP = 2;
+  // Zoomed out past Weeks the least widths shrink with the days (1.8.0), or many short jobs would reach weeks too far.
+  const far = W < 30;
+  const GAP = !far ? 2 : W >= 18 ? 1 : 0;
+  const MIN_W = far ? Math.max(1, Math.round((4 * W) / 30)) : 4;
+  const HELD_W = far ? Math.max(5, Math.round((RUN_MIN_W * W) / 30)) : RUN_MIN_W;
   const block = (b, m, lane = { cursor: 0 }) => {
     const t = b.task;
     if (onlyMine && !isMine(t)) return nothing;
     // Down with no back time: nothing after that point can be placed (the lane says so instead).
     if (b.unknown && !b.segments.length) return nothing;
     const job = state.jobs.get(t.jobNumber);
+    const grab = canDragBar(app, t) ? ' grab' : '';
     const cls = t.status === 'in_progress' ? 'in_progress' : t.status === 'paused' ? 'paused' : t.urgent ? 'urgent' : 'waiting';
     const mine = isMine(t);
     const running = leftText(b) || (b.paused ? pausedText(b) : null); // paused: "Paused · 24 min left", as everywhere (C2A4)
@@ -397,8 +477,8 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     const riskCls = risk ? ` risk ${risk.state}` : '';
     if (b.noEstimate) {
       const left = Math.max(x(b.start) - 1, lane.cursor);
-      lane.cursor = left + 16 + GAP;
-      return html`<button class="cal-block noest${mine ? ' mine' : ''}${riskCls}" data-block=${b.id} data-no-estimate ?data-mine=${mine} data-risk=${risk ? risk.state : ''} title=${tip} style="left:${left}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>?</button>`;
+      lane.cursor = left + (far ? MIN_W : 16) + GAP;
+      return html`<button class="cal-block noest${grab}${mine ? ' mine' : ''}${riskCls}" data-block=${b.id} data-no-estimate ?data-mine=${mine} data-risk=${risk ? risk.state : ''} title=${tip} style="left:${left}px;top:6px;height:${laneH - 12}px${far ? `;width:${MIN_W}px;padding:0` : ''}" @click=${() => open(b.id)}>${far ? '' : '?'}</button>`;
     }
     // A running (or paused) task that has used up its estimate has no time left, but it still shows (at now) as a block to
     // click. Two of them on one machine (Start asks first, but it is allowed) sit side by side, never one over the other.
@@ -407,7 +487,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
     return segments.map((s, k) => {
       // In order: never before the end of the bar before it (two running jobs sit side by side, never one over the other).
       const left = Math.max(x(s.start), lane.cursor);
-      const w = Math.max((held && k === 0 ? RUN_MIN_W : 4), x(s.end) - left - GAP);
+      const w = Math.max((held && k === 0 ? HELD_W : MIN_W), x(s.end) - left - GAP);
       lane.cursor = left + w + GAP;
       // Each day's piece of a job that runs over several days carries the label, when it is wide enough.
       const label = w >= LABEL_MIN_W || (onlyMine && w >= 12);
@@ -418,7 +498,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           // Short, so they sit right under their bars: the job and its time (the part name is in the tooltip and the panel).
           text: `${t.jobNumber} · ${time}`, part });
       }
-      return html`<button class="cal-block ${cls}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${w < 14 ? ' thin' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
+      return html`<button class="cal-block ${cls}${grab}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${w < 14 ? ' thin' : ''}${w < 4 ? ' sliver' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
           ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
           style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>
         ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
@@ -489,21 +569,22 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
         <span class="status-note" data-tl-summary>${items.length} ${onlyMine ? 'of yours ' : ''}to do${noDue ? ` · ${noDue} without a due date` : ''}${later ? ` · ${later} due later` : ''}</span>
       </div>`}
     </div>
-    <div class="cal-scroll" data-cal-scroll tabindex="0" aria-label="Timeline">
-      <div class="cal-canvas" style="width:${width}px;height:${headH + totalH}px">
+    <div class="cal-scroll" data-cal-scroll data-zoom=${W} tabindex="0" aria-label="Timeline" @wheel=${wheelZoom(ctx)}
+        @touchstart=${pinchStart(ctx)} @touchmove=${pinchMove(ctx)} @touchend=${pinchEnd} @touchcancel=${pinchEnd}>
+      <div class="cal-canvas" @pointerdown=${barPointerDown(ctx)} style="width:${width}px;height:${headH + totalH}px">
         <div class="cal-months">${months.map(({ d, i }, k) => {
           // The room up to the next month's label: a month that only shows its last day or two gets a short label (or
           // none), so labels never run into each other (n3 E11).
           const room = (k + 1 < months.length ? geo.left[months[k + 1].i] : width) - geo.left[i];
           const name = MONTH_NAMES[Number(d.date.slice(5, 7)) - 1];
           const label = room >= 120 ? `${name} ${d.date.slice(0, 4)}` : room >= 44 ? name.slice(0, 3) : '';
-          return html`<span class="cal-month" data-month=${d.date.slice(0, 7)} title=${`${name} ${d.date.slice(0, 4)}`} style="left:${geo.left[i]}px;max-width:${room}px">${label}</span>`;
+          return html`<span class="cal-month" data-month=${d.date.slice(0, 7)} title=${`${name} ${d.date.slice(0, 4)}`} style="left:${geo.left[i]}px;width:${room}px"><span class="cal-stick">${label}</span></span>`;
         })}</div>
         <div class="cal-dates">${f.days.map((d, i) => {
           const notes = d.changes.map((c) => `${machinesLabel(c.machines)}: ${changeHoursLabel(c)}${c.note ? ` — ${c.note}` : ''}`).join('\n');
-          return html`<div class="cal-date ${d.span ? '' : 'off'} ${d.changes.length ? 'changed' : ''} ${d.date === f.start ? 'today' : ''}" data-day=${d.date}
+          return html`<div class="cal-date ${d.span ? '' : 'off'} ${d.span && geo.width[i] < 24 ? 'slim' : ''} ${d.changes.length ? 'changed' : ''} ${d.date === f.start ? 'today' : ''}" data-day=${d.date}
               ?data-changed=${d.changes.length > 0} title=${notes ? `${fmtDay(d.date)}\n${notes}` : fmtDay(d.date)} style="left:${geo.left[i]}px;width:${geo.width[i]}px">
-            ${geo.width[i] >= 24 ? html`<span class="cal-dnum">${geo.width[i] >= 60 ? `${DAY_SHORT[d.dow]} ` : ''}${Number(d.date.slice(8))}</span>` : html`<span class="cal-dnum closed-day" aria-label=${fmtDay(d.date)}>${DAY_SHORT[d.dow][0]}</span>`}
+            ${geo.width[i] < 24 && d.span ? (d.dow === 1 || i === 0 ? html`<span class="cal-dnum">${Number(d.date.slice(8))}</span>` : nothing) : geo.width[i] >= 24 ? html`<span class="cal-dnum">${geo.width[i] >= 60 ? `${DAY_SHORT[d.dow]} ` : ''}${Number(d.date.slice(8))}</span>` : geo.width[i] >= 8 ? html`<span class="cal-dnum closed-day" aria-label=${fmtDay(d.date)}>${DAY_SHORT[d.dow][0]}</span>` : nothing}
             ${d.changes.length && geo.width[i] >= 60 ? html`<span class="cal-note" data-day-note>${d.changes.map((c) => c.note || changeHoursLabel(c)).join(' · ')}</span>` : nothing}
           </div>`;
         })}</div>
@@ -527,7 +608,7 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
           ${dayCells((d) => d.span)}
           ${marks.map(({ t, i, row, state: ds }) => html`<button class="cal-mark ${ds || ''}${isMine(t) ? ' mine' : ''}" data-marker=${t.id} ?data-overdue=${ds === 'overdue'} ?data-mine=${isMine(t)}
               title=${`${t.title} · ${nameOf(state, t.assignee)} · due ${fmtDay(t.dueDate)}${ds === 'overdue' ? ' (overdue)' : ''}`}
-              style="left:${geo.left[i] + 2}px;width:${Math.max(geo.width[i] - 4, 14)}px;top:${6 + row * MARK_H}px" @click=${() => open(t.id)}>${W >= 60 ? t.title : ''}</button>`)}
+              style="left:${geo.left[i] + 2}px;width:${Math.max(geo.width[i] - 4, 14)}px;top:${6 + row * MARK_H}px" @click=${() => open(t.id)}>${W >= 60 ? html`<span class="cal-stick">${t.title}</span>` : ''}</button>`)}
         </div>`}
         <div class="cal-now" data-now style="left:${nowX}px;top:${headH - 6}px" title="Now"></div>
       </div>

@@ -552,7 +552,7 @@ async function startBoard(probe) {
   let whoOpen = false;
   function draw() {
     if (stopped) return;
-    if (dnd && dnd.active) return; // redrawn when the drag ends
+    if ((dnd && dnd.active) || ui.calDragging) return; // redrawn when the drag ends
     const now = new Date();
     syncMe();
     ctx.config = config;

@@ -1,6 +1,7 @@
 // Drag and drop for queue cards, with the mouse or a finger (pointer events, so it works on touch
 // screens too). Cards carry data-drag=<task id> and data-drag-kind; the columns they can land in carry
-// data-drop=<key> and data-drop-kind. A card only lands in a column of its own kind.
+// data-drop=<key> and data-drop-kind. A card only lands in a column of its own kind, and, when it has
+// data-drag-to="key|key", only in those columns (the others are dimmed while it is dragged).
 //
 // Mouse: press on the card (not on a button or menu) and move. Touch: press and hold for a moment, then
 // move; a quick swipe still scrolls the page. While dragging, a copy follows the pointer and the other
@@ -72,9 +73,13 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     document.body.appendChild(ghost);
     card.classList.add('drag-source');
     document.body.classList.add('is-dragging');
+    const allowed = card.hasAttribute('data-drag-to') ? card.getAttribute('data-drag-to').split('|') : null;
     const info = zones.map((z) => {
       const r = z.getBoundingClientRect();
-      return { z, key: z.getAttribute('data-drop'), left: r.left + sx, right: r.right + sx, top: r.top + sy, bottom: r.bottom + sy, pad: z.style.paddingBottom, kids: kidsOf(z, sy) };
+      const key = z.getAttribute('data-drop');
+      const blocked = Boolean(allowed) && z !== home && !allowed.includes(key);
+      if (blocked) z.classList.add('no-drop');
+      return { z, key, blocked, left: r.left + sx, right: r.right + sx, top: r.top + sy, bottom: r.bottom + sy, pad: z.style.paddingBottom, kids: kidsOf(z, sy) };
     });
     const homeInfo = info.find((zi) => zi.z === home);
     const homeCards = homeInfo.kids.filter((k) => k.id);
@@ -118,7 +123,8 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     d.ghost.style.transform = `translate(${x - d.offX - d.startLeft}px, ${y - d.offY - d.startTop}px) rotate(.6deg)`;
     const px = x + window.scrollX;
     const py = y + window.scrollY;
-    const zi = zoneAt(px, py);
+    const over = zoneAt(px, py);
+    const zi = over && !over.blocked ? over : null;
     let insertAt = -1;
     let beforeId = null;
     if (zi) {
@@ -170,6 +176,7 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     const rect = d.ghost.getBoundingClientRect();
     for (const z of d.info) {
       z.z.style.paddingBottom = z.pad;
+      z.z.classList.remove('no-drop');
       for (const k of z.kids) { k.el.style.transition = 'none'; k.el.style.transform = ''; k.el.classList.remove('drag-shift'); }
     }
     root.getBoundingClientRect();

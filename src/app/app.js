@@ -3,7 +3,7 @@ import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate }
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
-import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor, jobSetups, setupsGroup } from '../core/jobs.js';
+import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor, jobSetups, KIND_MACHINES, kindOf, machinesFor } from '../core/jobs.js';
 import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft, hasSetups, progressCount } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
@@ -221,7 +221,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '', setups = null, requestId = null, mr = null }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '', setups = null, requestId = null, mr = null, machineKind = null }) {
       runsQueue();
       const jn = normalizeJobNumber(jobNumber);
       // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
@@ -235,9 +235,11 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!Number.isInteger(parts) || parts <= 0) throw err('bad-parts');
       // Setups (1.6.0): the ticked ones, copied from the job so later changes to the job don't change this task.
       let chosen = null;
+      const kind = machine === UNASSIGNED && KIND_MACHINES[machineKind] ? machineKind : null;
       if (setups != null) {
-        if (!MACHINES.includes(machine)) throw err('bad-setups'); // setups belong to a machine (not to Unassigned)
-        const list = jobSetups(job, machine);
+        // Setups belong to a kind of machine: the machine's own, or in Unassigned the kind it waits for (1.8.0).
+        if (machine === UNASSIGNED && !kind) throw err('bad-setups');
+        const list = jobSetups(job, kind ? KIND_MACHINES[kind][0] : machine);
         chosen = setups.map((id) => list.find((x) => x.id === id)).filter(Boolean).map((x) => ({ id: x.id, name: x.name, minPerPart: Number(x.minPerPart) || 0, setupMin: Number(x.setupMin) || 0 }));
         if (!chosen.length || chosen.length !== setups.length) throw err('bad-setups');
       }
@@ -248,7 +250,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         estimateOverrideMin, excludeFromHistory: false,
         dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
         neededBy: neededBy || null, requestedBy: String(requestedBy || '').trim(),
-        ...(chosen ? { setups: chosen, setupsDone: 0 } : {}), ...(requestId ? { requestId } : {}), ...(mr ? { mr } : {}),
+        ...(chosen ? { setups: chosen, setupsDone: 0 } : {}), ...(requestId ? { requestId } : {}), ...(mr ? { mr } : {}), ...(kind ? { machineKind: kind } : {}),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
       });
       return id;
@@ -310,7 +312,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // Back to Unassigned only while nobody has started it (running work has a machine).
       if (machine === UNASSIGNED && t.status !== 'waiting') throw err('started');
       // A task's setups are for one kind of machine: Atos Q and Atos C share theirs; the CMM has its own (1.6.0).
-      if (hasSetups(t) && (machine === UNASSIGNED || setupsGroup(machine) !== setupsGroup(t.machine))) throw err('setups-machine');
+      // In Unassigned the task keeps its kind (machineKind, 1.8.0) and goes only to a machine of that kind.
+      if (machine !== UNASSIGNED && !machinesFor(t).includes(machine)) throw err('setups-machine');
       const job = state.jobs.get(t.jobNumber);
       if (job && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
         if (!times) throw err('time-missing');
@@ -321,7 +324,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         ? rankAt([...others, { ...t, machine }], machine, id, beforeId)
         : rankAtEnd(others, machine, t.urgent);
       // Who moved it and when: the person running the new machine is told if urgent work arrives there.
-      await store.updateDoc(`tasks/${id}`, { machine, rank, movedAt: iso(), movedBy: me.userId });
+      const kind = machine === UNASSIGNED ? kindOf(t) : null;
+      await store.updateDoc(`tasks/${id}`, { machine, rank, movedAt: iso(), movedBy: me.userId, ...(kind || t.machineKind ? { machineKind: kind } : {}) });
     },
     /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
     async moveTo(id, beforeId) {
@@ -999,7 +1003,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     /**
      * One request, one card per machine (1.6.0): a job with setups is added once, with the setups ticked for each
-     * machine; every card with at least one gets made, all sharing a requestId. `cards`: [{machine, setups: [ids]}].
+     * machine; every card with at least one gets made, all sharing a requestId. `cards`: [{machine, setups: [ids]}]; a
+     * card to decide later is {machine: 'Unassigned', kind: 'cmm' | 'atos', …} (1.8.0).
      */
     async addRequest({ cards, ...common }) {
       runsQueue();
@@ -1008,7 +1013,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!use.length) throw err('bad-setups');
       const requestId = use.length > 1 ? store.newId('requests') : null;
       const ids = [];
-      for (const c of use) ids.push(await app.addTask({ ...common, machine: c.machine, setups: c.plain ? null : c.setups, requestId }));
+      for (const c of use) ids.push(await app.addTask({ ...common, machine: c.machine, machineKind: c.kind || null, setups: c.plain ? null : c.setups, requestId }));
       return ids;
     },
   };
@@ -1062,10 +1067,10 @@ export function estimateFn(state) {
   return (task) => {
     const job = state.jobs.get(task.jobNumber);
     if (!job) return null;
-    // No machine yet: the longest of the job's machine times, so the bucket errs on the side of more work (1.5.0).
+    // No machine yet: the longest of its machine times (those it can go to), so the bucket errs on the side of more work (1.5.0).
     if (task.machine === UNASSIGNED) {
       if (task.estimateOverrideMin != null) return task.estimateOverrideMin;
-      const all = MACHINES.map((m) => one({ ...task, machine: m }, job)).filter((x) => x != null);
+      const all = machinesFor(task).map((m) => one({ ...task, machine: m }, job)).filter((x) => x != null);
       return all.length ? Math.max(...all) : null;
     }
     return one(task, job);

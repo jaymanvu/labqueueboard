@@ -1,4 +1,5 @@
-import { OPEN_LABEL, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
+import { OPEN_LABEL, STATUS_LABEL, TASK_LIST, UNASSIGNED } from '../core/constants.js';
+import { kindOf, KIND_LABEL } from '../core/jobs.js';
 import { isDone } from '../core/tasks.js';
 
 /** Display name for a user id from the People list; "Unassigned" for no one. */
@@ -306,6 +307,7 @@ export function saveErrorWords(e) {
   if (code === 'folder-unavailable' || code === 'unavailable') return "Couldn't save — the data folder can't be reached. Nothing was changed; try again when it's back.";
   if (code === 'read-only') return 'This PC is read-only until the app is updated.';
   if (code === 'not-allowed' || code === 'not-yours') return "That's not something this role can change.";
+  if (code === 'setups-machine') return 'Its setups are for the other kind of machine, so it can’t go there. Nothing was changed.';
   return `Couldn't save — try again. (${code})`;
 }
 
@@ -372,10 +374,12 @@ export function requestSiblings(state, t) {
   if (!t || !t.requestId) return [];
   return state.tasks.filter((x) => x.id !== t.id && x.requestId === t.requestId);
 }
+/** Where a request's other card is: its machine, or for one still in Unassigned the kind it waits for (1.8.0). */
+export const cardPlace = (t) => (t.machine === UNASSIGNED ? `${kindOf(t) ? `${KIND_LABEL[kindOf(t)]}, ` : ''}no machine yet` : t.machine);
 export function requestWords(state, t) {
   const sib = requestSiblings(state, t);
   if (!sib.length) return '';
-  return sib.map((x) => (isDone(x, state.completions).done ? ` · ${x.machine} done` : ` · also ${x.machine}`)).join('');
+  return sib.map((x) => (isDone(x, state.completions).done ? ` · ${x.machine} done` : ` · also ${cardPlace(x)}`)).join('');
 }
 
 /**

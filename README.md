@@ -13,6 +13,20 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.8.0: calendar zoom, dragging on the calendar, and setups in Unassigned.**
+- *Zoom:* + and − beside Hours / Days / Weeks, Ctrl + mouse wheel over the timeline (about the moment under the mouse),
+  or two fingers on a tablet. A zoom is the width of a working day in px (8–1600); Hours (480), Days (120) and Weeks (30)
+  are stops on the way. Past Weeks the bars' least widths shrink too, so the lanes still end about when they should.
+  Labels and dates stay in sight while any of their bar or day shows. The PC remembers the zoom.
+- *Drag a waiting bar* (or its label) left or right to change its place in its machine's line (`views/calDrag.js`), by
+  mouse or press-and-hold; a line shows where it lands. The board's rules: running and paused jobs stay put, urgent jobs
+  stay first. Esc cancels. Moving to another machine is done on the board.
+- *Setups in Unassigned:* Add task's Machines & setups has **Decide later** (for all, or per kind of machine). The card
+  keeps its setups and its kind (`machineKind: 'atos' | 'cmm'`, only while in Unassigned), is tagged **Atos** or **CMM**
+  in the strip, and is only offered to, and can only be dropped on, its kind of machine. A waiting card with setups can
+  go back to Unassigned. Versions before 1.8.0 show these cards; 1.6 and 1.7 refuse to route them ("Couldn't save"),
+  and 1.5 doesn't know setups, so update every PC before using it.
+
 **1.7.1: windows don't close by accident.** A click on a window's dark backdrop counts only when the mouse button was
 also pressed there (`outsideClick` in `views/shared.js`): pressing inside (say, selecting text) and letting go outside
 no longer closes it. With something typed, Add task (and a changed Job library editor) stays open on a click beside it
@@ -28,7 +42,7 @@ card on Atos Q or Atos C), its time the sum of its ticked setups (each: its setu
 cards are linked as one request (`requestId`) and say so ("· also CMM", "Same request on 2 machines · 1 of 2 done",
 with a link to the other). On the card the counter counts setups ("1 of 3 setups done · Next: Flipped", + / −, the
 same as parts done), and the panel lists them, done ones struck through. A card's setups belong to its kind of
-machine: it moves between the Atos scanners but not to the CMM or to Unassigned. Stats count each card as a machine job.
+machine: it moves between the Atos scanners but not to the CMM (nor, before 1.8.0, to Unassigned). Stats count each card as a machine job.
 
 **1.5.0: Unassigned — tasks with no machine yet.** Add task's **Decide later** (and, later, imports such as MR tag
 photos) puts a machine task in **Unassigned** (`machine: "Unassigned"`), above the machine columns. It waits there
@@ -69,7 +83,7 @@ the board and team column headers and on the TV, so every screen reads the same 
 counted only in the lab's working hours, split across days, for the next 4 months; anything later is
 shown as "past the next 4 months". A task with no estimate gets a "?" mark and takes no time.
 
-- **All machines:** a scrolling timeline (zoom Hours / Days / Weeks) with lanes for Atos Q, Atos C, CMM
+- **All machines:** a scrolling timeline (zoom Hours / Days / Weeks, or anything between: 1.8.0 above) with lanes for Atos Q, Atos C, CMM
   and the Task List. Days the lab is closed are a thin plain strip (1.4.0; stripes only ever mean a machine is down),
   bars have a darker fill, an edge and a gap between them, and a bar shows its job number only when it fits whole.
   Bars are laid out strictly in order, each starting where the one before it ends, so none ever overlaps another (a

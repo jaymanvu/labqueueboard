@@ -4,7 +4,7 @@ import { repeat } from 'lit-html/directives/repeat.js';
 import { TASK_LIST, MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB, UNASSIGNED } from '../core/constants.js';
 import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
-import { groupFor, jobNeeds } from '../core/jobs.js';
+import { groupFor, jobNeeds, kindOf, machinesFor, KIND_LABEL } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes, progressOf, progressWords, hasSetups } from '../core/estimate.js';
 import { dueState, canDeleteTask } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
@@ -180,7 +180,7 @@ function cardMenu(ctx, t, q, name) {
       { label: '← Back', attr: 'data-menu-back', page: true, keepOpen: true, onSelect: () => menuGo(ctx, 'main') },
       'sep',
       { heading: `Move ${name} to` },
-      ...MACHINES.map((m) => ({ label: m, attr: 'data-move-to', value: m, checked: t.machine === m, onSelect: () => { if (m !== t.machine) pickMachine(ctx, t, { target: { value: m } }); } })),
+      ...machinesFor(t).map((m) => ({ label: m, attr: 'data-move-to', value: m, checked: t.machine === m, onSelect: () => { if (m !== t.machine) pickMachine(ctx, t, { target: { value: m } }); } })),
       // Back to Unassigned (no machine yet) while nobody has started it (1.5.0).
       ...(t.status === 'waiting' ? ['sep', { label: 'Unassigned (decide later)', attr: 'data-move-to', value: UNASSIGNED, checked: t.machine === UNASSIGNED, onSelect: () => { if (t.machine !== UNASSIGNED) run(app.setMachine(t.id, UNASSIGNED)); } }] : []),
     ], { cls: 'card-menu', label: `Move ${name} to a machine` });
@@ -262,7 +262,7 @@ function nowCard(ctx, t, est, q, now, risk) {
     ui.card = { id: t.id }; draw();
   };
   return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
-      data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
+      data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
       <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
     <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>
@@ -323,6 +323,9 @@ function unassignedStrip(ctx, live, est, risks) {
 /** " · 3 setups" (or " · setup 2: Flipped" when only one of a job's setups was ticked) for a card with setups (1.6.0). */
 const setupWords = (t) => (!hasSetups(t) ? '' : t.setups.length === 1 ? ` · ${t.setups[0].name}` : ` · ${t.setups.length} setups`);
 
+/** The columns a card may be dropped on: a card with setups only goes to its kind of machine (and Unassigned while waiting). */
+const dragTo = (t) => (kindOf(t) ? [...machinesFor(t), ...(t.status === 'waiting' ? [UNASSIGNED] : [])].join('|') : nothing);
+
 /** On a technician's board, their own cards are marked (as My tasks has them); the lead's board marks nothing. */
 const mineOnBoard = (app, t) => app.role === 'team' && Boolean(app.state.me.userId) && t.assignee === app.state.me.userId;
 
@@ -333,11 +336,11 @@ function row(ctx, t, est, q, pos, risk) {
   const name = titleOf(state, t);
   const src = sourceOf(state, t);
   return html`<article class="row draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
-      data-drag=${t.id} data-drag-kind="machine" data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
+      data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
-      <div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
-    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED ? 'The longest of its machine times: it has no machine yet' : nothing}>${t.machine === UNASSIGNED && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
+      <div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.machine === UNASSIGNED && kindOf(t) ? html`<span class="kind-tag" data-kind=${kindOf(t)} title=${`Can only go to ${machinesFor(t).join(' or ')}`}>${KIND_LABEL[kindOf(t)]}</span>` : nothing}${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
+    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED ? (hasSetups(t) ? 'Its setups added up' : 'The longest of its machine times: it has no machine yet') : nothing}>${t.machine === UNASSIGNED && !hasSetups(t) && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
 }

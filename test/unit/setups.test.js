@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { createApp, estimateFn } from '../../src/app/app.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { progressOf, progressCount, progressWords, setupsTotals, timeLeft } from '../../src/core/estimate.js';
+import { machinesFor } from '../../src/core/jobs.js';
+import { buildSnapshot, parseSnapshot } from '../../src/core/backup.js';
 import { UNASSIGNED } from '../../src/core/constants.js';
 
 const clock = (iso = '2026-12-02T09:00:00') => { let t = new Date(iso).getTime(); const f = () => new Date(t); f.advance = (m) => { t += m * 60000; }; return f; };
@@ -70,11 +72,39 @@ test('the counter counts setups; time left follows; finishing sets them all done
   assert.equal(task(alex, c).setupsDone, 1);
 });
 
-test('a card with setups moves between the Atos scanners but not to the CMM or to Unassigned', async () => {
+test('a card with setups moves between the Atos scanners, waits in Unassigned, and never goes to the other kind', async () => {
   const { lead } = await setup();
   const [a] = await lead.addRequest({ jobNumber: '6100', parts: 2, reason: 'Re-check', cards: [{ machine: 'Atos Q', setups: ['a1', 'a2'] }] });
   await lead.setMachine(a, 'Atos C');
   assert.equal(task(lead, a).machine, 'Atos C');
   await assert.rejects(() => lead.setMachine(a, 'CMM'), /setups-machine/);
-  await assert.rejects(() => lead.setMachine(a, UNASSIGNED), /setups-machine/);
+  // Back to Unassigned (1.8.0): it remembers it is Atos work, its setups and its time.
+  const est = estimateFn(lead.state)(task(lead, a));
+  await lead.setMachine(a, UNASSIGNED);
+  assert.deepEqual([task(lead, a).machine, task(lead, a).machineKind, task(lead, a).setups.length], [UNASSIGNED, 'atos', 2]);
+  assert.equal(estimateFn(lead.state)(task(lead, a)), est);
+  assert.deepEqual(machinesFor(task(lead, a)), ['Atos Q', 'Atos C']);
+  await assert.rejects(() => lead.setMachine(a, 'CMM'), /setups-machine/);
+  await assert.rejects(() => lead.dropTask(a, { to: 'CMM' }), /setups-machine/);
+  await lead.dropTask(a, { to: 'Atos Q' });
+  assert.deepEqual([task(lead, a).machine, task(lead, a).machineKind ?? null], ['Atos Q', null]);
+});
+
+test('Decide later: a request goes to Unassigned as one card per kind of machine, linked, and is routed later', async () => {
+  const { lead } = await setup();
+  const [a, c] = await lead.addRequest({ jobNumber: '6100', parts: 4, reason: 'First article', cards: [{ machine: UNASSIGNED, kind: 'atos', setups: ['a1', 'a2', 'a3'] }, { machine: UNASSIGNED, kind: 'cmm', setups: ['c2'] }] });
+  assert.deepEqual([task(lead, a).machine, task(lead, a).machineKind], [UNASSIGNED, 'atos']);
+  assert.deepEqual([task(lead, c).machine, task(lead, c).machineKind, task(lead, c).setups.map((s) => s.id)], [UNASSIGNED, 'cmm', ['c2']]);
+  assert.equal(task(lead, a).requestId, task(lead, c).requestId);
+  const est = estimateFn(lead.state);
+  assert.equal(est(task(lead, a)), 45);
+  assert.equal(est(task(lead, c)), 31);
+  await assert.rejects(() => lead.setStatus(c, 'in_progress'), /no-machine/);
+  await lead.setMachine(c, 'CMM');
+  await lead.setStatus(c, 'in_progress');
+  assert.equal(task(lead, c).setups.length, 1, 'its setups went with it');
+  await assert.rejects(() => lead.setMachine(c, UNASSIGNED), /started/);
+  await assert.rejects(() => lead.addRequest({ jobNumber: '6100', parts: 4, reason: 'x', cards: [{ machine: UNASSIGNED, kind: 'atos', setups: ['c1'] }] }), /bad-setups/, 'a CMM setup is not an Atos one');
+  // A backup with them in it restores.
+  assert.ok(!parseSnapshot(JSON.stringify(buildSnapshot(lead.state, new Date()))).error);
 });

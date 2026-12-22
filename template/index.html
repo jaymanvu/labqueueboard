@@ -394,7 +394,7 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .cal-head .status-note{font-size:11px}
 .cal-head .down-waiting.bad{color:var(--bad);font-weight:600}.cal-head .down-waiting .link-btn{font-size:12px}
 .noest-note{color:var(--urgent);font-weight:600}
-.cal-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden}
+.cal-scroll{flex:1;min-width:0;overflow-x:auto;overflow-y:hidden;touch-action:pan-x pan-y}
 .cal-canvas{position:relative}
 .cal-months{position:relative;height:22px;background:#F7F8FA}
 .cal-month{position:absolute;top:3px;padding-left:6px;font-size:12px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--muted);white-space:nowrap;border-left:2px solid var(--line)}
@@ -562,12 +562,20 @@ code{background:#EEF0F3;border-radius:4px;padding:1px 4px}
 .setup-n{font-weight:700;color:var(--muted);padding-bottom:12px;min-width:16px}
 .setups-offer{grid-column:1/-1;margin-top:-4px}
 .setups-pick{border:1px solid var(--hair);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.setups-pick .seg{align-self:flex-start}
 .setups-pick .pick-group{display:flex;flex-direction:column;gap:4px}
 .setups-pick .pick-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .next-setup{font-size:13px;color:var(--muted);margin-top:4px}
 .setup-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:2px}
 .setup-list li.done{color:var(--muted);text-decoration:line-through}.setup-list li.next{font-weight:700}
 .unassigned-strip{margin:0 0 16px;border-style:dashed;border-width:1.5px}
+.cal-block.grab{cursor:grab}
+.cal-lifted{opacity:.35}
+.cal-ghost{position:fixed;left:0;top:0;z-index:60;pointer-events:none;background:var(--text);color:#fff;border-radius:8px;padding:5px 10px;font-size:13px;font-weight:600;white-space:nowrap;box-shadow:0 4px 14px rgba(20,24,31,.3)}
+.cal-drop-line{position:fixed;z-index:59;width:4px;border-radius:2px;background:var(--accent);pointer-events:none}
+.kind-tag{display:inline-block;margin-right:6px;padding:0 6px;border:1px solid var(--faint-2);border-radius:5px;font-size:11px;font-weight:700;line-height:1.5;color:var(--text)}
+/* A column the dragged card can't go to (1.8.0: its setups are for the other kind of machine) */
+.no-drop{opacity:.4}
 .unassigned-strip .unassigned-rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:0 12px;padding:0 6px}
 .touch-tip{display:none}
 @media (pointer: coarse){.touch-tip{display:block;margin:8px 0 0;font-size:13px;color:var(--muted)}}
@@ -1004,6 +1012,8 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .app-page .cal-seg button,.team-page .cal-seg button{min-height:30px;padding:0 12px;border-radius:7px;font-size:13px;font-weight:500;color:var(--muted)}
 .app-page .cal-seg button[aria-pressed="true"],.team-page .cal-seg button[aria-pressed="true"]{color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(20,24,31,.12)}
 @media (pointer:coarse){.app-page .cal-seg button,.team-page .cal-seg button{min-height:42px}}
+.app-page .cal-zoom-steps button,.team-page .cal-zoom-steps button{min-width:36px;padding:0;font-size:17px;color:var(--text)}
+@media (pointer:coarse){.app-page .cal-zoom-steps button,.team-page .cal-zoom-steps button{min-width:44px}}
 .count-flag{margin-left:4px;font-size:12px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--late-soft);color:var(--late-ink)}
 .cal .cal-frame{border-color:var(--hair);border-radius:12px}
 .cal .cal-heads{border-right-color:var(--hair);flex-basis:150px}
@@ -1409,6 +1419,16 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .tv-window-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:4px 0 8px}.tv-window-row p{flex-basis:100%;margin:0}
 .tv-window-wait{padding:32px;color:#cbd2dc;background:#0d1016;min-height:100vh;margin:0;font-size:20px}
 @media (max-width:480px){.thdr .switch-now .sw-long{display:none}}
+/* 1.8.0: zoomed far in, a day or a job is wider than the screen: its label stays in sight while any of it shows */
+.cal-date,.cal-block,.cal-mark{overflow:clip}
+.cal-dnum,.cal-block:not(.vlabel) .cal-job,.cal-stick{position:sticky;left:5px;align-self:flex-start;max-width:100%}
+.cal-month{box-sizing:border-box}.cal-month .cal-stick{display:inline-block}
+.cal .cal-block.sliver{border-width:0!important;border-radius:0;padding:0;box-shadow:none;background:#AEB8C5}
+.cal .cal-block.sliver.urgent{background:var(--text)}
+.cal .cal-block.sliver.risk{background:var(--risk-dot)}
+.cal .cal-block.sliver.late{background:var(--late-ink)}
+/* 1.8.0: zoomed far out, a day is narrower than its number: only Mondays have one, running over the next days */
+.cal .cal-date.slim{overflow:visible;padding:2px 0 2px 2px;border-left-color:transparent!important}
 </style>
 </head>
 <body>

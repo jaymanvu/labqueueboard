@@ -71,4 +71,44 @@ export const tests = {
     await page.click('[data-open-sibling="s1"]');
     await page.waitForFunction(() => /6100 · Housing/.test(document.querySelector('#card-title')?.textContent || '') && /Atos Q/.test(document.querySelector('[data-dialog="card"]').textContent));
   },
+  'Decide later: a job with setups waits in Unassigned, marked Atos or CMM, and only goes to that kind of machine': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'admin', setups: '1' });
+    await page.click('[data-add]');
+    await page.fill('input[name="job"]', '6100');
+    await page.fill('input[name="qty"]', '4');
+    await page.click('[data-pick-later]');
+    assert.equal(await page.inputValue('select[name="cmmMachine"]'), 'Unassigned');
+    assert.equal(await page.inputValue('select[name="atosMachine"]'), 'Unassigned');
+    assert.match(await text(page, '[data-card-est="cmm"]'), /CMM card, decide later/);
+    await shot(page, 'setups-decide-later');
+    await page.click('[data-submit]');
+    await page.waitForSelector('[data-unassigned] [data-kind="cmm"]');
+    assert.equal(await page.locator('[data-unassigned] [data-kind]').count(), 2);
+    assert.match(await text(page, '[data-added-toast]'), /added to Unassigned/);
+    await shot(page, 'setups-unassigned');
+    const id = (k) => page.$eval(`[data-unassigned] [data-task]:has([data-kind="${k}"])`, (e) => e.dataset.task);
+    const cmm = await id('cmm');
+    const atos = await id('atos');
+    // Its menu offers only its kind of machine.
+    await page.click(`[data-task="${atos}"] [data-open-card]`);
+    assert.deepEqual(await page.$$eval('[data-route-to]', (els) => els.map((e) => e.dataset.routeTo)), ['Atos Q', 'Atos C']);
+    assert.match(await text(page, '[data-route-note]'), /Its setups are for the Atos/);
+    await page.keyboard.press('Escape');
+    // Dragged over an Atos column the CMM card doesn't land there; on the CMM it does.
+    const drag = async (to, check) => {
+      const r = await page.locator(`[data-task="${cmm}"] .r1`).boundingBox();
+      const col = await page.locator(`[data-col="${to}"]`).boundingBox();
+      await page.mouse.move(r.x + r.width - 6, r.y + 6); await page.mouse.down();
+      await page.mouse.move(col.x + col.width / 2, col.y + 120, { steps: 8 });
+      if (check) await check();
+      await page.mouse.up(); await page.waitForTimeout(250);
+    };
+    await drag('Atos C', async () => assert.equal(await page.locator('[data-col].no-drop').count(), 2));
+    assert.equal((await doc(page, `tasks/${cmm}`)).machine, 'Unassigned');
+    await drag('CMM');
+    const t = await until(() => doc(page, `tasks/${cmm}`), (d) => d.machine === 'CMM');
+    assert.deepEqual([t.machine, t.setups.length], ['CMM', 3]);
+    await page.waitForSelector(`[data-col="CMM"] [data-task="${cmm}"]`);
+    assert.equal(await page.locator('.no-drop').count(), 0);
+  },
 };
