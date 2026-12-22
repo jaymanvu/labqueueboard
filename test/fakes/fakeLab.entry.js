@@ -21,7 +21,7 @@ const tv = { on: false };
 const downloads = [];
 const tagCalls = [];
 // Tag photos: ?claudeKey=1 gives this PC a key; __fake.claudeReply(r) sets the next readings (a list, used in order).
-const claude = { hasKey: q.get('claudeKey') === '1', replies: [], calls: [], picked: [] };
+const claude = { hasKey: q.get('claudeKey') === '1', replies: [], calls: [] };
 const DEFAULT_READING = { mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dueDate: null, dueDateIso: null, dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP, full layout', parentMr: null, unsure: [], note: null };
 let tagResult = null;
 // Pop-up notifications: every one the page asks for (shown only while this PC has them on, as in electron/main.mjs).
@@ -254,8 +254,6 @@ window.lab = {
       return { ok: true, reading: { tags, note: null } };
     },
   },
-  // Add photos…: the files the test queued with __fake.pickPhotos go into the inbox.
-  addPhotos: async () => { const n = claude.picked.length; for (const [name, b64] of claude.picked.splice(0)) fs._putBase64(`inbox/${name}`, b64, 0); return { added: n }; },
   setTvMode: async (on) => { tv.on = on; },
   // The separate TV window: the fake only remembers whether it is open and tells the page.
   tvWindow: {
@@ -279,7 +277,6 @@ window.__fake = {
   fs, downloads, tv, ready, links, notes, tags: tagCalls, claude,
   claudeReply: (...r) => { claude.replies.push(...r); },
   putPhoto: (name, b64) => fs._putBase64(`inbox/${name}`, b64, 0),
-  pickPhotos: (...files) => { claude.picked.push(...files); },
   tagsResult: (r) => { tagResult = r; },
   clickNote: (id) => { if (noteClick) noteClick(id); },
   config: () => ({ ...config }),

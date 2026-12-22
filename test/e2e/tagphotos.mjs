@@ -116,13 +116,14 @@ export const tests = {
     const parent = await tagPhoto(page, 130);
     const extra = await tagPhoto(page, 131, { jobNumber: '', shots: '', parts: '', requester: '', dateRun: '', dateDroppedOff: '' }, '');
     const other = await blankPhoto(page);
-    await page.evaluate(([a, b, c]) => {
-      window.__fake.pickPhotos(['extra.jpg', b], ['parent.jpg', a], ['other.jpg', c], ['IMG_9.HEIC', 'AAAA']);
-      // The inbox is read in name order: extra.jpg, other.jpg, parent.jpg (the extra bag comes in before its parent).
-      window.__fake.claudeReply({ jobNumber: null, parts: null, reason: null, requester: null, parentMr: '000130' }, { notTag: true }, {});
-    }, [parent, extra, other]);
+    // Read in the order added: extra.jpg, other.jpg, parent.jpg (the extra bag comes in before its parent).
+    await page.evaluate(() => window.__fake.claudeReply({ jobNumber: null, parts: null, reason: null, requester: null, parentMr: '000130' }, { notTag: true }, {}));
+    await page.evaluate(() => window.__fake.putPhoto('IMG_9.HEIC', 'AAAA'));
     await me(page, '[data-open-tag-photos]');
-    await page.click('[data-tag-add]');
+    const file = (name, b64) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+    await page.setInputFiles('[data-tag-file]', [file('extra.jpg', extra), file('other.jpg', other), file('parent.jpg', parent)]);
+    await page.waitForFunction(() => document.querySelectorAll('[data-tag-pending-item]').length === 3);
+    await page.click('[data-tag-pending-read]');
     await until(page, () => window.__fake.doc('mrRequests/MR-000131').then((d) => d && d.status === 'extra'));
     const docs = await page.evaluate(async () => Promise.all(['MR-000130', 'MR-000131'].map((id) => window.__fake.doc(`mrRequests/${id}`))));
     const byId = Object.fromEntries(docs.filter(Boolean).map((d) => [d.mr, d]));
@@ -171,6 +172,58 @@ export const tests = {
     await page.click('[data-tag-view="whole"]');
     await page.waitForFunction((s) => { const i = document.querySelector('[data-tag-img]'); return i && i.getAttribute('src') !== s; }, closeSrc);
     assert.equal(await page.getAttribute('[data-tag-img]', 'src'), `data:image/jpeg;base64,${photo}`, 'the whole photo');
+  },
+  'drag photos in or paste them: they wait in Ready to add until Read; HEIC and web links are explained': async ({ open, shot, assert }) => {
+    const page = await open({ claudeKey: '1' });
+    const a = await tagPhoto(page, 161);
+    const b = await tagPhoto(page, 162);
+    const wrong = await blankPhoto(page);
+    await me(page, '[data-open-tag-photos]');
+    await page.waitForSelector('[data-tag-drop]');
+    const inbox = () => page.evaluate(() => [...window.__fake.files.keys()].filter((k) => /^inbox\//.test(k)));
+    // Drop: a photo and a HEIC, as File Explorer would hand them over.
+    await page.evaluate(([b64]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'IMG_2001.jpg', { type: 'image/jpeg' }));
+      dt.items.add(new File([new Uint8Array([1, 2, 3])], 'IMG_2002.HEIC', { type: 'image/heic' }));
+      const el = document.querySelector('[data-dialog="tag-photos"]');
+      el.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, [a]);
+    await page.waitForSelector('[data-tag-pending-item="IMG_2001.jpg"]');
+    assert.match(await page.textContent('[data-tag-drop-msg]'), /IMG_2002\.HEIC: HEIC can't be read.*Most Compatible/);
+    // Paste: a copied picture (no name), then a wrong one, which is removed before reading.
+    for (const pic of [b, wrong]) {
+      await page.evaluate(([b64]) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], '', { type: 'image/jpeg' }));
+        document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, [pic]);
+    }
+    await page.waitForFunction(() => document.querySelectorAll('[data-tag-pending-item]').length === 3);
+    assert.deepEqual(await inbox(), [], 'nothing goes to the inbox before Read');
+    assert.equal(await page.evaluate(() => window.__fake.claude.calls.length), 0);
+    assert.match(await page.textContent('[data-tag-pending-read]'), /Read 3 photos/);
+    await shot(page, 'tag-photos-pending');
+    await page.locator('[data-tag-pending-item] [data-tag-pending-remove]').nth(2).click();
+    assert.match(await page.textContent('[data-tag-pending-read]'), /Read 2 photos/);
+    await page.click('[data-tag-pending-read]');
+    await until(page, () => Promise.all([window.__fake.doc('mrRequests/MR-000161'), window.__fake.doc('mrRequests/MR-000162')]).then((d) => d.every(Boolean)));
+    assert.equal(await page.locator('[data-tag-pending]').count(), 0);
+    assert.match(await page.textContent('[data-tag-drop-msg]'), /2 photos added to the inbox and being read/);
+    assert.equal(await page.evaluate(() => window.__fake.claude.calls.length), 2, 'the removed photo was never sent');
+    const files = await page.evaluate(() => [...window.__fake.files.keys()].filter((k) => /^(inbox|photos)\//.test(k)));
+    assert.ok(files.some((f) => /^photos\/.*-IMG_2001\.jpg$/.test(f)) && files.some((f) => /^photos\/.*-pasted\.jpg$/.test(f)), files.join());
+    assert.ok(!files.some((f) => /\.part$|HEIC/i.test(f)), 'no half-written or HEIC files left behind');
+    // A picture dragged from a web page brings only its address.
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('text/uri-list', 'https://example.com/tag.jpg');
+      document.querySelector('[data-dialog="tag-photos"]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForFunction(() => /link to a picture/.test(document.querySelector('[data-tag-drop-msg]')?.textContent || ''));
   },
   'Settings: save and test this PC\'s key; without a key nothing is read': async ({ open, shot, assert }) => {
     const page = await open();

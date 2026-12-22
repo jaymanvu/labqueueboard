@@ -15,7 +15,68 @@ const LISTS = [['check', 'To check'], ['added', 'Added'], ['extra', 'Extra bags'
 
 export function openTagPhotos(ui, select = null) {
   ui.menu = null;
-  ui.tagPhotos = { list: 'check', sel: select, edit: null, extraOf: '', mrText: '', busy: false, error: null, img: {} };
+  ui.tagPhotos = { list: 'check', sel: select, edit: null, extraOf: '', mrText: '', busy: false, error: null, img: {}, dragOver: false, dropMsg: null, pending: [] };
+}
+
+/**
+ * Photos pasted with Ctrl+V while the Tag photos window is open (installed once by main.js). Text pasted into a box
+ * stays text; only images are taken.
+ */
+export function installPhotoPaste(ctx) {
+  window.addEventListener('paste', (e) => {
+    const f = ctx.ui.tagPhotos;
+    if (!f || !e.clipboardData || !(ctx.photos && ctx.photos.addFiles)) return;
+    const { files } = filesOf(e.clipboardData);
+    if (!files.length) return;
+    e.preventDefault();
+    takeFiles(ctx, files);
+  });
+}
+
+/**
+ * Dropped or pasted photos wait in "Ready to add", with a thumbnail and ×, until the person presses Read: nothing goes
+ * to the inbox before that, in case the wrong file was pasted.
+ */
+async function takeFiles(ctx, files) {
+  const f = ctx.ui.tagPhotos;
+  if (!f) return;
+  const { ok, refused } = await checkPhotoFiles(files);
+  if (ctx.ui.tagPhotos !== f) return;
+  f.pending = [...(f.pending || []), ...ok.map((p) => ({ ...p, key: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}` }))];
+  f.dropMsg = refused.length ? { bad: true, text: refused.join(' ') } : null;
+  ctx.draw();
+}
+
+async function readPending(ctx) {
+  const f = ctx.ui.tagPhotos;
+  const list = f.pending || [];
+  if (!list.length) return;
+  f.busy = true; f.dropMsg = null; ctx.draw();
+  try {
+    const added = await ctx.photos.addFiles(list);
+    f.pending = [];
+    f.dropMsg = { bad: false, text: `${added === 1 ? '1 photo' : `${added} photos`} added to the inbox and being read.` };
+  } catch (e) {
+    f.dropMsg = { bad: true, text: `Couldn't add the photos: ${saveErrorWords(e)}` };
+  }
+  f.busy = false;
+  ctx.draw();
+}
+
+/** "Ready to add": the photos dropped or pasted, each with a thumbnail and ×, and Read / Clear. */
+function pendingList(ctx) {
+  const f = ctx.ui.tagPhotos;
+  const list = f.pending || [];
+  if (!list.length) return nothing;
+  return html`<section class="tag-pending" data-tag-pending aria-label="Ready to add">
+    <div class="tag-pending-head"><strong>Ready to add · ${list.length}</strong>
+      <span class="status-note">Check these are the right photos; nothing is read until you press Read.</span></div>
+    <ul>${list.map((p) => html`<li data-tag-pending-item=${p.name}><img src=${`data:${p.type};base64,${p.b64}`} alt=${p.name}>
+      <span title=${p.name}>${p.name}</span>
+      <button class="icon-btn" aria-label=${`Remove ${p.name}`} data-tag-pending-remove @click=${() => { f.pending = f.pending.filter((x) => x.key !== p.key); ctx.draw(); }}>${closeIcon}</button></li>`)}</ul>
+    <div class="actions tag-actions"><button class="btn primary" data-tag-pending-read ?disabled=${f.busy} @click=${() => readPending(ctx)}>Read ${list.length === 1 ? '1 photo' : `${list.length} photos`}</button>
+      <button class="btn" data-tag-pending-clear ?disabled=${f.busy} @click=${() => { f.pending = []; ctx.draw(); }}>Clear</button></div>
+  </section>`;
 }
 
 /** "3 tag photos to check" above the board, when there is something to look at. */
@@ -37,7 +98,7 @@ function inboxLine(ctx) {
     : 'Photos are read by the lab lead’s PC (an admin PC with a Claude API key).';
   return html`<div class="tag-inbox" data-tag-inbox>
     <p><strong>${waiting ? `${plural(waiting, 'photo')} waiting in the inbox` : 'The inbox is empty'}</strong> · ${reader}
-      Photos go in the data folder’s <code>inbox</code> folder, or use Add photos.</p>
+      Photos put in the data folder’s <code>inbox</code> folder are read as they come; photos added here wait for you to press Read.</p>
     ${s.stopped ? html`<p class="form-error" data-tag-stopped>${s.stopped.message}</p>` : nothing}
     ${p.error ? html`<p class="form-error">Couldn’t read the inbox (${p.error}).</p>` : nothing}
     ${(s.failing || []).length ? html`<p class="status-note" data-tag-failing>Not read yet, tried again later: ${s.failing.map((f) => html`<span>${f.name} (${f.message})</span> `)}</p>` : nothing}
@@ -106,14 +167,32 @@ export function tagPhotosDialog(ctx) {
         : html`<input .value=${edit.fields[k]} inputmode=${k === 'shots' || k === 'parts' || k === 'parentMr' ? 'numeric' : nothing} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`}</label>`;
   };
 
+  // Add photos… (pick files), drag and drop anywhere on the window (File Explorer, the Photos app, another program) or
+  // Ctrl+V: all wait in Ready to add until Read.
+  const canAdd = Boolean(ctx.photos && ctx.photos.addFiles);
+  const over = (e) => { if (!canAdd) return; e.preventDefault(); if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy'; if (!f.dragOver) { f.dragOver = true; draw(); } };
+  const leave = (e) => { if (f.dragOver && !e.currentTarget.contains(e.relatedTarget)) { f.dragOver = false; draw(); } };
+  const drop = (e) => {
+    if (!canAdd) return;
+    e.preventDefault();
+    f.dragOver = false;
+    const { files, link } = filesOf(e.dataTransfer);
+    if (files.length) takeFiles(ctx, files);
+    else { f.dropMsg = { bad: true, text: link ? 'That was a link to a picture, not the picture itself (a web page gives only its address). Save the picture to the PC first, then drag the file in.' : 'Nothing to add: drop photo files.' }; draw(); }
+  };
   return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
-    <div class="dialog tag-dialog" role="dialog" aria-modal="true" aria-labelledby="tag-title" data-dialog="tag-photos">
+    <div class="dialog tag-dialog ${f.dragOver ? 'drag-over' : ''}" role="dialog" aria-modal="true" aria-labelledby="tag-title" data-dialog="tag-photos"
+      @dragover=${over} @dragenter=${over} @dragleave=${leave} @drop=${drop}>
       <div class="top"><h2 id="tag-title">Tag photos</h2>
-        ${ctx.photos && ctx.photos.add ? html`<button class="btn" data-tag-add @click=${() => act(() => ctx.photos.add())}>${ico('plus', 16)} Add photos…</button>` : nothing}
+        ${canAdd ? html`<label class="btn tag-pick" data-tag-add>${ico('plus', 16)} Add photos…<input type="file" multiple accept="image/jpeg,image/png,image/webp,.heic,.heif" class="sr-only" data-tag-file
+          @change=${(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) takeFiles(ctx, files); }}></label>` : nothing}
         ${ctx.photos && ctx.photos.reader && ctx.photos.hasKey ? html`<button class="btn" data-tag-run ?disabled=${f.busy} @click=${() => act(() => ctx.photos.run({ force: true }))}>Read now</button>` : nothing}
         <button class="icon-btn" aria-label="Close" title="Close (Esc)" @click=${close}>${closeIcon}</button></div>
       ${panelNotice(ctx, { toast: false })}
       ${inboxLine(ctx)}
+      ${canAdd ? html`<div class="tag-drop ${f.dragOver ? 'on' : ''}" data-tag-drop>${f.dragOver ? 'Drop the photos to add them' : html`Drag photos here from another window, or paste one with <kbd>Ctrl</kbd>+<kbd>V</kbd>. You check them before they're read.`}</div>` : nothing}
+      ${f.dropMsg ? html`<p class=${f.dropMsg.bad ? 'form-error' : 'mr-done'} role="status" data-tag-drop-msg>${f.dropMsg.text}</p>` : nothing}
+      ${pendingList(ctx)}
       <div class="seg tag-lists" role="group" aria-label="Show">${LISTS.map(([k, label]) => html`<button data-tag-list=${k} aria-pressed=${f.list === k ? 'true' : 'false'}
         @click=${() => { f.list = k; f.sel = null; f.edit = null; draw(); }}>${label}${k === 'check' ? ` · ${lists.check.length}` : ''}</button>`)}</div>
       ${f.error ? html`<p class="form-error" role="alert" data-tag-error>${f.error}</p>` : nothing}
@@ -153,6 +232,61 @@ export function tagPhotosDialog(ctx) {
           </div></div>` : nothing}
       </div>
     </div></div>`;
+}
+
+// ---- Dropped and pasted photos ----
+const READ_TYPES = /^image\/(jpeg|png|webp)$/;
+const MAX_PHOTO = 40 * 1024 * 1024;
+const fileB64 = (file) => new Promise((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve(String(r.result).split(',')[1] || '');
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(file);
+});
+
+/**
+ * Check dropped or pasted files: the photos the app can read come back with their contents (for a thumbnail and the
+ * upload), the rest with why not (HEIC, not a photo, too large). Nothing is written yet.
+ */
+export async function checkPhotoFiles(files) {
+  const ok = [];
+  const refused = [];
+  for (const file of files) {
+    const ext = (/\.([a-z0-9]+)$/i.exec(file.name || '') || [])[1] || '';
+    const type = file.type || ({ jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }[ext.toLowerCase()] || '');
+    const label = file.name || 'the pasted picture';
+    if (/^image\/hei[cf]$/.test(type) || /^hei[cf]$/i.test(ext)) { refused.push(`${label}: HEIC can't be read (iPhone: Settings → Camera → Formats → Most Compatible)`); continue; }
+    if (!READ_TYPES.test(type)) { refused.push(`${label}: not a JPEG, PNG or WebP photo`); continue; }
+    if (file.size > MAX_PHOTO) { refused.push(`${label}: larger than 40 MB`); continue; }
+    const b64 = await fileB64(file);
+    ok.push({ name: file.name || `pasted.${type.split('/')[1].replace('jpeg', 'jpg')}`, type, b64, size: file.size });
+  }
+  return { ok, refused };
+}
+
+/**
+ * Copy checked photos into the data folder's inbox (each written as .part, then renamed, so a half-written photo is
+ * never read). Returns how many were added.
+ */
+export async function writePhotos(fs, photos) {
+  const stamp = Date.now().toString(36);
+  let added = 0;
+  for (const p of photos) {
+    const name = `${stamp}-${added + 1}-${p.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`;
+    await fs.mkdirp('inbox');
+    await fs.writeBase64(`inbox/${name}.part`, p.b64);
+    await fs.rename(`inbox/${name}.part`, `inbox/${name}`);
+    added += 1;
+  }
+  return added;
+}
+
+/** Files from a drop or a paste (images only); a dragged web picture brings only a link, which is said. */
+function filesOf(dt) {
+  const files = [...(dt.files || [])];
+  if (!files.length) for (const it of dt.items || []) if (it.kind === 'file') { const f = it.getAsFile(); if (f) files.push(f); }
+  const link = !files.length && dt.types && [...dt.types].some((x) => x === 'text/uri-list' || x === 'text/html');
+  return { files, link };
 }
 
 function errorWords(e) {

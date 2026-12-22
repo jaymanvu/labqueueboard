@@ -113,22 +113,6 @@ ipcMain.handle('claude:readTag', async (e, { image, mediaType, crops = [] } = {}
   if (!client) return { ok: false, code: 'no-key', message: 'No Claude API key on this PC (Settings → Tag photo reading).' };
   return readTag({ client, image, mediaType, crops: crops.map((c) => ({ mr: c.mr, jpeg: c.jpeg })) });
 });
-// Add photos picked from this PC (or a phone's synced folder) to the data folder's inbox, as copies.
-ipcMain.handle('photos:add', async (e) => {
-  if (!fromMain(e) || !config.folder) return { added: 0 };
-  const r = await dialog.showOpenDialog(win, { title: 'Add tag photos', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic'] }] });
-  if (r.canceled) return { added: 0 };
-  const inbox = path.join(config.folder, 'inbox');
-  await fsp.mkdir(inbox, { recursive: true });
-  let added = 0;
-  for (const f of r.filePaths) {
-    const name = `${Date.now().toString(36)}-${added}-${path.basename(f).replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`;
-    await fsp.copyFile(f, path.join(inbox, `${name}.part`));
-    await fsp.rename(path.join(inbox, `${name}.part`), path.join(inbox, name));
-    added += 1;
-  }
-  return { added };
-});
 ipcMain.handle('tags:output', async (e, { html, mode, defaultName } = {}) => {
   if (!win || e.sender !== win.webContents) return { ok: false, code: 'failed', message: 'Not from the main window' };
   if (typeof html !== 'string' || html.length > 20e6 || !html.startsWith('<!DOCTYPE html>')) return { ok: false, code: 'failed', message: 'Not a tag sheet' };

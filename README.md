@@ -364,8 +364,13 @@ in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, a
 Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.
 
 - **Getting photos in:** put them in the data folder's `inbox` folder (a phone or tablet syncing into it, or copying by
-  hand), or **Tag photos… → Add photos…** (copies the picked files in). JPEG, PNG and WebP are read; HEIC (iPhone)
-  and RAW are left in the inbox and named in the window (iPhone: Settings → Camera → Formats → Most Compatible).
+  hand): those are read as they come. Or, in **Tag photos…**: **Add photos…** (pick files), drag photos onto the
+  window from another one (File Explorer, the Photos app), or paste a copied picture with **Ctrl+V**. These wait in
+  **Ready to add** with a thumbnail and × until **Read** is pressed, in case the wrong file was picked or pasted;
+  then the page writes them to the inbox (as `.part`, then renamed) and they are read at once. A picture dragged from
+  a web page brings only its address, which the window says. JPEG, PNG and WebP are read; HEIC (iPhone) and RAW are
+  refused when added here, and left in the inbox and named in the window when put there (iPhone: Settings → Camera →
+  Formats → Most Compatible).
 - **Who reads them:** an admin PC with a Claude API key (**Settings → Tag photo reading**: Save and test, Remove).
   The key is this PC's own: stored encrypted with Windows' protection for the signed-in user (Electron
   `safeStorage`) in the PC's settings, never in the data folder, and never handed to the page (the main process

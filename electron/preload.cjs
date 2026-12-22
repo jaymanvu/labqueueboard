@@ -32,14 +32,13 @@ contextBridge.exposeInMainWorld('lab', {
   // MR tags: print the sheet, or save it as a PDF ({html, mode: 'print' | 'pdf', defaultName}) → {ok, code, path}.
   tags: { output: (opts) => ipcRenderer.invoke('tags:output', opts) },
   // Tag photos: this PC's Claude API key (kept encrypted by the main process; the page never sees it), reading one
-  // tag photo, and copying photos picked from disk into the data folder's inbox.
+  // tag photo (photos are added to the inbox by the page, through fs.writeBase64).
   claude: {
     status: () => ipcRenderer.invoke('claude:status'),
     setKey: (key) => ipcRenderer.invoke('claude:setKey', key),
     test: () => ipcRenderer.invoke('claude:test'),
     readTag: (opts) => ipcRenderer.invoke('claude:readTag', opts),
   },
-  addPhotos: () => ipcRenderer.invoke('photos:add'),
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   // The separate TV window (This PC → Open TV window): open / close it from the main window, and hear when it opens
   // or closes; inside the TV window, toggle its full screen.

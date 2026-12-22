@@ -9,6 +9,7 @@ import { foldFinished, ensureNextRepeats } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { createPhotoImport } from './app/photoImport.js';
 import { decodePhoto } from './views/photoDecode.js';
+import { writePhotos, installPhotoPaste } from './views/tagPhotos.js';
 import { PHOTO_EXT } from './core/mrRequests.js';
 import { restorableBackups } from './core/backup.js';
 import { activePeople, forecastFor, flushPartsDrafts, saveErrorWords } from './views/shared.js';
@@ -200,8 +201,13 @@ async function startBoard(probe) {
     saveFile: (opts) => lab.saveFile(opts),
     // Tag photos: inbox count and this PC's reader (set up below, once the board is running).
     photos: { waiting: 0, status: null, error: null, hasKey: false, reader: role === 'admin' && Boolean(lab.claude), claude: lab.claude || null,
-      add: lab.addPhotos ? async () => { const r = await lab.addPhotos(); if (r && r.added) await ctx.photos.run({ force: true }); return r; } : null,
       run: async () => {}, refreshKey: async () => {},
+      // Photos dropped on the Tag photos window or pasted into it, once the person presses Read: into the inbox, then read.
+      addFiles: async (photos) => {
+        const added = await writePhotos(lab.fs, photos);
+        if (added) await ctx.photos.run({ force: true });
+        return added;
+      },
       // A photo from the data folder, for the Tag photos window ({b64, mime} or null).
       read: async (rel) => { try { return { b64: await lab.fs.readBase64(rel), mime: /\.png$/i.test(rel) ? 'image/png' : /\.webp$/i.test(rel) ? 'image/webp' : 'image/jpeg' }; } catch { return null; } } },
     // MR tags: print the sheet or save it as a PDF (electron/main.mjs lays it out in a hidden window).
@@ -522,6 +528,8 @@ async function startBoard(probe) {
 
   // "⋯" and "<name> ▾" menus close on a press outside them.
   installMenus(root, ctx);
+  // Ctrl+V in the Tag photos window adds a copied picture to the inbox.
+  installPhotoPaste(ctx);
   // Cards slide to their new place whenever the order changes (arrows, dragging, or another PC).
   const flip = createFlip(root);
   // Keyboard focus survives redraws: into dialogs and back out, and on the same control of the same card (n3 E1 E2 E9).
