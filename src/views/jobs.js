@@ -4,7 +4,7 @@ import { cavitiesText, normalizeJobNumber } from '../core/jobs.js';
 import { setupsTotals } from '../core/estimate.js';
 import { fmtMinutes } from '../core/format.js';
 import { statsFor, historySwitchEffect } from '../app/app.js';
-import { hours } from './shared.js';
+import { hours, outsideClick } from './shared.js';
 import { closeIcon, ico } from './icons.js';
 
 const GROUPS = [['atos', 'Atos (Q and C)'], ['atosC', 'Atos C (own time)'], ['cmm', 'CMM']];
@@ -90,8 +90,10 @@ function groupRow(ctx, job, key, label) {
 function editDialog(ctx) {
   const { app, ui, draw } = ctx;
   const f = ui.jobEdit;
-  const set = (k) => (e) => { f[k] = e.target.value; draw(); };
+  const set = (k) => (e) => { f[k] = e.target.value; f.dirty = true; draw(); };
   const close = () => { ui.jobEdit = null; draw(); };
+  // A click beside the window doesn't throw away changes (1.7.1): Cancel, × or Esc do.
+  const backdrop = (e) => { if (!outsideClick(e)) return; if (f.dirty) { f.keepOpenNote = true; draw(); return; } close(); };
   const whole = (s) => /^\d+$/.test(String(s).trim()) && Number(s) > 0;
   const num = (s) => String(s).trim() === '' || Number(s) > 0;
   const setupOk = (s) => String(s).trim() === '' || Number(s) >= 0;
@@ -151,7 +153,7 @@ function editDialog(ctx) {
       return html`${pair(g, label)}
         <span class="setups-offer"><button class="link-btn" type="button" data-setups-on=${g} @click=${() => { f.setups[g] = [newRow(1, f[`${g}Tpp`], f[`${g}Setup`]), newRow(2)]; draw(); }}>${label}: several setups…</button></span><span></span>`;
     }
-    const setRow = (r, k) => (e) => { r[k] = e.target.value; draw(); };
+    const setRow = (r, k) => (e) => { r[k] = e.target.value; f.dirty = true; draw(); };
     return html`<div class="setups-edit" data-setups-edit=${g}>
       <div class="setups-head"><strong>${label} setups</strong><span class="status-note">Measured one after another; Add task ticks the ones needed each time.</span></div>
       ${rows.map((r, i) => html`<div class="setup-row" data-setup-row=${r.id}>
@@ -165,8 +167,9 @@ function editDialog(ctx) {
         <span class="status-note">Total: ${setupsTotals(rows.map((r) => ({ minPerPart: Number(r.tpp) || 0, setupMin: Number(r.setup) || 0 }))).minPerPart} min a part · ${setupsTotals(rows.map((r) => ({ minPerPart: 0, setupMin: Number(r.setup) || 0 }))).setupMin} min of setups</span></div>
     </div>`;
   };
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="job-title" data-dialog="job">
+      ${f.keepOpenNote ? html`<p class="form-error" role="alert" data-keep-open>Your changes aren't saved yet, so the window stayed open. Save the job, or Cancel to throw them away.</p>` : nothing}
       <div class="top"><h2 id="job-title">${f.isNew ? 'Add a job' : `Job ${f.original.jobNumber}`}</h2><button class="icon-btn" aria-label="Close" @click=${close}>${closeIcon}</button></div>
       ${builtin ? html`<div class="grid2"><label class="field">Name<input name="partName" .value=${f.partName} @input=${set('partName')}></label></div>
         <p class="status-note">Built-in job for Task List items and odd jobs: it has no cavities or machine times.</p>` : html`

@@ -4,7 +4,7 @@
 // request, or say it isn't a request.
 import { html, nothing } from 'lit-html';
 import { closeIcon, ico } from './icons.js';
-import { nameOf, panelNotice, plural, saveErrorWords } from './shared.js';
+import { nameOf, outsideClick, panelNotice, plural, saveErrorWords } from './shared.js';
 import { newAddForm } from './addTask.js';
 import { fmtDay, fmtClock } from '../core/format.js';
 import { UNASSIGNED } from '../core/constants.js';
@@ -180,7 +180,14 @@ export function tagPhotosDialog(ctx) {
     if (files.length) takeFiles(ctx, files);
     else { f.dropMsg = { bad: true, text: link ? 'That was a link to a picture, not the picture itself (a web page gives only its address). Save the picture to the PC first, then drag the file in.' : 'Nothing to add: drop photo files.' }; draw(); }
   };
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay" @click=${(e) => {
+    if (!outsideClick(e)) return;
+    // Corrections not saved yet: stay open and say so, as Add task and the job editor do (1.7.1).
+    if (dirty) { f.error = 'Your changes to this tag aren’t saved yet, so the window stayed open. Save changes or Undo changes first, or × to close without saving.'; draw(); return; }
+    // Photos waiting in Ready to add would be lost the same way.
+    if ((f.pending || []).length) { f.dropMsg = { bad: true, text: 'Photos are waiting in Ready to add, so the window stayed open. Read them or Clear them first, or × to close without them.' }; draw(); return; }
+    close();
+  }}>
     <div class="dialog tag-dialog ${f.dragOver ? 'drag-over' : ''}" role="dialog" aria-modal="true" aria-labelledby="tag-title" data-dialog="tag-photos"
       @dragover=${over} @dragenter=${over} @dragleave=${leave} @drop=${drop}>
       <div class="top"><h2 id="tag-title">Tag photos</h2>

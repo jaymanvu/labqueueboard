@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { connectionBanner } from './banner.js';
 import { boardView } from './board.js';
-import { addTaskDialog, newAddForm } from './addTask.js';
+import { addTaskDialog, openAddForm } from './addTask.js';
 import { ico } from './icons.js';
 import { nameOf, panelOpen, avatar, titleOf, liveTasks, ordinal, requestSiblings } from './shared.js';
 import { orderQueue } from '../core/tasks.js';
@@ -114,7 +114,7 @@ export function adminView(ctx) {
       </nav>
       <div class="hdr-right">
         ${searchBox(ctx, { placeholder: 'Search jobs, parts, people' })}
-        <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = openItemForm(ui, state, filteredPerson(ui)); } else { ui.add = newAddForm(state); } draw(); }}>${ico('plus')} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
+        <button class="btn primary" data-add @click=${() => { if (ui.tab === 'tasklist') { ui.addItem = openItemForm(ui, state, filteredPerson(ui)); } else { ui.add = openAddForm(ui, state); } draw(); }}>${ico('plus')} ${ui.tab === 'tasklist' ? 'Add Task List item' : 'Add task'}</button>
         ${adminMenu(ctx)}
       </div>
     </header>
