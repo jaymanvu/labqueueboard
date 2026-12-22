@@ -1,6 +1,6 @@
 // Runs the real Electron app twice (two "PCs" with their own settings) on one shared temp folder.
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, readdirSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -153,6 +153,32 @@ await step('TV window: This PC opens a second, read-only window with the TV boar
   await b.win.waitForSelector('[data-tv-window-close]');
   await b.app.evaluate(() => { const t = globalThis.__lqbTv(); t.setBounds({ x: 40, y: 30, width: 900, height: 540 }); t.emit('moved'); });
   await new Promise((r) => setTimeout(r, 800));
+});
+
+await step('Tag photos: the key stays in the main process; the bridge reads a photo; a bad key gets plain words from the real SDK', async () => {
+  const aUserData = await a.app.evaluate(({ app }) => app.getPath('userData'));
+  const st = await a.win.evaluate(() => window.lab.claude.status());
+  assert.equal(st.hasKey, false);
+  assert.equal(st.model, 'claude-opus-5-6');
+  assert.equal((await a.win.evaluate(() => window.lab.claude.setKey('not-a-key'))).code, 'bad-key');
+  assert.equal((await b.win.evaluate(() => window.lab.claude.setKey('sk-ant-api03-xxxxxxxxxxxxxxxxxxxxxxxx'))).code, 'not-allowed', 'only an admin PC holds a key');
+  assert.equal((await a.win.evaluate(() => window.lab.claude.readTag({ image: 'AAAA', mediaType: 'image/jpeg' }))).code, 'no-key');
+  // A photo in the inbox, read through the bridge as base64.
+  const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+  mkdirSync(path.join(shared, 'inbox'), { recursive: true });
+  writeFileSync(path.join(shared, 'inbox', 'IMG_1.jpg'), bytes);
+  assert.equal(await a.win.evaluate(() => window.lab.fs.readBase64('inbox/IMG_1.jpg').then((r) => r.value ?? r)), bytes.toString('base64'));
+  if (st.canEncrypt) {
+    assert.equal((await a.win.evaluate(() => window.lab.claude.setKey('sk-ant-api03-thisisnotarealkey000000000000'))).ok, true);
+    assert.equal(JSON.stringify(await a.win.evaluate(() => window.lab.config.get())).includes('claudeKey'), false, 'the page never gets the key');
+    assert.ok(!readFileSync(path.join(aUserData, 'config.json'), 'utf8').includes('thisisnotarealkey'), 'stored encrypted');
+    const test = await a.win.evaluate(() => window.lab.claude.test());
+    assert.equal(test.ok, false);
+    assert.ok(['auth', 'network'].includes(test.code), `${test.code}: ${test.message}`);
+    console.log(`    (key test with a made-up key: ${test.code})`);
+    await a.win.evaluate(() => window.lab.claude.setKey(null));
+  } else console.log('    (no safeStorage on this machine: key saving not tried)');
+  rmSync(path.join(shared, 'inbox'), { recursive: true, force: true });
 });
 
 await step('MR tags: a technician saves a PDF of one sheet (A4, 6 tags); the admin PC sees the print run', async () => {

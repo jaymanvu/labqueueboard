@@ -1,5 +1,5 @@
 import { me } from './menus.mjs';
-// 1.6.1: windows don't close (and lose what was typed) when a press inside ends outside, or on a click beside them
+// 1.7.1: windows don't close (and lose what was typed) when a press inside ends outside, or on a click beside them
 // while something is typed; × and Esc keep Add task's entries for next time, Cancel throws them away.
 const text = async (page, sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
 async function dragOut(page, fromSel) {
@@ -73,5 +73,27 @@ export const tests = {
     await page.fill('[data-dialog="card"] textarea[name="comment"]', 'Half way');
     await dragOut(page, '[data-dialog="card"] textarea[name="comment"]');
     assert.equal(await page.locator('[data-dialog="card"]').count(), 1);
+  },
+  'Tag photos: unsaved corrections keep it open; a form filled in from a tag never replaces your own draft': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    await page.evaluate(() => window.__fake.write('set', 'mrRequests/MR-000140', { mr: 'MR-000140', status: 'check', fields: { jobNumber: '2238', parts: '4', reason: 'Re-check', requester: 'Sam', shots: '', dateRun: '', dateDroppedOff: '', parentMr: '' }, unsure: ['parts'], photos: [], readAt: '2026-12-02T10:00:00Z', taskIds: [] }));
+    // My own unfinished task, put away.
+    await page.click('[data-add]');
+    await page.fill('input[name="job"]', '1513');
+    await page.keyboard.press('Escape');
+    await page.click('[data-tag-bar]');
+    await dragOut(page, '[data-tag-field="parts"] input');
+    assert.equal(await page.locator('[data-dialog="tag-photos"]').count(), 1, 'a press inside that ends outside');
+    await page.fill('[data-tag-field="parts"] input', '6');
+    await page.mouse.click(5, 5);
+    assert.equal(await page.locator('[data-dialog="tag-photos"]').count(), 1, 'corrected: a click beside it keeps it open');
+    assert.match(await text(page, '[data-tag-error]'), /aren’t saved yet/);
+    await page.click('[data-tag-unassigned]');
+    await page.waitForSelector('[data-dialog="add"] [data-add-from-mr]');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-dialog="add"]', { state: 'detached' });
+    await page.click('[data-add]');
+    assert.equal(await page.inputValue('input[name="job"]'), '1513', 'my own draft is back, not the tag');
+    assert.equal(await page.locator('[data-add-from-mr]').count(), 0);
   },
 };

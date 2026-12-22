@@ -18,6 +18,7 @@ import { savedSelect } from './select.js';
 import { panelNotice, requestSiblings } from './shared.js';
 import { menuTrigger, menuList } from './menu.js';
 import { pickMachine } from './board.js';
+import { openTagPhotos } from './tagPhotos.js';
 import { riskLabel, riskText } from '../core/risk.js';
 
 /** "At risk: expected Tue 15 Dec" / "Late: expected Thu 3 Dec" (the Needed by date itself is on the line above). */
@@ -373,6 +374,10 @@ export function cardDetail(ctx) {
       ${riskLine}
       ${c.neededError ? html`<span class="form-error" role="alert" data-needed-error>Couldn't read that date, so it was not changed. Pick it from the calendar.</span>` : nothing}`
     : html`<div class="dd"><span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span> ${neededNote}</div>${riskLine}`}</dd>`;
+  // From a tag photo: the MR number, and the photo in the Tag photos window.
+  const mrReq = t.mr ? (state.mrRequests || []).find((r) => r.mr === t.mr) : null;
+  const mrRow = !t.mr ? nothing : html`<dt>MR tag</dt><dd data-card-mr><strong>${t.mr}</strong>${mrReq ? html` <button class="link-btn" data-card-mr-photo
+    @click=${() => { ui.card = null; openTagPhotos(ui, mrReq.id); ui.tagPhotos.list = mrReq.status === 'check' ? 'check' : mrReq.status; draw(); }}>View tag photo</button>` : nothing}</dd>`;
   const requestedRow = isItem || (!can('requestedBy') && !t.requestedBy) ? nothing : html`<dt>Requested by</dt><dd>${can('requestedBy')
     ? html`<div class="dd edit text"><input name="requestedBy" class="requested-input dd-input" aria-label="Requested by" placeholder="Add who asked (engineer, customer, production)" .value=${t.requestedBy || ''}
         @blur=${(e) => saveRequested(e.target)} @keydown=${(e) => { if (e.key === 'Enter') saveRequested(e.target); }}></div>`
@@ -521,7 +526,7 @@ export function cardDetail(ctx) {
         ${deleteConfirm}
         ${statusBlock()}
         <div class="block"><dl class="facts dl">
-          ${statusRow}${assignRow}${machineRow}${hideEmpty && !c.workEdit ? nothing : workRow}${jobRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${urgentRow}${repeatRow}${completedRow}
+          ${statusRow}${assignRow}${machineRow}${hideEmpty && !c.workEdit ? nothing : workRow}${jobRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${mrRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${urgentRow}${repeatRow}${completedRow}
           ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} More: ${hidden.join(', ')}</button></dd>` : nothing}
         </dl></div>
 

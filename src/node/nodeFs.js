@@ -44,6 +44,13 @@ export function createNodeFsWith(path, root) {
         return (await fsp.readdir(f, { withFileTypes: true })).map((d) => ({ name: d.name, isDir: d.isDirectory() }));
       } catch (e) { if (e.code === 'ENOENT') return []; throw e; }
     },
+    /** A file as base64 (tag photos), up to 30 MB. */
+    async readBase64(rel) {
+      const f = resolve(rel); await ensureRoot();
+      const st = await fsp.stat(f);
+      if (st.size > 30 * 1024 * 1024) throw Object.assign(new Error('File too large'), { code: 'EFBIG' });
+      return (await fsp.readFile(f)).toString('base64');
+    },
     async mkdirp(rel) { const f = resolve(rel); await ensureRoot(); await fsp.mkdir(f, { recursive: true }); },
     async remove(rel) { const f = resolve(rel); await ensureRoot(); await fsp.rm(f, { force: false }); },
     /** Remove an empty folder (fails if anything is still in it). */

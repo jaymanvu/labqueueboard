@@ -101,15 +101,18 @@ function moreDetails(f, set, draw, preview = null) {
     </div></div>`;
 }
 
-/** Something typed in Add task that would be lost (1.6.1). */
+/** Something typed in Add task that would be lost (1.7.1). */
 export function addTyped(f) {
   return Boolean(f) && ['job', 'qty', 'partName', 'cavities', 'tpp', 'setup', 'override', 'dueDate', 'description', 'neededBy', 'requestedBy', 'reasonOther'].some((k) => String(f[k] || '').trim());
 }
 
-/** × or Esc (1.6.1): keep what this person typed for next time; Cancel throws it away. */
+/**
+ * × or Esc (1.7.1): keep what this person typed for next time; Cancel throws it away. A form filled in from a tag photo
+ * isn't kept: the tag is still in To check and fills it in again, and it must not replace the person's own draft.
+ */
 export function putAddAway(ui, who) {
   const f = ui.add;
-  if (f && who && addTyped(f)) { f.keepOpenNote = false; f.busy = false; (ui.addDrafts ||= {})[who] = f; }
+  if (f && who && !f.fromMr && addTyped(f)) { f.keepOpenNote = false; f.busy = false; (ui.addDrafts ||= {})[who] = f; }
   ui.add = null;
 }
 
@@ -238,7 +241,7 @@ export function addTaskDialog(ctx) {
   if (pick && !chosenGroups.length) d.errors.push(['setups', 'Tick at least one setup.']);
   const shown = d.errors.find(([k]) => f.tried || f.touched[k] || k === 'setups');
   // × and Esc keep what was typed for this person (Add task brings it back); Cancel throws it away; a click beside the
-  // window does nothing while something is typed (1.6.1: it used to close it and lose everything).
+  // window does nothing while something is typed (1.7.1: it used to close it and lose everything).
   const close = () => { putAddAway(ui, state.me.userId); draw(); };
   const cancel = () => { ui.add = null; draw(); };
   const backdrop = (e) => {
@@ -266,9 +269,11 @@ export function addTaskDialog(ctx) {
         const common = {
           jobNumber: d.jobNumber, parts: d.parts, reason: f.reason, reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null,
           assignee: f.assignee || null, dueDate: f.dueDate || null, description: f.description, neededBy: f.neededBy || null, requestedBy: f.requestedBy,
+          mr: f.mr || null,
         };
         const cards = chosenGroups.map((g) => (pick[g].list ? { machine: pick[g].machine, setups: pick[g].list.filter((x) => pick[g].on.has(x.id)).map((x) => x.id) } : { machine: pick[g].machine, plain: true }));
         const ids = await app.addRequest({ ...common, cards });
+        if (f.fromMr) await app.markMrAdded(f.fromMr, ids);
         ui.add = null;
         ui.added = { id: ids[0], machine: cards[0].machine, more: ids.length - 1, at: Date.now() };
         draw();
@@ -279,8 +284,9 @@ export function addTaskDialog(ctx) {
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,
         estimateOverrideMin: f.override.trim() ? Number(f.override) : null, job: d.job,
         dueDate: f.dueDate || null, description: f.description,
-        neededBy: f.neededBy || null, requestedBy: f.requestedBy,
+        neededBy: f.neededBy || null, requestedBy: f.requestedBy, mr: f.mr || null,
       });
+      if (f.fromMr) await app.markMrAdded(f.fromMr, [id]);
       ui.add = null;
       // Say where it went: on a long line it lands below the fold (C2A5). The note is drawn by the admin page.
       ui.added = { id, machine: f.machine, at: Date.now() };
@@ -294,10 +300,11 @@ export function addTaskDialog(ctx) {
   }
   return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add">
-      <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label="Close (keeps what you typed)" title="Close (keeps what you typed for next time)" data-cancel data-close-add @click=${close}>${closeIcon}</button></div>
+      <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label=${f.fromMr ? 'Close' : 'Close (keeps what you typed)'} title=${f.fromMr ? 'Close (the tag stays in Tag photos)' : 'Close (keeps what you typed for next time)'} data-cancel data-close-add @click=${close}>${closeIcon}</button></div>
       ${f.restored ? html`<p class="status-note" data-add-restored>What you typed before is back. Cancel throws it away.</p>` : nothing}
-      ${f.keepOpenNote && addTyped(f) ? html`<p class="form-error" role="alert" data-keep-open>What you typed isn't saved yet, so the form stayed open. Add it, or × to keep it for later, or Cancel to throw it away.</p>` : nothing}
+      ${f.keepOpenNote && addTyped(f) ? html`<p class="form-error" role="alert" data-keep-open>What you typed isn't saved yet, so the form stayed open. ${f.fromMr ? 'Add it, or Cancel: the tag stays in Tag photos.' : 'Add it, or × to keep it for later, or Cancel to throw it away.'}</p>` : nothing}
       ${panelNotice(ctx, { toast: false })}
+      ${f.fromMr ? html`<p class="status-note" data-add-from-mr>From tag photo <strong>${f.mr || 'with no number'}</strong>: check what was read, then add it.</p>` : nothing}
       ${pick ? nothing : html`<div class="big-field">Machine
         <div class="seg four" role="group" aria-label="Machine">
           ${MACHINES.map((m) => html`<button type="button" data-pick-machine=${m} aria-pressed=${f.machine === m ? 'true' : 'false'} @click=${() => { f.machine = m; draw(); }}>${m}</button>`)}

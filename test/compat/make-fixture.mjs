@@ -70,6 +70,7 @@ const v12 = has(A, 'addDowntime');    // 1.2: down time, Needed by, parts done, 
 const v13 = has(A, 'recordMrBatch');  // 1.3: MR tag print runs
 const v15 = Boolean(consts.UNASSIGNED); // 1.5: tasks with no machine yet (Unassigned)
 const v16 = has(A, 'addRequest');       // 1.6: jobs with several setups; one request, one card per machine
+const v17 = has(A, 'saveTagReading');   // 1.7: requests read from tag photos
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -139,6 +140,21 @@ if (v13) {
   later(1); await lead.store.refresh();
   await A.recordMrBatch({ from: 1, sheets: 1, replace: true });
 }
+if (v17) {
+  // Tag photos: a clean tag (to Unassigned by itself), an extra bag of it, one to check (Alex corrects it on the
+  // tablet, then it is added), and a photo that wasn't a tag (dismissed). The photos themselves aren't in the fixture.
+  const r = (o = {}) => ({ notTag: false, mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP', parentMr: null, unsure: [], note: null, ...o });
+  await A.saveTagReading({ qr: 'MR-000001', photo: 'photos/2026-12-01-tag1.jpg', reading: r() });
+  later(1); await A.saveTagReading({ qr: 'MR-000002', photo: 'photos/2026-12-01-tag2.jpg', reading: r({ jobNumber: null, parts: null, reason: null, requester: null, parentMr: '000001' }) });
+  later(1); await A.saveTagReading({ qr: 'MR-000003', photo: 'photos/2026-12-01-tag3.jpg', reading: r({ jobNumber: '4410', parts: '16', reason: 'T2245-5, reference TSO label', unsure: ['parts'], note: 'Parts written over.' }) });
+  later(1); await tab.store.refresh();
+  await tab.app.updateMrRequest('MR-000003', { parts: '12' });
+  const fromTag = await tab.app.addTask({ machine: consts.UNASSIGNED, jobNumber: '4410', parts: 12, reason: 'Other', reasonOther: 'T2245-5, reference TSO label', requestedBy: 'Priya', mr: 'MR-000003' });
+  await tab.app.markMrAdded('MR-000003', [fromTag]);
+  later(1); await lead.store.refresh();
+  const notTag = await A.saveTagReading({ qr: null, photo: 'photos/2026-12-01-tag4.jpg', reading: r({ notTag: true }) });
+  await A.dismissMrRequest(notTag.id, 'Photo of a TSO label');
+}
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
 await tab.app.addComment(atosC, 'Started the second half.');
@@ -184,6 +200,7 @@ const shown = {
   comments: (s.comments || []).map((c) => ({ taskId: c.taskId, text: c.text })).sort((a, b) => (a.text < b.text ? -1 : 1)),
   history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
   hasAdminPin: Boolean(s.settings.adminPin),
+  ...(v17 ? { mrRequests: (s.mrRequests || []).map((x) => ({ mr: x.mr || null, status: x.status, parent: x.parent || null, parts: (x.fields && x.fields.parts) || '', tasks: (x.taskIds || []).length })).sort((a, b) => (String(a.mr) < String(b.mr) ? -1 : 1)) } : {}),
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };

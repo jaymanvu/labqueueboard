@@ -92,7 +92,7 @@ function editDialog(ctx) {
   const f = ui.jobEdit;
   const set = (k) => (e) => { f[k] = e.target.value; f.dirty = true; draw(); };
   const close = () => { ui.jobEdit = null; draw(); };
-  // A click beside the window doesn't throw away changes (1.6.1): Cancel, × or Esc do.
+  // A click beside the window doesn't throw away changes (1.7.1): Cancel, × or Esc do.
   const backdrop = (e) => { if (!outsideClick(e)) return; if (f.dirty) { f.keepOpenNote = true; draw(); return; } close(); };
   const whole = (s) => /^\d+$/.test(String(s).trim()) && Number(s) > 0;
   const num = (s) => String(s).trim() === '' || Number(s) > 0;

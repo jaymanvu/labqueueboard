@@ -26,6 +26,8 @@ export function buildSnapshot(state, now = new Date()) {
     ...(state.downtimeDoc ? { downtime: state.downtimeDoc } : {}),
     // MR tag print runs (absent while none was ever printed).
     ...(state.mrBatches && state.mrBatches.length ? { mrBatches: state.mrBatches } : {}),
+    // Requests read from tag photos (absent while none was ever read). The photos themselves stay in photos/.
+    ...(state.mrRequests && state.mrRequests.length ? { mrRequests: state.mrRequests } : {}),
   };
 }
 
@@ -86,6 +88,12 @@ export function parseSnapshot(text) {
       if (!isObj(b) || typeof b.id !== 'string' || !SAFE.test(b.id) || !Number.isInteger(b.from) || !Number.isInteger(b.to)) return { error: 'An MR tag print run in the backup is invalid.' };
     }
   } else delete snap.mrBatches;
+  if (snap.mrRequests !== undefined && snap.mrRequests !== null) {
+    if (!Array.isArray(snap.mrRequests)) return { error: 'The tag photo requests in the backup are invalid.' };
+    for (const r of snap.mrRequests) {
+      if (!isObj(r) || typeof r.id !== 'string' || !SAFE.test(r.id)) return { error: 'A tag photo request in the backup is invalid.' };
+    }
+  } else delete snap.mrRequests;
   return snap;
 }
 

@@ -379,7 +379,7 @@ export function requestWords(state, t) {
 }
 
 /**
- * A click on a window's dark backdrop (1.6.1): only when the mouse button was also pressed there. Pressing inside the
+ * A click on a window's dark backdrop (1.7.1): only when the mouse button was also pressed there. Pressing inside the
  * window (say, to select text in a field) and letting go outside makes the browser report a click on the backdrop,
  * which used to close the window and lose what was typed.
  */

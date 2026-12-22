@@ -25,10 +25,13 @@ export function createMemFs({ present = true } = {}) {
       }
       return [...out.values()];
     },
+    async readBase64(rel) { guard(); const f = files.get(norm(rel)); if (!f) throw enoent(rel); return f.b64 != null ? f.b64 : btoa(f.text); },
+    /** Tests: put a binary file (a photo) in, as base64. */
+    _putBase64(rel, b64, mtimeMs = tick) { files.set(norm(rel), { text: '', b64, mtimeMs, size: Math.round(b64.length * 0.75) }); },
     async mkdirp() { guard(); },
     async removeDir() { guard(); },
     async remove(rel) { guard(); if (!files.delete(norm(rel))) throw enoent(rel); },
-    async stat(rel) { guard(); const f = files.get(norm(rel)); return f ? { mtimeMs: f.mtimeMs, size: f.text.length } : null; },
+    async stat(rel) { guard(); const f = files.get(norm(rel)); return f ? { mtimeMs: f.mtimeMs, size: f.size ?? f.text.length } : null; },
     async exists(rel) { guard(); return files.has(norm(rel)); },
     async createExclusive(rel, text) { guard(); if (files.has(norm(rel))) return false; tick += 1; files.set(norm(rel), { text, mtimeMs: tick }); return true; },
   };

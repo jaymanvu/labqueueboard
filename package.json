@@ -1,6 +1,6 @@
 {
   "name": "lab-queue-board",
-  "version": "1.6.1",
+  "version": "1.7.1",
   "private": true,
   "type": "module",
   "description": "Lab Queue Board: task queues for Atos Q, Atos C, CMM and a Task List, shared through a data folder",
@@ -19,6 +19,7 @@
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "esbuild": "0.28.2",
+    "jsqr": "^1.4.0",
     "lit-html": "3.3.3",
     "playwright": "1.63.0",
     "qrcode-generator": "^1.4.4"
@@ -62,5 +63,8 @@
       "allowToChangeInstallationDirectory": true,
       "artifactName": "LabQueueBoard-Setup-${version}.${ext}"
     }
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.24.0"
   }
 }

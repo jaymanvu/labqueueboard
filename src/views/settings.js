@@ -94,6 +94,39 @@ export function settingsView(ctx) {
         <button class="btn primary" type="submit" data-change-pin>Change PIN</button>
       </form>
       ${s.pinMsg ? html`<p class=${s.pinMsg.bad ? 'form-error' : 'status-note'} data-pin-msg>${s.pinMsg.text}</p>` : nothing}`, 'pin')}
+    ${ctx.photos && ctx.photos.claude ? sec('Tag photo reading', html`This PC reads photos of filled-in MR tags with Claude ${tip('About tag photo reading', html`Photos put in the data folder's <code>inbox</code> (or added with Tag photos → Add photos…) are read every minute: the QR code on this PC, the handwriting by Claude. Clean readings go to Unassigned; the rest wait in Tag photos → To check. Each photo costs about one to two cents. Claude Opus 5.6 is used; Anthropic keeps API requests for up to 30 days.`)}`, claudeKeyForm(ctx), 'claude') : nothing}
     ${sec('Storage', null, html`<p class="set-line" data-storage>${state.historyWeeks.length} weeks of history · about ${size} KB on the board</p>`, 'storage')}
   </section>`;
+}
+
+/** The Claude API key of this PC (stored encrypted by the desktop app; never shown again once saved). */
+function claudeKeyForm(ctx) {
+  const { draw } = ctx;
+  const p = ctx.photos;
+  const k = (ctx.ui.claudeKey ||= { text: '', msg: null, busy: false });
+  const say = (bad, text) => { k.msg = { bad, text }; k.busy = false; draw(); };
+  const save = async (e) => {
+    e.preventDefault();
+    k.busy = true; draw();
+    const r = await p.claude.setKey(k.text);
+    if (!r.ok) return say(true, r.message || "Couldn't save the key.");
+    k.text = '';
+    await p.refreshKey();
+    const t = await p.claude.test();
+    if (!t.ok) return say(true, `Saved, but the test failed: ${t.message}`);
+    say(false, 'Saved and tested: Claude can be reached with this key.');
+    p.run({ force: true });
+  };
+  const test = async () => { k.busy = true; draw(); const t = await p.claude.test(); say(!t.ok, t.ok ? 'Claude can be reached with this key.' : t.message); };
+  const remove = async () => { k.busy = true; draw(); await p.claude.setKey(null); await p.refreshKey(); say(false, 'Key removed. This PC no longer reads tag photos.'); };
+  return html`${p.hasKey
+    ? html`<div class="set-row"><span class="grow" data-claude-has-key><strong>A key is saved on this PC.</strong>
+        <span class="status-note sub">${p.waiting ? `${p.waiting} photo${p.waiting === 1 ? '' : 's'} waiting in the inbox.` : 'The inbox is empty.'}</span></span>
+        <button class="btn" data-claude-test ?disabled=${k.busy} @click=${test}>Test</button>
+        <button class="btn" data-claude-remove ?disabled=${k.busy} @click=${remove}>Remove key</button></div>`
+    : html`<form class="pin-form" @submit=${save}>
+        <label class="field">Claude API key<input name="claudeKey" type="password" autocomplete="off" placeholder="sk-ant-…" data-claude-key .value=${k.text} @input=${(e) => { k.text = e.target.value; }}></label>
+        <button class="btn primary" type="submit" data-claude-save ?disabled=${k.busy}>Save and test</button></form>
+      <p class="status-note">Create a key at console.anthropic.com → API keys. It is kept encrypted on this PC only, never in the data folder.</p>`}
+    ${k.msg ? html`<p class=${k.msg.bad ? 'form-error' : 'status-note'} data-claude-msg>${k.msg.text}</p>` : nothing}`;
 }

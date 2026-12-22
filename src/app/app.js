@@ -12,6 +12,8 @@ import { normalizeDowntime, downProblem } from '../core/downtime.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 import { MR_PREFIX, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
+import { TAG_FIELDS, autoProblems, cleanReading, countText, requestDocId, taskFrom } from '../core/mrRequests.js';
+import { mrId, parseMrId } from '../core/mrTags.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
 
@@ -49,6 +51,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     downtime: [],
     downtimeDoc: null,
     mrBatches: [],
+    mrRequests: [],
     history: [],
     historyWeeks: [],
     comments: [],
@@ -103,6 +106,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
   watchCol('mrBatches', (docs) => ({ mrBatches: normalizeBatches(docs) }));
+  watchCol('mrRequests', (docs) => ({ mrRequests: docs.map((d) => ({ ...d.data, id: d.id })) }));
 
   const iso = () => now().toISOString();
   const task = (id) => {
@@ -217,7 +221,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
       return jobNumber;
     },
-    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '', setups = null, requestId = null }) {
+    async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '', setups = null, requestId = null, mr = null }) {
       runsQueue();
       const jn = normalizeJobNumber(jobNumber);
       // 0000 gathers unrelated odd jobs: machine times and history for it would mean nothing.
@@ -244,7 +248,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         estimateOverrideMin, excludeFromHistory: false,
         dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
         neededBy: neededBy || null, requestedBy: String(requestedBy || '').trim(),
-        ...(chosen ? { setups: chosen, setupsDone: 0 } : {}), ...(requestId ? { requestId } : {}),
+        ...(chosen ? { setups: chosen, setupsDone: 0 } : {}), ...(requestId ? { requestId } : {}), ...(mr ? { mr } : {}),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
       });
       return id;
@@ -539,6 +543,116 @@ export function createApp({ store, me, role, now = () => new Date() }) {
      * The admin and technicians can print tags; the TV can't. A run that repeats numbers already printed is only
      * recorded with replace: true (replacing lost or damaged tags) and is marked as a reprint.
      */
+    // ---- Tag photos (MR requests, see core/mrRequests.js) ----
+    /**
+     * Save what was read from one tag photo. A second photo of a tag that already has a request adds the photo and
+     * fills only the fields that were still empty. Then the request settles: an extra bag joins its parent, a clean
+     * reading goes to Unassigned, anything else waits for a person. Returns {id, status, taskIds}.
+     */
+    async saveTagReading({ qr = null, photo, reading }) {
+      runsQueue();
+      const r = cleanReading(reading);
+      const mr = qr || r.printedMr || null;
+      const id = requestDocId(mr, store.newId('mrRequests'));
+      const pic = { path: photo, at: iso(), by: me.userId, qr: Boolean(qr) };
+      const cur = state.mrRequests.find((x) => x.id === id);
+      if (cur) {
+        const fill = Object.fromEntries(TAG_FIELDS.filter((k) => !(cur.fields || {})[k] && r.fields[k]).map((k) => [k, r.fields[k]]));
+        await store.updateDoc(`mrRequests/${id}`, { photos: [...(cur.photos || []), pic], ...(Object.keys(fill).length ? { fields: fill } : {}) });
+      } else {
+        await store.setDoc(`mrRequests/${id}`, {
+          mr, photos: [pic], fields: r.fields, unsure: r.unsure, note: r.note, notTag: r.notTag,
+          mrFrom: qr ? 'qr' : mr ? 'printed' : null, readAt: iso(), readBy: me.userId, status: 'check', taskIds: [],
+        });
+      }
+      return app.settleMrRequest(id);
+    },
+    /**
+     * Move a request on when it can go by itself: an extra bag whose parent request is in joins it; a clean reading
+     * becomes an Unassigned task. Extra bags that were waiting for this request join it now too.
+     */
+    async settleMrRequest(id, { auto = true } = {}) {
+      const req = state.mrRequests.find((x) => x.id === id);
+      if (!req) throw err('mr-missing');
+      let status = req.status;
+      let taskIds = req.taskIds || [];
+      if (status === 'check') {
+        const parent = req.fields && req.fields.parentMr && state.mrRequests.find((x) => x.mr === req.fields.parentMr && x.id !== id && x.status !== 'dismissed');
+        if (parent) {
+          await store.updateDoc(`mrRequests/${id}`, { status: 'extra', parent: parent.mr, settledAt: iso() });
+          status = 'extra';
+        } else if (auto && !autoProblems(req, state).length) {
+          taskIds = [await app.addTask(taskFrom(req, state))];
+          await store.updateDoc(`mrRequests/${id}`, { status: 'added', taskIds, addedAt: iso(), addedBy: me.userId, auto: true });
+          status = 'added';
+        }
+      }
+      if (req.mr && status !== 'dismissed') {
+        for (const x of state.mrRequests.filter((y) => y.status === 'check' && y.fields && y.fields.parentMr === req.mr && y.id !== id)) {
+          await store.updateDoc(`mrRequests/${x.id}`, { status: 'extra', parent: req.mr, settledAt: iso() });
+        }
+      }
+      return { id, status, taskIds };
+    },
+    /** A person corrects what was read. Fields they changed are no longer "not sure". */
+    async updateMrRequest(id, fields) {
+      runsQueue();
+      const req = state.mrRequests.find((x) => x.id === id);
+      if (!req) throw err('mr-missing');
+      const clean = {};
+      for (const [k, v] of Object.entries(fields || {})) {
+        if (!TAG_FIELDS.includes(k)) throw err('bad-field');
+        let s = String(v ?? '').replace(/\s+/g, ' ').trim();
+        if (k === 'shots' || k === 'parts') s = countText(s);
+        if (k === 'parentMr') { const n = parseMrId(s); s = n ? mrId(n) : ''; }
+        clean[k] = s;
+      }
+      if (clean.parentMr && clean.parentMr === req.mr) throw err('own-parent');
+      const changed = Object.keys(clean).filter((k) => clean[k] !== ((req.fields || {})[k] || ''));
+      if (!changed.length) return;
+      await store.updateDoc(`mrRequests/${id}`, { fields: clean, unsure: (req.unsure || []).filter((k) => !changed.includes(k)), editedAt: iso(), editedBy: me.userId });
+    },
+    /** The tag's number, typed by a person when the photo didn't show it. Moves the request to its MR-000123 id. */
+    async setMrNumber(id, text) {
+      runsQueue();
+      const req = state.mrRequests.find((x) => x.id === id);
+      if (!req) throw err('mr-missing');
+      const n = parseMrId(text);
+      if (!n) throw err('bad-mr');
+      const mr = mrId(n);
+      if (state.mrRequests.some((x) => x.id === mr)) throw err('mr-exists');
+      const { id: _drop, ...data } = req;
+      await store.setDoc(`mrRequests/${mr}`, { ...data, mr, mrFrom: 'typed' });
+      await store.deleteDoc(`mrRequests/${id}`);
+      return mr;
+    },
+    /** After Add task from a request: link the new task(s) to it. */
+    async markMrAdded(id, taskIds) {
+      runsQueue();
+      if (!state.mrRequests.some((x) => x.id === id)) throw err('mr-missing');
+      await store.updateDoc(`mrRequests/${id}`, { status: 'added', taskIds, addedAt: iso(), addedBy: me.userId });
+    },
+    /** An extra bag of another request (the person checking it says which). */
+    async markMrExtra(id, parentText) {
+      runsQueue();
+      const n = parseMrId(parentText);
+      if (!n) throw err('bad-mr');
+      const req = state.mrRequests.find((x) => x.id === id);
+      if (!req) throw err('mr-missing');
+      if (req.mr === mrId(n)) throw err('own-parent');
+      await store.updateDoc(`mrRequests/${id}`, { fields: { parentMr: mrId(n) }, unsure: (req.unsure || []).filter((k) => k !== 'parentMr') });
+      return app.settleMrRequest(id, { auto: false });
+    },
+    async dismissMrRequest(id, note = '') {
+      runsQueue();
+      if (!state.mrRequests.some((x) => x.id === id)) throw err('mr-missing');
+      await store.updateDoc(`mrRequests/${id}`, { status: 'dismissed', dismissedAt: iso(), dismissedBy: me.userId, dismissNote: String(note || '').trim() });
+    },
+    async reopenMrRequest(id) {
+      runsQueue();
+      if (!state.mrRequests.some((x) => x.id === id)) throw err('mr-missing');
+      await store.updateDoc(`mrRequests/${id}`, { status: 'check', parent: null, dismissedAt: null, dismissedBy: null });
+    },
     async recordMrBatch({ from, sheets, replace = false }) {
       if (role !== 'admin' && role !== 'team') throw err('not-allowed');
       requirePerson();
@@ -584,6 +698,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // MR tag print runs are added back but never removed: a run printed after the backup is still on tags in the lab,
       // so its numbers must not be handed out again.
       for (const { id, ...b } of snap.mrBatches || []) if (!s.mrBatches.some((x) => x.id === id)) await store.setDoc(`mrBatches/${id}`, b);
+      // Tag photo requests likewise: the backup's come back, newer ones stay (their parts are in the lab).
+      for (const { id, ...r } of snap.mrRequests || []) if (!s.mrRequests.some((x) => x.id === id)) await store.setDoc(`mrRequests/${id}`, r);
       // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:
       // keep the current ones (otherwise the header would say no backup has run yet).
       const cur = state.settings || {};
