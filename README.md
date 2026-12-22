@@ -347,8 +347,8 @@ People who drop off parts fill in a **measurement request (MR) tag** and attach 
 in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, and not in the admin's Team view preview).
 
 - **The tag** (100 × 80 mm, 6 on an A4 sheet, with cut lines and crop marks): its own number (`MR-000123`) as text
-  and as a QR code, Job number, # of shots / # of parts, Requester, Due date (1.7.1), Date run, Date dropped off, Reason
-  (three lines to describe it, four on tags printed before 1.7.1; no tick boxes, on purpose), a punch-hole mark, and a small **Parent MR (lab use)** box under the
+  and as a QR code, Job number, # of shots / # of parts, Requester, Due date (1.7.2), Date run, Date dropped off, Reason
+  (three lines to describe it, four on tags printed before 1.7.2; no tick boxes, on purpose), a punch-hole mark, and a small **Parent MR (lab use)** box under the
   number: `MR-` and six digit boxes. The requester fills in one tag; for extra bags of the same request the lab adds
   tags and writes the first tag's number there, so the extra bags point back to one request.
 - **Printing:** choose the first number (it starts at the next number never printed, on any PC) and 1–20 sheets, then
@@ -677,7 +677,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, and 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, and 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).
