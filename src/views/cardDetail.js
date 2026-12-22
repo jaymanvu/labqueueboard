@@ -2,7 +2,7 @@ import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { unsafeStatic, html as staticHtml } from 'lit-html/static.js';
 import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, STATUSES, STATUS_LABEL, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
-import { itemJobInfo, kindOf, machinesFor, KIND_LABEL } from '../core/jobs.js';
+import { itemJobInfo, kindOf, machinesFor, KIND_LABEL, setupChoices } from '../core/jobs.js';
 import { canEditField, canSetProgress, canRunQueue, canDeleteTask, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone, orderQueue } from '../core/tasks.js';
 import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
@@ -433,15 +433,31 @@ export function cardDetail(ctx) {
   // an empty description they can't change is left out, so Comments aren't pushed below the fold (C2B6). ----
   const teamOrder = !isLead;
   // Setups and the other cards of the same request (1.6.0).
+  // Which setups a waiting card has (1.9.0): a tag photo adds them all, so the ones not needed are unticked here.
+  const setupsEditor = (choices) => {
+    const on = c.setupsEdit;
+    const ids = choices.filter((x) => on.has(x.id)).map((x) => x.id);
+    return html`<div class="setups-pick" data-setups-edit>
+      <span class="status-note">Untick the ones not needed this time.</span>
+      <div class="pick-group">${choices.map((x) => html`<label class="check"><input type="checkbox" data-edit-setup=${x.id} .checked=${on.has(x.id)}
+        @change=${(e) => { if (e.target.checked) on.add(x.id); else on.delete(x.id); draw(); }}>
+        ${x.name}<span class="status-note"> · ${fmtMinutes(setupsMinutes([x], Number(t.parts) || 0))}</span></label>`)}</div>
+      ${ids.length ? nothing : html`<p class="form-error" data-setups-none>Keep at least one. If none are needed, delete this card instead.</p>`}
+      <div class="controls"><button class="btn small primary" data-save-setups ?disabled=${!ids.length} @click=${() => { c.setupsEdit = null; run(app.setSetups(t.id, ids)); }}>Save</button>
+        <button class="btn small" data-cancel-setups @click=${() => { c.setupsEdit = null; draw(); }}>Cancel</button></div></div>`;
+  };
   const setupsBlock = () => {
     if (!hasSetups(t) && !t.requestId) return nothing;
     const doneN = hasSetups(t) ? Math.min(Number(t.setupsDone) || 0, t.setups.length) : 0;
     const sib = requestSiblings(state, t);
+    const choices = hasSetups(t) ? setupChoices(t, state.jobs.get(t.jobNumber)) : [];
+    const mayPick = choices.length > 1 && t.status === 'waiting' && !doneN && !done.done && can('parts');
     const machinesDone = [t, ...sib].filter((x) => isDone(x, state.completions).done).length;
     return html`<section class="block detail-block" data-setups-block>
-      ${hasSetups(t) ? html`<div class="bh"><h3>Setups · ${doneN} of ${t.setups.length} done</h3></div>
-        <ol class="setup-list" data-setup-list>${t.setups.map((x, i) => html`<li class=${i < doneN || done.done ? 'done' : i === doneN ? 'next' : ''} data-setup=${x.id}>
-          ${i + 1}. ${x.name}<span class="status-note"> · ${fmtMinutes(setupsMinutes([x], Number(t.parts) || 0))}${i === doneN && !done.done ? ' · next' : ''}</span></li>`)}</ol>` : nothing}
+      ${hasSetups(t) ? html`<div class="bh panel-head"><h3>Setups · ${doneN} of ${t.setups.length} done</h3>
+          ${mayPick && !c.setupsEdit ? html`<button class="link small-link" data-change-setups @click=${() => { c.setupsEdit = new Set(t.setups.map((x) => x.id)); draw(); }}>${ico('edit', 14)} Change</button>` : nothing}</div>
+        ${mayPick && c.setupsEdit ? setupsEditor(choices) : html`<ol class="setup-list" data-setup-list>${t.setups.map((x, i) => html`<li class=${i < doneN || done.done ? 'done' : i === doneN ? 'next' : ''} data-setup=${x.id}>
+          ${i + 1}. ${x.name}<span class="status-note"> · ${fmtMinutes(setupsMinutes([x], Number(t.parts) || 0))}${i === doneN && !done.done ? ' · next' : ''}</span></li>`)}</ol>`}` : nothing}
       ${sib.length ? html`<div class="request-line" data-request>Same request on ${sib.length + 1} machines · ${machinesDone} of ${sib.length + 1} done:
         ${sib.map((x) => html` <button class="link-btn" data-open-sibling=${x.id} @click=${() => { ui.card = { id: x.id }; draw(); }}>${x.machine === UNASSIGNED ? cardPlace(x) : `${x.machine} (${isDone(x, state.completions).done ? 'done' : statusLabel(x)})`}</button>`)}</div>` : nothing}
     </section>`;

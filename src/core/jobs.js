@@ -138,3 +138,25 @@ export function jobSetups(job, machine) {
   const g = setupsGroup(machine);
   return g && job && job.setups && Array.isArray(job.setups[g]) ? job.setups[g] : [];
 }
+
+const listed = (job, g) => (job && job.setups && Array.isArray(job.setups[g]) ? job.setups[g] : []);
+
+/** True when a job lists setups for at least one kind of machine (1.6.0). */
+export const jobHasSetups = (job) => Object.keys(KIND_MACHINES).some((g) => listed(job, g).length > 0);
+
+/**
+ * The Unassigned cards for a job with setups (app.addRequest's `cards`), one per kind of machine that lists any, with
+ * every setup on it: what a clean tag photo makes (1.9.0). [] for a job without setups.
+ */
+export const setupCards = (job) => Object.keys(KIND_MACHINES).filter((g) => listed(job, g).length)
+  .map((g) => ({ machine: UNASSIGNED, kind: g, setups: listed(job, g).map((x) => x.id) }));
+
+/**
+ * The setups a card can have (1.9.0): its job's, in the job's order, then any of its own the job no longer lists. One
+ * already on the card keeps the times it was added with.
+ */
+export function setupChoices(task, job) {
+  const own = task.setups || [];
+  const all = listed(job, kindOf(task));
+  return [...all.map((x) => own.find((o) => o.id === x.id) || x), ...own.filter((o) => !all.some((x) => x.id === o.id))];
+}

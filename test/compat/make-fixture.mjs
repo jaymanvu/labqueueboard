@@ -74,6 +74,7 @@ const v17 = has(A, 'saveTagReading');   // 1.7: requests read from tag photos
 const v18 = v16 && Boolean((await imp('src/core/jobs.js')).kindOf); // 1.8: setups waiting in Unassigned
 // 1.7.2: several tags in one photo (where, close-ups, paired numbers) and a Due date on the tag (Needed by)
 const v172 = v17 && (await imp('src/core/mrRequests.js')).TAG_FIELDS.includes('dueDate');
+const v19 = v18 && has(A, 'setSetups'); // 1.9: a clean tag of a job with setups makes its linked cards
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -167,6 +168,11 @@ if (v172) {
   later(1); await A.saveTagReading({ qr: 'MR-000011', photo, crop: 'photos/2026-12-02-bulk-MR-000011.jpg', where: 'top left', tagsInPhoto: 3, reading: r({ dueDate: '2026/12/18', dueDateIso: '2026-12-18' }) });
   later(1); await A.saveTagReading({ qr: 'MR-000012', photo, crop: 'photos/2026-12-02-bulk-MR-000012.jpg', where: 'top right', tagsInPhoto: 3, reading: r({ dueDate: '12/11' }) });
   later(1); await A.saveTagReading({ qr: 'MR-000013', mrFrom: 'paired', photo, crop: 'photos/2026-12-02-bulk-MR-000013.jpg', where: 'bottom', tagsInPhoto: 3, reading: r({ mrNumber: 'MR-000018' }) });
+}
+if (v19) {
+  const r = { mrNumber: null, jobNumber: '6100', shots: null, parts: '5', requester: 'Sam', dueDate: null, dueDateIso: null, dateRun: '21 Dec', dateDroppedOff: '22 Dec', reason: 'First article', parentMr: null, unsure: [], note: null };
+  later(1); const two = await A.saveTagReading({ qr: 'MR-000021', photo: 'photos/2026-12-03-tag.jpg', reading: r });
+  later(1); await A.setSetups(two.taskIds[1], ['c1']);
 }
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');

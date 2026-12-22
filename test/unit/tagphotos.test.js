@@ -355,3 +355,48 @@ test('due date: an unambiguous date becomes Needed by; an ambiguous one waits fo
   await app.updateMrRequest('MR-000501', { neededBy: 'soon' });
   assert.equal(app.state.mrRequests.find((r) => r.id === 'MR-000501').fields.neededBy, '', 'not a date: cleared');
 });
+
+const housing = { jobNumber: '6100', partName: 'Housing', cavities: 1, partsPerShot: 1, cmm: { minPerPart: 10, setupMin: 25 }, atos: { minPerPart: 3, setupMin: 5 },
+  setups: { cmm: [{ id: 'c1', name: 'Top', minPerPart: 6, setupMin: 15 }, { id: 'c2', name: 'Side', minPerPart: 4, setupMin: 10 }], atos: [{ id: 'a1', name: 'Front', minPerPart: 3, setupMin: 5 }] } };
+
+test('a clean reading of a job with setups makes its Atos and CMM cards, linked, with every setup (1.9.0)', async () => {
+  const { app } = await setup();
+  await app.saveJob(housing);
+  const r = await app.saveTagReading({ qr: 'MR-000061', photo: 'photos/a.jpg', reading: reading({ jobNumber: '6100', dueDate: '2026/12/30', dueDateIso: '2026-12-30' }) });
+  assert.equal(r.status, 'added');
+  const cards = r.taskIds.map((id) => app.state.tasks.find((t) => t.id === id));
+  assert.deepEqual(cards.map((t) => [t.machine, t.machineKind, t.setups.map((x) => x.id), t.mr, t.parts, t.neededBy]), [
+    [UNASSIGNED, 'atos', ['a1'], 'MR-000061', 8, '2026-12-30'], [UNASSIGNED, 'cmm', ['c1', 'c2'], 'MR-000061', 8, '2026-12-30']]);
+  assert.ok(cards[0].requestId && cards[0].requestId === cards[1].requestId);
+  assert.deepEqual(app.state.mrRequests.find((x) => x.id === 'MR-000061').taskIds, r.taskIds);
+  // A second photo of the tag makes no more cards.
+  await app.saveTagReading({ qr: 'MR-000061', photo: 'photos/b.jpg', reading: reading({ jobNumber: '6100' }) });
+  assert.equal(app.state.tasks.length, 2);
+  // Setups on one kind of machine only: one card, not linked to anything.
+  await app.saveJob({ ...housing, jobNumber: '6200', setups: { cmm: housing.setups.cmm } });
+  const one = await app.saveTagReading({ qr: 'MR-000062', photo: 'photos/c.jpg', reading: reading({ jobNumber: '6200' }) });
+  assert.equal(one.taskIds.length, 1);
+  const t = app.state.tasks.find((x) => x.id === one.taskIds[0]);
+  assert.deepEqual([t.machineKind, t.requestId], ['cmm', undefined]);
+});
+
+test('setSetups: a waiting card\'s setups can be changed until work starts; at least one stays (1.9.0)', async () => {
+  const { app } = await setup();
+  await app.saveJob(housing);
+  const [, id] = (await app.saveTagReading({ qr: 'MR-000061', photo: 'photos/a.jpg', reading: reading({ jobNumber: '6100' }) })).taskIds;
+  const ids = () => app.state.tasks.find((t) => t.id === id).setups.map((x) => x.id);
+  await app.setSetups(id, ['c2']);
+  assert.deepEqual(ids(), ['c2']);
+  await app.setSetups(id, ['c2', 'c1']);
+  assert.deepEqual(ids(), ['c1', 'c2'], 'in the job\'s order');
+  await assert.rejects(app.setSetups(id, []), /bad-setups/);
+  await assert.rejects(app.setSetups(id, ['a1']), /bad-setups/, 'the other kind of machine\'s');
+  // A setup the job no longer lists stays on the card; one kept keeps the times it was added with.
+  await app.updateJob('6100', { setups: { cmm: [{ id: 'c1', name: 'Top', minPerPart: 99, setupMin: 15 }] } });
+  await app.setSetups(id, ['c1', 'c2']);
+  assert.deepEqual(app.state.tasks.find((t) => t.id === id).setups.map((x) => [x.id, x.minPerPart]), [['c1', 6], ['c2', 4]]);
+  await app.setMachine(id, 'CMM');
+  await app.setSetups(id, ['c1']);
+  await app.setStatus(id, 'in_progress');
+  await assert.rejects(app.setSetups(id, ['c2']), /setups-started/);
+});
