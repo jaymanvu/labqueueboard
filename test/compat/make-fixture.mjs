@@ -71,6 +71,8 @@ const v13 = has(A, 'recordMrBatch');  // 1.3: MR tag print runs
 const v15 = Boolean(consts.UNASSIGNED); // 1.5: tasks with no machine yet (Unassigned)
 const v16 = has(A, 'addRequest');       // 1.6: jobs with several setups; one request, one card per machine
 const v17 = has(A, 'saveTagReading');   // 1.7: requests read from tag photos
+// 1.7.2: several tags in one photo (where, close-ups, paired numbers) and a Due date on the tag (Needed by)
+const v172 = v17 && (await imp('src/core/mrRequests.js')).TAG_FIELDS.includes('dueDate');
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -155,6 +157,15 @@ if (v17) {
   const notTag = await A.saveTagReading({ qr: null, photo: 'photos/2026-12-01-tag4.jpg', reading: r({ notTag: true }) });
   await A.dismissMrRequest(notTag.id, 'Photo of a TSO label');
 }
+if (v172) {
+  // One photo of three tags (bulk): a clean one with a clear due date (to Unassigned, Needed by set), one with a date
+  // that could be two days (waits), and one whose number was paired with the only QR code left (waits).
+  const r = (o = {}) => ({ mrNumber: null, jobNumber: '2238', shots: '2', parts: null, requester: 'Sam', dueDate: null, dueDateIso: null, dateRun: '20 Dec', dateDroppedOff: '21 Dec', reason: 'Re-check after the tool change', parentMr: null, unsure: [], note: null, ...o });
+  const photo = 'photos/2026-12-02-bulk.jpg';
+  later(1); await A.saveTagReading({ qr: 'MR-000011', photo, crop: 'photos/2026-12-02-bulk-MR-000011.jpg', where: 'top left', tagsInPhoto: 3, reading: r({ dueDate: '2026/12/18', dueDateIso: '2026-12-18' }) });
+  later(1); await A.saveTagReading({ qr: 'MR-000012', photo, crop: 'photos/2026-12-02-bulk-MR-000012.jpg', where: 'top right', tagsInPhoto: 3, reading: r({ dueDate: '12/11' }) });
+  later(1); await A.saveTagReading({ qr: 'MR-000013', mrFrom: 'paired', photo, crop: 'photos/2026-12-02-bulk-MR-000013.jpg', where: 'bottom', tagsInPhoto: 3, reading: r({ mrNumber: 'MR-000018' }) });
+}
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
 await tab.app.addComment(atosC, 'Started the second half.');
@@ -201,6 +212,7 @@ const shown = {
   history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
   hasAdminPin: Boolean(s.settings.adminPin),
   ...(v17 ? { mrRequests: (s.mrRequests || []).map((x) => ({ mr: x.mr || null, status: x.status, parent: x.parent || null, parts: (x.fields && x.fields.parts) || '', tasks: (x.taskIds || []).length })).sort((a, b) => (String(a.mr) < String(b.mr) ? -1 : 1)) } : {}),
+  ...(v172 ? { mrPhotos: (s.mrRequests || []).filter((x) => x.photos && x.photos.some((p) => p.tags)).map((x) => ({ mr: x.mr, status: x.status, mrFrom: x.mrFrom, where: x.photos[0].where || null, tags: x.photos[0].tags || 1, crop: Boolean(x.photos[0].crop), dueDate: x.fields.dueDate || '', neededBy: x.fields.neededBy || '', taskNeededBy: ((s.tasks.find((t) => (x.taskIds || []).includes(t.id)) || {}).neededBy) || null })).sort((a, b) => (a.mr < b.mr ? -1 : 1)) } : {}),
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };

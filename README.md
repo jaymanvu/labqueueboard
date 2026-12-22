@@ -347,8 +347,8 @@ People who drop off parts fill in a **measurement request (MR) tag** and attach 
 in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, and not in the admin's Team view preview).
 
 - **The tag** (100 × 80 mm, 6 on an A4 sheet, with cut lines and crop marks): its own number (`MR-000123`) as text
-  and as a QR code, Job number, # of shots / # of parts, Requester, Date run, Date dropped off, Reason (four lines to
-  describe it; no tick boxes, on purpose), a punch-hole mark, and a small **Parent MR (lab use)** box under the
+  and as a QR code, Job number, # of shots / # of parts, Requester, Due date (1.7.2), Date run, Date dropped off, Reason
+  (three lines to describe it, four on tags printed before 1.7.2; no tick boxes, on purpose), a punch-hole mark, and a small **Parent MR (lab use)** box under the
   number: `MR-` and six digit boxes. The requester fills in one tag; for extra bags of the same request the lab adds
   tags and writes the first tag's number there, so the extra bags point back to one request.
 - **Printing:** choose the first number (it starts at the next number never printed, on any PC) and 1–20 sheets, then
@@ -370,24 +370,41 @@ in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, a
 Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.
 
 - **Getting photos in:** put them in the data folder's `inbox` folder (a phone or tablet syncing into it, or copying by
-  hand), or **Tag photos… → Add photos…** (copies the picked files in). JPEG, PNG and WebP are read; HEIC (iPhone)
-  and RAW are left in the inbox and named in the window (iPhone: Settings → Camera → Formats → Most Compatible).
+  hand): those are read as they come. Or, in **Tag photos…**: **Add photos…** (pick files), drag photos onto the
+  window from another one (File Explorer, the Photos app), or paste a copied picture with **Ctrl+V**. These wait in
+  **Ready to add** with a thumbnail and × until **Read** is pressed, in case the wrong file was picked or pasted;
+  then the page writes them to the inbox (as `.part`, then renamed) and they are read at once. A picture dragged from
+  a web page brings only its address, which the window says. JPEG, PNG and WebP are read; HEIC (iPhone) and RAW are
+  refused when added here, and left in the inbox and named in the window when put there (iPhone: Settings → Camera →
+  Formats → Most Compatible).
 - **Who reads them:** an admin PC with a Claude API key (**Settings → Tag photo reading**: Save and test, Remove).
   The key is this PC's own: stored encrypted with Windows' protection for the signed-in user (Electron
   `safeStorage`) in the PC's settings, never in the data folder, and never handed to the page (the main process
   makes the calls, `src/node/tagReader.js`). That PC checks the inbox every minute and right after photos are added;
   a lease (`locks/photo-inbox`) keeps it to one PC at a time. Team PCs see the counts and can check requests but don't
   read photos.
-- **How a photo is read:** on the PC, the QR code gives the exact MR number (`src/views/photoDecode.js`, jsQR, tried
-  at a few sizes; the photo is turned the right way up first), and a copy scaled to 1568 px goes to Claude
+- **Several tags in one photo** (bulk): lay them out flat, side by side, and take one photo; up to 12 tags are read.
+  Every QR code is found (the photo is searched whole and then in overlapping tiles, since the QR reader gets lost
+  when several codes are in view), and each QR code's corners give a straightened close-up of its tag (the QR code
+  sits at a fixed place on the tag). Claude gets the whole photo and each close-up, labelled with its QR number, and
+  returns one entry per tag; each becomes its own request, numbered from its own QR code (`pairTags` in
+  `src/app/photoImport.js`). A tag whose QR code wasn't found is still read from the whole photo (its number from
+  the printed text, so a person checks it); a QR code Claude gave no tag for still becomes a request to check. The
+  close-ups are kept in `photos/` beside the photo, and the window shows a tag's close-up first (**This tag** /
+  **Whole photo**) with "N tags in this photo · this one: lower tag".
+- **How a photo is read:** on the PC, the QR codes give the exact MR numbers (`src/views/photoDecode.js`, jsQR; the
+  photo is turned the right way up first), and a copy scaled to 1568 px goes to Claude, with the close-ups
   (`claude-opus-5-6`, structured JSON output, effort high, server-side fallback on a refusal). Claude copies the
   handwriting as written and lists the fields it isn't sure of; it never guesses missing values. A photo with no
   readable QR uses the printed number Claude read (marked for checking), or none. The photo then moves to `photos/`
   and the reading is saved. About one to two cents a photo. Anthropic keeps API requests for up to 30 days.
 - **What happens to a request** (`src/core/mrRequests.js`):
-  - **Clean reading → Unassigned by itself:** a known MR number, nothing unsure in job, shots/parts, reason or Parent
+  - **Clean reading → Unassigned by itself:** an MR number from the tag's own QR code (a number read only from the
+    printed text, or matched to the one QR code left over, waits for a person), nothing unsure in job, shots/parts, reason or Parent
     MR, the job already in the Job library, a parts count (# of parts, or # of shots × the job's parts per shot), a
-    reason, and no Parent MR. The task gets Requested by = Requester, the reason (a reason from the list when the
+    reason, no Parent MR, and a Due date that can mean only one day (or none). The task gets Needed by from the Due date
+    (Claude gives a calendar date only when the written one can't be read two ways, such as 12/11; otherwise a person
+    sets it), Requested by = Requester, the reason (a reason from the list when the
     words name one, else Other), the full reason and the dates in its description, and `mr: "MR-000123"`; its panel
     shows **MR tag** with **View tag photo**.
   - **Extra bag** (Parent MR written): joins its parent request and makes no task. If the parent hasn't come in yet,
@@ -400,9 +417,9 @@ Photos of filled-in MR tags become requests, and clean ones become tasks in **Un
   - A second photo of the same tag adds the photo and fills only fields that were still empty.
 - **Failures:** a photo Claude couldn't read (network, rate limit) stays in the inbox and is tried again after 1, 5,
   15 then 60 minutes; a refused key stops the run and the window says so. Nothing is ever made up.
-- **Stored** as `mrRequests/{MR-000123}` (or `photo-<id>` with no number): `{mr, mrFrom ('qr' | 'printed' | 'typed'),
-  photos: [{path, at, by, qr}], fields: {jobNumber, shots, parts, requester, dateRun, dateDroppedOff, reason,
-  parentMr}, unsure, note, notTag, status ('check' | 'added' | 'extra' | 'dismissed'), taskIds, parent, readAt,
+- **Stored** as `mrRequests/{MR-000123}` (or `photo-<id>` with no number): `{mr, mrFrom ('qr' | 'printed' | 'paired' |
+  'typed'), photos: [{path, at, by, qr, where, tags, crop}], fields: {jobNumber, shots, parts, requester, dateRun, dateDroppedOff, reason,
+  parentMr, dueDate (as written), neededBy (YYYY-MM-DD)}, unsure, note, notTag, status ('check' | 'added' | 'extra' | 'dismissed'), taskIds, parent, readAt,
   readBy, addedAt, addedBy, auto, …}`; tasks get an optional `mr`. New, optional documents and fields only. Daily
   backups include `mrRequests`; a restore adds the backup's requests back and never removes newer ones. The photos
   stay in `photos/` (not in the backups).
@@ -660,7 +677,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, and 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, and 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

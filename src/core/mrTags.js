@@ -116,11 +116,12 @@ export function tagHtml(n, { labLine = MR_LAB_LINE } = {}) {
 <div class="mt-f">Job number<i></i></div>
 <div class="mt-f"># of shots<i class="mt-s"></i><em>/</em># of parts<i class="mt-s"></i></div>
 <div class="mt-f">Requester<i></i></div>
+<div class="mt-f">Due date<i></i></div>
 </div>
 <div class="mt-bottom">
 <div class="mt-f">Date run<i></i>Date dropped off<i></i></div>
 <div class="mt-f" style="height:6.4mm">Reason <em>— describe what to measure and why</em></div>
-<div class="mt-lines"><i></i><i></i><i></i><i></i></div>
+<div class="mt-lines"><i></i><i></i><i></i></div>
 </div>
 </div>`;
 }

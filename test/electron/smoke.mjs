@@ -168,6 +168,9 @@ await step('Tag photos: the key stays in the main process; the bridge reads a ph
   mkdirSync(path.join(shared, 'inbox'), { recursive: true });
   writeFileSync(path.join(shared, 'inbox', 'IMG_1.jpg'), bytes);
   assert.equal(await a.win.evaluate(() => window.lab.fs.readBase64('inbox/IMG_1.jpg').then((r) => r.value ?? r)), bytes.toString('base64'));
+  // A dropped or pasted photo is written by the page through the bridge (as .part, then renamed).
+  await a.win.evaluate((b64) => window.lab.fs.writeBase64('inbox/x.jpg.part', b64).then(() => window.lab.fs.rename('inbox/x.jpg.part', 'inbox/x.jpg')), bytes.toString('base64'));
+  assert.deepEqual(readFileSync(path.join(shared, 'inbox', 'x.jpg')), bytes);
   if (st.canEncrypt) {
     assert.equal((await a.win.evaluate(() => window.lab.claude.setKey('sk-ant-api03-thisisnotarealkey000000000000'))).ok, true);
     assert.equal(JSON.stringify(await a.win.evaluate(() => window.lab.config.get())).includes('claudeKey'), false, 'the page never gets the key');

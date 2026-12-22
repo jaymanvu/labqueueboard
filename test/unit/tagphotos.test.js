@@ -4,7 +4,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { createApp } from '../../src/app/app.js';
 import { createMemoryAdapter } from '../../src/store/memory.js';
 import { createMemFs } from '../fakes/memFs.js';
-import { createPhotoImport } from '../../src/app/photoImport.js';
+import { createPhotoImport, pairTags } from '../../src/app/photoImport.js';
 import { buildSnapshot, parseSnapshot } from '../../src/core/backup.js';
 import { UNASSIGNED, OTHER_REASON } from '../../src/core/constants.js';
 import { cleanReading, autoProblems, reasonFrom, partsFrom, taskFrom, toCheck } from '../../src/core/mrRequests.js';
@@ -12,7 +12,7 @@ import { readTag, TAG_MODEL, TAG_SCHEMA } from '../../src/node/tagReader.js';
 
 const now = () => new Date('2026-12-02T09:00:00Z');
 const gear = { jobNumber: '2238', partName: 'Gear', cavities: 4, partsPerShot: 4, atos: { minPerPart: 3 }, cmm: { minPerPart: 12 } };
-const reading = (over = {}) => ({ notTag: false, mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP', parentMr: null, unsure: [], note: null, ...over });
+const reading = (over = {}) => ({ notTag: false, mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dueDate: null, dueDateIso: null, dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP', parentMr: null, unsure: [], note: null, ...over });
 
 async function setup(role = 'admin', userId = 'lead') {
   const store = createMemoryAdapter();
@@ -165,7 +165,7 @@ const PNG = btoa('fake image bytes');
 function inbox({ replies = [], decodeFails = [] } = {}) {
   const fs = createMemFs();
   const calls = [];
-  const readTag = async (o) => { calls.push(o); const r = replies.length ? replies.shift() : { ok: true, reading: reading() }; return r; };
+  const readTag = async (o) => { calls.push(o); const r = replies.length ? replies.shift() : { ok: true, reading: { tags: [reading({ mrNumber: 'MR-000200' })], note: null } }; return r; };
   const decode = async (b64, mime) => { if (decodeFails.includes(b64)) throw new Error('bad image'); return { qr: b64 === PNG ? 'MR-000200' : null, jpeg: `jpeg:${mime}` }; };
   return { fs, calls, readTag, decode };
 }
@@ -239,28 +239,35 @@ function fakeClient(...responses) {
 }
 const msg = (stop, textBody) => ({ model: TAG_MODEL, stop_reason: stop, content: textBody == null ? [] : [{ type: 'text', text: textBody }], usage: { input_tokens: 1600, output_tokens: 120 } });
 
-test('readTag: sends the image with the schema, fallbacks and high effort; parses the answer', async () => {
-  const c = fakeClient(msg('end_turn', JSON.stringify(reading({ mrNumber: 'MR-000001' }))));
-  const r = await readTag({ client: c, image: 'abc', mediaType: 'image/jpeg' });
+const answer = (...tags) => JSON.stringify({ tags, note: null });
+
+test('readTag: sends the whole photo and a labelled close-up per tag, with the schema, fallbacks and high effort', async () => {
+  const c = fakeClient(msg('end_turn', answer(reading({ mrNumber: 'MR-000001' }), reading({ mrNumber: 'MR-000002' }))));
+  const r = await readTag({ client: c, image: 'abc', mediaType: 'image/jpeg', crops: [{ mr: 'MR-000001', jpeg: 'c1' }, { mr: 'MR-000002', jpeg: 'c2' }] });
   assert.equal(r.ok, true);
-  assert.equal(r.reading.mrNumber, 'MR-000001');
+  assert.deepEqual(r.reading.tags.map((x) => x.mrNumber), ['MR-000001', 'MR-000002']);
+  const parts = c.sent[0].messages[0].content;
+  assert.deepEqual(parts.map((p) => (p.type === 'image' ? `img:${p.source.data}` : p.text)), [
+    'The whole photo:', 'img:abc', 'Close-up of the tag whose QR code reads MR-000001:', 'img:c1',
+    'Close-up of the tag whose QR code reads MR-000002:', 'img:c2', 'Read every tag in the photo (2 found by their QR codes).',
+  ]);
   const body = c.sent[0];
   assert.equal(body.model, 'claude-opus-5-6');
   assert.deepEqual(body.betas, ['server-side-fallback-2026-07-01']);
   assert.equal(body.fallbacks, 'default');
   assert.equal(body.output_config.effort, 'high');
   assert.deepEqual(body.output_config.format, { type: 'json_schema', schema: TAG_SCHEMA });
-  assert.equal(body.messages[0].content[0].source.data, 'abc');
   assert.equal(body.thinking, undefined, 'thinking is left to the model (always on for this model)');
 });
 
 test('readTag: a schema failure is sent once more; refusals, cut-off and bad JSON are reported, not guessed', async () => {
-  const c = fakeClient(msg('schema_enforcement_failed', null), msg('end_turn', JSON.stringify(reading())));
+  const c = fakeClient(msg('schema_enforcement_failed', null), msg('end_turn', answer(reading())));
   assert.equal((await readTag({ client: c, image: 'x' })).ok, true);
   assert.equal(c.sent.length, 2);
   assert.equal((await readTag({ client: fakeClient(msg('refusal', null)), image: 'x' })).code, 'refused');
   assert.equal((await readTag({ client: fakeClient(msg('max_tokens', '{"a":')), image: 'x' })).code, 'unreadable');
   assert.equal((await readTag({ client: fakeClient(msg('end_turn', 'not json')), image: 'x' })).code, 'unreadable');
+  assert.equal((await readTag({ client: fakeClient(msg('end_turn', JSON.stringify(reading()))), image: 'x' })).code, 'unreadable', 'an answer without tags');
 });
 
 test('readTag: SDK errors become plain words', async () => {
@@ -270,4 +277,81 @@ test('readTag: SDK errors become plain words', async () => {
   const r = await readTag({ client: fakeClient(auth), image: 'x' });
   assert.equal(r.code, 'auth');
   assert.match(r.message, /Settings → Tag photo reading/);
+});
+
+// ---- Several tags in one photo ----
+test('pairTags: each tag gets the QR code with its printed number; a lone leftover pair is matched and marked', () => {
+  const qrs = [{ mr: 'MR-000002' }, { mr: 'MR-000008' }];
+  const two = pairTags({ tags: [reading({ mrNumber: 'MR-000008', where: 'upper tag' }), reading({ mrNumber: 'MR-000002', where: 'lower tag' })], note: 'Two tags.' }, qrs);
+  assert.deepEqual(two.map((x) => [x.qr, x.where, x.tagsInPhoto, x.mrFrom]), [['MR-000008', 'upper tag', 2, undefined], ['MR-000002', 'lower tag', 2, undefined]]);
+  // Claude misread one number: the one tag and one QR code left over are paired, and a person checks it.
+  const mis = pairTags({ tags: [reading({ mrNumber: 'MR-000002' }), reading({ mrNumber: 'MR-000003' })], note: null }, qrs);
+  assert.deepEqual(mis.map((x) => [x.qr, x.mrFrom]), [['MR-000002', undefined], ['MR-000008', 'paired']]);
+  assert.match(mis[1].reading.note, /only QR code left .*MR-000008.*Claude read MR-000003/);
+  // A QR code Claude gave no tag for still becomes a request to check.
+  const missed = pairTags({ tags: [reading({ mrNumber: 'MR-000002' })], note: null }, [...qrs, { mr: 'MR-000009' }]);
+  assert.deepEqual(missed.map((x) => x.qr), ['MR-000002', 'MR-000008', 'MR-000009']);
+  assert.match(missed[2].reading.note, /didn't read the tag/);
+  // Nothing at all: one "not a tag" request.
+  assert.deepEqual(pairTags({ tags: [], note: 'A TSO label.' }, []).map((x) => x.reading.notTag), [true]);
+});
+
+test('inbox: one photo of three tags becomes three requests sharing the photo; an extra bag in it joins its parent', async () => {
+  const { app } = await setup();
+  const fs = createMemFs();
+  fs._putBase64('inbox/bulk.jpg', PNG, 0);
+  const calls = [];
+  const imp = createPhotoImport({
+    app, fs, lease: async () => true, now,
+    decode: async () => ({ jpeg: 'whole', qrs: ['MR-000301', 'MR-000302', 'MR-000303'].map((mr) => ({ mr, crop: `crop-${mr}` })) }),
+    readTag: async (o) => {
+      calls.push(o);
+      return { ok: true, reading: { note: null, tags: [
+        reading({ mrNumber: 'MR-000301', where: 'top left' }),
+        reading({ mrNumber: 'MR-000302', where: 'top right', jobNumber: null, parts: null, reason: null, requester: null, parentMr: '301' }),
+        reading({ mrNumber: 'MR-000303', where: 'bottom', jobNumber: '9999' }),
+      ] } };
+    },
+  });
+  await imp.runOnce();
+  assert.equal(calls.length, 1, 'one call for the whole photo');
+  assert.deepEqual(calls[0].crops.map((c) => c.mr), ['MR-000301', 'MR-000302', 'MR-000303']);
+  const by = Object.fromEntries(app.state.mrRequests.map((r) => [r.id, r]));
+  assert.deepEqual([by['MR-000301'].status, by['MR-000302'].status, by['MR-000302'].parent, by['MR-000303'].status], ['added', 'extra', 'MR-000301', 'check']);
+  assert.equal(new Set(Object.values(by).map((r) => r.photos[0].path)).size, 1, 'they share the photo');
+  assert.deepEqual([by['MR-000301'].photos[0].where, by['MR-000301'].photos[0].tags], ['top left', 3]);
+  assert.equal(by['MR-000301'].mrFrom, 'qr');
+  // Each tag's close-up is kept beside the photo.
+  assert.match(by['MR-000302'].photos[0].crop, /^photos\/.*bulk-MR-000302\.jpg$/);
+  assert.equal(await fs.readBase64(by['MR-000302'].photos[0].crop), 'crop-MR-000302');
+});
+
+test('a number read only from the printed text, or paired, waits for a person', async () => {
+  const { app } = await setup();
+  assert.equal((await app.saveTagReading({ qr: null, photo: 'p/1.jpg', reading: reading({ mrNumber: 'MR-000400' }) })).status, 'check');
+  assert.match(autoProblems(app.state.mrRequests[0], app.state).join(' '), /printed text/);
+  assert.equal((await app.saveTagReading({ qr: 'MR-000401', mrFrom: 'paired', photo: 'p/2.jpg', reading: reading() })).status, 'check');
+});
+
+test('due date: an unambiguous date becomes Needed by; an ambiguous one waits for a person to set it', async () => {
+  const { app } = await setup();
+  const clean = cleanReading(reading({ dueDate: '2026/12/30', dueDateIso: '2026-12-30' }));
+  assert.deepEqual([clean.fields.dueDate, clean.fields.neededBy], ['2026/12/30', '2026-12-30']);
+  assert.equal(cleanReading(reading({ dueDate: '12/11', dueDateIso: null })).fields.neededBy, '');
+  assert.equal(cleanReading(reading({ dueDate: null, dueDateIso: '2026-12-30' })).fields.neededBy, '', 'no date without a written one');
+  assert.equal(cleanReading(reading({ dueDate: 'Feb 30', dueDateIso: '2026-02-30' })).fields.neededBy, '', 'not a real day');
+  // Clean, with a due date: the task's Needed by is set.
+  const a = await app.saveTagReading({ qr: 'MR-000500', photo: 'p/1.jpg', reading: reading({ dueDate: '30 Dec 2026', dueDateIso: '2026-12-30' }) });
+  assert.equal(a.status, 'added');
+  const task = app.state.tasks.find((t) => t.id === a.taskIds[0]);
+  assert.equal(task.neededBy, '2026-12-30');
+  assert.match(task.description, /Due date: 30 Dec 2026/);
+  // Ambiguous: waits; setting Needed by clears the problem.
+  const b = await app.saveTagReading({ qr: 'MR-000501', photo: 'p/2.jpg', reading: reading({ dueDate: '12/11', dueDateIso: null }) });
+  assert.equal(b.status, 'check');
+  assert.match(autoProblems(app.state.mrRequests.find((r) => r.id === 'MR-000501'), app.state).join(' '), /could mean more than one day/);
+  await app.updateMrRequest('MR-000501', { neededBy: '2026-11-12' });
+  assert.deepEqual(autoProblems(app.state.mrRequests.find((r) => r.id === 'MR-000501'), app.state), []);
+  await app.updateMrRequest('MR-000501', { neededBy: 'soon' });
+  assert.equal(app.state.mrRequests.find((r) => r.id === 'MR-000501').fields.neededBy, '', 'not a date: cleared');
 });
