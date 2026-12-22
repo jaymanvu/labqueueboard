@@ -3,7 +3,7 @@
 // pop-up notifications.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const OPS = ['ready', 'readText', 'readBase64', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive'];
+const OPS = ['ready', 'readText', 'readBase64', 'writeBase64', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive'];
 // Results, not thrown errors: the bridge would drop an error's code (e.g. ENOENT). src/main.js
 // turns {ok: false, code, message} back into an error with its code.
 const call = (op, ...args) => ipcRenderer.invoke('fs', op, ...args);

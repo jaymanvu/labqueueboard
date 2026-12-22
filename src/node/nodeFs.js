@@ -51,6 +51,13 @@ export function createNodeFsWith(path, root) {
       if (st.size > 30 * 1024 * 1024) throw Object.assign(new Error('File too large'), { code: 'EFBIG' });
       return (await fsp.readFile(f)).toString('base64');
     },
+    /** Write a binary file (a tag's close-up) from base64, up to 10 MB. */
+    async writeBase64(rel, b64) {
+      const f = resolve(rel); await ensureRoot();
+      const buf = Buffer.from(String(b64), 'base64');
+      if (buf.length > 10 * 1024 * 1024) throw Object.assign(new Error('File too large'), { code: 'EFBIG' });
+      await withParent(f); await fsp.writeFile(f, buf);
+    },
     async mkdirp(rel) { const f = resolve(rel); await ensureRoot(); await fsp.mkdir(f, { recursive: true }); },
     async remove(rel) { const f = resolve(rel); await ensureRoot(); await fsp.rm(f, { force: false }); },
     /** Remove an empty folder (fails if anything is still in it). */

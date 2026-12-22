@@ -67,7 +67,10 @@ export function tagPhotosDialog(ctx) {
   };
 
   // The photo, read from the data folder once and kept while the window is open.
-  const path = req && req.photos && req.photos.length ? req.photos[req.photos.length - 1].path : null;
+  const pic = req && req.photos && req.photos.length ? req.photos[req.photos.length - 1] : null;
+  // A tag from a photo of several shows its own close-up first; "Whole photo" switches.
+  const showWhole = Boolean(f.whole) || !(pic && pic.crop);
+  const path = pic ? (showWhole ? pic.path : pic.crop) : null;
   if (path && f.img[path] === undefined && ctx.photos && ctx.photos.read) {
     f.img[path] = null;
     ctx.photos.read(path).then((r) => { f.img[path] = r ? `data:${r.mime};base64,${r.b64}` : false; draw(); });
@@ -86,6 +89,7 @@ export function tagPhotosDialog(ctx) {
     Object.assign(form, {
       machine: UNASSIGNED, job: t.jobNumber || '', qty: fl.parts || fl.shots || '', unit: !fl.parts && fl.shots ? 'shots' : 'parts',
       reason: t.reason, reasonOther: t.reasonOther || '', requestedBy: t.requestedBy, description: t.description, fromMr: cur.id, mr: cur.mr || null,
+      neededBy: t.neededBy || '',
     });
     ui.tagPhotos = null;
     ui.add = form;
@@ -98,6 +102,7 @@ export function tagPhotosDialog(ctx) {
     return html`<label class="field tag-f ${unsure ? 'unsure' : ''}" data-tag-field=${k}>${FIELD_LABEL[k]}${unsure ? html` <span class="unsure-chip">not sure</span>` : nothing}
       ${k === 'reason'
         ? html`<textarea rows="3" .value=${edit.fields[k]} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}></textarea>`
+        : k === 'neededBy' ? html`<input type="date" .value=${edit.fields[k]} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`
         : html`<input .value=${edit.fields[k]} inputmode=${k === 'shots' || k === 'parts' || k === 'parentMr' ? 'numeric' : nothing} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`}</label>`;
   };
 
@@ -120,14 +125,18 @@ export function tagPhotosDialog(ctx) {
           : html`<li class="status-note">${f.list === 'check' ? 'Nothing to check.' : 'None yet.'}</li>`}</ul>
         ${req ? html`<div class="tag-detail" data-tag-detail=${req.id}>
           <figure class="tag-photo">${src ? html`<img src=${src} alt=${`Photo of tag ${req.mr || ''}`} data-tag-img>` : html`<div class="tag-noimg">${src === false ? 'The photo can’t be shown.' : 'Loading the photo…'}</div>`}
-            <figcaption class="status-note">${req.mrFrom === 'qr' ? 'Number from the QR code' : req.mrFrom === 'printed' ? 'Number read from the printed text (no QR found): check it' : req.mrFrom === 'typed' ? 'Number typed in' : 'No number found'}
+            ${pic && pic.crop ? html`<div class="seg two tag-view" role="group" aria-label="Show">
+              <button data-tag-view="tag" aria-pressed=${showWhole ? 'false' : 'true'} @click=${() => { f.whole = false; draw(); }}>This tag</button>
+              <button data-tag-view="whole" aria-pressed=${showWhole ? 'true' : 'false'} @click=${() => { f.whole = true; draw(); }}>Whole photo</button></div>` : nothing}
+            <figcaption class="status-note">${pic && pic.tags > 1 ? html`<strong data-tag-where>${pic.tags} tags in this photo${pic.where ? ` · this one: ${pic.where}` : ''}</strong><br>` : nothing}
+              ${req.mrFrom === 'qr' ? 'Number from the QR code' : req.mrFrom === 'printed' ? 'Number read from the printed text (no QR found): check it' : req.mrFrom === 'paired' ? 'Number from the only QR code left in the photo: check it' : req.mrFrom === 'typed' ? 'Number typed in' : 'No number found'}
               · read ${when(req.readAt)}${req.photos && req.photos.length > 1 ? ` · ${req.photos.length} photos` : ''}</figcaption></figure>
           <div class="tag-form">
             ${!req.mr ? html`<div class="tag-mr"><label class="field">Tag number (from the tag)<input data-tag-mr placeholder="MR-000123" .value=${f.mrText} @input=${(e) => { f.mrText = e.target.value; draw(); }}></label>
               <button class="btn" data-tag-mr-save ?disabled=${f.busy || !f.mrText.trim()} @click=${() => act(() => app.setMrNumber(req.id, f.mrText), (mr) => { f.sel = mr; f.mrText = ''; })}>Save number</button></div>` : nothing}
             ${req.status === 'check' && problems.length ? html`<ul class="tag-problems" data-tag-problems>${problems.map((p) => html`<li>${p}</li>`)}</ul>` : nothing}
             ${req.note ? html`<p class="note missing" data-tag-note>${req.note}</p>` : nothing}
-            <div class="grid2">${['jobNumber', 'requester', 'shots', 'parts', 'dateRun', 'dateDroppedOff'].map(field)}</div>
+            <div class="grid2">${['jobNumber', 'requester', 'shots', 'parts', 'dueDate', 'neededBy', 'dateRun', 'dateDroppedOff'].map(field)}</div>
             ${field('reason')}${field('parentMr')}
             ${dirty ? html`<div class="actions"><button class="btn" data-tag-save ?disabled=${f.busy} @click=${save}>Save changes</button>
               <button class="btn" @click=${() => { f.edit = null; draw(); }}>Undo changes</button></div>` : nothing}

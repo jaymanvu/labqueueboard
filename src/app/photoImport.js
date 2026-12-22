@@ -7,6 +7,37 @@
 import { PHOTO_EXT, OTHER_IMAGE_EXT } from '../core/mrRequests.js';
 
 const RETRY_MIN = [1, 5, 15, 60];
+
+/**
+ * One saveTagReading per tag in the photo. A tag Claude read is matched to a QR code by the printed number it read;
+ * when exactly one tag and one QR code are left unmatched they are paired, marked for a person to check. A QR code
+ * with no reading still becomes a request (to check), so no tag in the photo is lost; a photo with no tag and no QR
+ * code becomes one "not a tag" request.
+ */
+export function pairTags(reading, qrs) {
+  const tags = (reading && Array.isArray(reading.tags) ? reading.tags : []).filter((x) => x && typeof x === 'object');
+  const photoNote = reading && reading.note ? String(reading.note) : '';
+  const left = new Set(qrs.map((q) => q.mr));
+  const num = (s) => { const m = /(\d{1,6})\s*$/.exec(String(s || '')); return m ? `MR-${m[1].padStart(6, '0')}` : null; };
+  const out = tags.map((tg) => {
+    const n = num(tg.mrNumber);
+    const qr = n && left.has(n) ? n : null;
+    if (qr) left.delete(qr);
+    return { tag: tg, qr };
+  });
+  const lone = out.filter((o) => !o.qr);
+  if (lone.length === 1 && left.size === 1) { lone[0].qr = [...left][0]; lone[0].paired = true; left.clear(); }
+  const many = tags.length + left.size > 1;
+  const res = out.map(({ tag, qr, paired }) => ({
+    qr, mrFrom: paired ? 'paired' : undefined, where: tag.where ? String(tag.where) : null, tagsInPhoto: many ? tags.length + left.size : 1,
+    reading: { ...tag, note: [tag.note, paired ? `Its number comes from the only QR code left in the photo (${qr}); Claude read ${tag.mrNumber || 'no number'}.` : '', many ? photoNote : ''].filter(Boolean).join(' ') || null },
+  }));
+  for (const mr of left) {
+    res.push({ qr: mr, where: null, tagsInPhoto: tags.length + left.size, reading: { note: `The app found this tag's QR code (${mr}), but Claude didn't read the tag. Check the photo.${photoNote ? ` ${photoNote}` : ''}`, unsure: ['jobNumber', 'parts', 'reason'] } });
+  }
+  if (!res.length) res.push({ qr: null, where: null, tagsInPhoto: 0, reading: { notTag: true, note: photoNote || null } });
+  return res;
+}
 const MAX_BYTES = 30 * 1024 * 1024;
 const mimeOf = (name) => (/\.png$/i.test(name) ? 'image/png' : /\.webp$/i.test(name) ? 'image/webp' : 'image/jpeg');
 const safeName = (name) => name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80);
@@ -38,18 +69,29 @@ export function createPhotoImport({ app, fs, readTag, decode, lease, now = () =>
     if (st.mtimeMs && now().getTime() - st.mtimeMs < 5000) return 'busy';
     let dec;
     try { dec = await decode(await fs.readBase64(rel), mimeOf(name)); } catch { unopenable.add(name); return 'unopenable'; }
-    const r = await readTag({ image: dec.jpeg, mediaType: 'image/jpeg' });
+    const qrs = dec.qrs || (dec.qr ? [{ mr: dec.qr }] : []);
+    const r = await readTag({ image: dec.jpeg, mediaType: 'image/jpeg', crops: qrs.filter((q) => q.crop).map((q) => ({ mr: q.mr, jpeg: q.crop })) });
     if (!r || !r.ok) return { fail: r || { code: 'api', message: 'No answer' } };
     const stamp = now().toISOString().replace(/[:.]/g, '-');
     const dest = `photos/${stamp}-${safeName(name)}`;
     await fs.mkdirp('photos');
     await fs.rename(rel, dest);
-    try {
-      await app.saveTagReading({ qr: dec.qr, photo: dest, reading: r.reading });
-    } catch (e) {
-      await fs.rename(dest, rel).catch(() => {}); // nothing saved: the photo goes back to wait for the next run
-      throw e;
+    // Each tag is saved on its own, so one that fails doesn't stop the others. If none could be saved (the data folder
+    // went away), the photo goes back to the inbox to be read again.
+    let saved = 0;
+    let failed = null;
+    const many = qrs.length > 1;
+    for (const one of pairTags(r.reading, qrs)) {
+      // With several tags in the photo, each tag's straightened close-up is kept beside it, to check that tag by.
+      const q = many && one.qr && qrs.find((x) => x.mr === one.qr && x.crop);
+      let crop = null;
+      if (q && fs.writeBase64) {
+        crop = `${dest.replace(/\.[^./]+$/, '')}-${one.qr}.jpg`;
+        try { await fs.writeBase64(crop, q.crop); } catch { crop = null; }
+      }
+      try { await app.saveTagReading({ ...one, photo: dest, crop }); saved += 1; } catch (e) { failed = failed || e; }
     }
+    if (failed && !saved) { await fs.rename(dest, rel).catch(() => {}); throw failed; }
     return 'read';
   }
 

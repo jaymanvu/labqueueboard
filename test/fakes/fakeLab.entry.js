@@ -22,7 +22,7 @@ const downloads = [];
 const tagCalls = [];
 // Tag photos: ?claudeKey=1 gives this PC a key; __fake.claudeReply(r) sets the next readings (a list, used in order).
 const claude = { hasKey: q.get('claudeKey') === '1', replies: [], calls: [], picked: [] };
-const DEFAULT_READING = { notTag: false, mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP, full layout', parentMr: null, unsure: [], note: null };
+const DEFAULT_READING = { mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dueDate: null, dueDateIso: null, dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP, full layout', parentMr: null, unsure: [], note: null };
 let tagResult = null;
 // Pop-up notifications: every one the page asks for (shown only while this PC has them on, as in electron/main.mjs).
 const notes = [];
@@ -236,11 +236,22 @@ window.lab = {
       claude.hasKey = true; return { ok: true, hasKey: true };
     },
     test: async () => (claude.hasKey ? { ok: true, model: 'claude-opus-5-6' } : { ok: false, code: 'no-key', message: 'No Claude API key on this PC.' }),
+    // One tag per close-up (or one tag when no QR code was found), each from the next queued reply; a reply with
+    // `tags` is the whole answer, and {ok: false} an error.
     readTag: async (o) => {
-      claude.calls.push({ mediaType: o.mediaType, size: o.image.length });
+      const crops = o.crops || [];
+      claude.calls.push({ mediaType: o.mediaType, size: o.image.length, crops: crops.map((c) => c.mr) });
       if (!claude.hasKey) return { ok: false, code: 'no-key', message: 'No Claude API key on this PC (Settings → Tag photo reading).' };
-      const r = claude.replies.length ? claude.replies.shift() : DEFAULT_READING;
-      return r && r.ok === false ? r : { ok: true, reading: { ...DEFAULT_READING, ...r } };
+      if (claude.replies.length && (claude.replies[0].ok === false || claude.replies[0].tags)) {
+        const r = claude.replies.shift();
+        return r.ok === false ? r : { ok: true, reading: { note: null, ...r } };
+      }
+      const tags = (crops.length ? crops : [{ mr: null }]).map((c, i) => {
+        const r = claude.replies.length ? claude.replies.shift() : {};
+        const { notTag, ...rest } = r;
+        return notTag ? null : { ...DEFAULT_READING, mrNumber: c.mr, where: crops.length > 1 ? `tag ${i + 1}` : null, ...rest };
+      }).filter(Boolean);
+      return { ok: true, reading: { tags, note: null } };
     },
   },
   // Add photos…: the files the test queued with __fake.pickPhotos go into the inbox.
