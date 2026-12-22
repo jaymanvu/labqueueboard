@@ -10,6 +10,7 @@ import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, r
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { mrTagsDialog, openMrTags } from './mrTags.js';
+import { tagPhotosDialog, openTagPhotos, tagPhotosBar } from './tagPhotos.js';
 import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
@@ -234,6 +235,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         { info: html`Using this PC: <strong>${me_.label}</strong>`, icon: ico('user', 14) },
         'sep',
         { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); draw(); } },
+        { label: 'Tag photos…', icon: ico('file'), attr: 'data-open-tag-photos', onSelect: () => { openTagPhotos(ui); draw(); } },
         'sep',
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },
         { label: 'This PC…', icon: ico('pc'), attr: 'data-open-pc', onSelect: () => ctx.openPcMenu() },
@@ -338,7 +340,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         ${!preview && me ? html`<span class="team-adds">
           <button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>
           <button class="btn primary" data-add @click=${() => { ui.add = newAddForm(state); draw(); }}>${ico('plus', 18)} Add task</button></span>` : nothing}</div>
-      ${view === 'board' ? wholeBoard : html`<div class="mine" data-my-tasks>${myTasks}</div>`}
+      ${view === 'board' ? wholeBoard : html`${me && !preview ? tagPhotosBar(ctx) : nothing}<div class="mine" data-my-tasks>${myTasks}</div>`}
     </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.add && !preview ? addTaskDialog(ctx) : nothing}
@@ -346,5 +348,6 @@ export function teamView(ctx, { previewAs = null } = {}) {
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && !preview ? historyDetail(ctx) : nothing}
     ${ui.mrTags && me && !preview ? mrTagsDialog(ctx) : nothing}
+    ${ui.tagPhotos && me && !preview ? tagPhotosDialog(ctx) : nothing}
   </div>`;
 }

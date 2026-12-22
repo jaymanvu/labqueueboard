@@ -1,6 +1,6 @@
 // Lab Queue Board — Electron main process. Owns the PC's own settings and all file access; the page
 // only reaches the chosen data folder through the narrow bridge in preload.cjs.
-import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen, safeStorage } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
@@ -9,11 +9,13 @@ import { fileURLToPath } from 'node:url';
 import { createNodeFs } from '../src/node/nodeFs.js';
 import { mirrorLatestBackup, listLocalBackups, readLocalBackup } from '../src/node/mirror.js';
 import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
+import Anthropic from '@anthropic-ai/sdk';
+import { readTag, testKey, TAG_MODEL } from '../src/node/tagReader.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.LQB_USER_DATA) app.setPath('userData', process.env.LQB_USER_DATA); // tests: isolated PC settings
 
-const FS_OPS = new Set(['ready', 'readText', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive']);
+const FS_OPS = new Set(['ready', 'readText', 'readBase64', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive']);
 const CONFIG_KEYS = new Set(['role', 'person', 'resetTeamName', 'startWithWindows', 'notifications']);
 
 let config = {};
@@ -40,12 +42,14 @@ ipcMain.handle('fs', async (_e, op, ...args) => {
   if (!dataFs) return { ok: false, code: 'ROOT_MISSING', message: 'No data folder chosen yet' };
   try { return { ok: true, value: await dataFs[op](...args) }; } catch (e) { return { ok: false, code: e.code || null, message: e.message }; }
 });
-ipcMain.handle('config:get', () => ({ ...config }));
+// The page gets this PC's settings without the stored Claude API key (even encrypted, it stays in the main process).
+const pageConfig = () => { const { claudeKey: _k, ...rest } = config; return rest; };
+ipcMain.handle('config:get', () => pageConfig());
 ipcMain.handle('config:set', async (_e, patch) => {
   for (const [k, v] of Object.entries(patch || {})) if (CONFIG_KEYS.has(k)) config[k] = v;
   if ('startWithWindows' in (patch || {})) app.setLoginItemSettings({ openAtLogin: Boolean(patch.startWithWindows) });
   await saveConfig();
-  return { ...config };
+  return pageConfig();
 });
 ipcMain.handle('folder:pick', async () => {
   let folder = process.env.LQB_TEST_FOLDER || null;
@@ -74,6 +78,55 @@ ipcMain.handle('file:save', async (_e, { defaultName, data }) => {
 // MR tags: the page sends the finished sheet (one HTML document, no script, no outside files). It is laid out in a
 // hidden window with scripts off and printed (the usual print dialog) or saved as a PDF at A4, 100%, no margins.
 // Results: {ok: true, path?} or {ok: false, code: 'cancelled' | 'failed', message}.
+// ---- Tag photos: Claude API key and reading tag photos (src/node/tagReader.js) ----
+// The key is this PC's own (an admin PC that reads the inbox), saved in config.json encrypted with safeStorage
+// (Windows DPAPI: only this Windows user on this PC can decrypt it). It never goes to the page or the data folder.
+const fromMain = (e) => Boolean(win && e.sender === win.webContents);
+function claudeKey() {
+  if (!config.claudeKey) return null;
+  try { return safeStorage.decryptString(Buffer.from(config.claudeKey, 'base64')); } catch { return null; }
+}
+const claudeClient = () => { const key = claudeKey(); return key ? new Anthropic({ apiKey: key }) : null; };
+ipcMain.handle('claude:status', () => ({ hasKey: Boolean(claudeKey()), canEncrypt: safeStorage.isEncryptionAvailable(), model: TAG_MODEL, role: config.role || null }));
+ipcMain.handle('claude:setKey', async (e, key) => {
+  if (!fromMain(e) || config.role !== 'admin') return { ok: false, code: 'not-allowed' };
+  if (key == null || key === '') { delete config.claudeKey; await saveConfig(); return { ok: true, hasKey: false }; }
+  const k = String(key).trim();
+  if (!/^sk-ant-[A-Za-z0-9_-]{20,}$/.test(k)) return { ok: false, code: 'bad-key', message: 'That doesn\'t look like a Claude API key (it starts with sk-ant-).' };
+  if (!safeStorage.isEncryptionAvailable()) return { ok: false, code: 'no-encryption', message: "This PC can't store the key safely." };
+  config.claudeKey = safeStorage.encryptString(k).toString('base64');
+  await saveConfig();
+  return { ok: true, hasKey: true };
+});
+ipcMain.handle('claude:test', async (e) => {
+  if (!fromMain(e)) return { ok: false, code: 'not-allowed' };
+  const client = claudeClient();
+  return client ? testKey({ client }) : { ok: false, code: 'no-key', message: 'No Claude API key on this PC.' };
+});
+ipcMain.handle('claude:readTag', async (e, { image, mediaType } = {}) => {
+  if (!fromMain(e)) return { ok: false, code: 'not-allowed' };
+  if (typeof image !== 'string' || image.length > 15e6) return { ok: false, code: 'unreadable', message: 'Not a photo' };
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(mediaType)) return { ok: false, code: 'unreadable', message: 'Not a photo type Claude reads' };
+  const client = claudeClient();
+  if (!client) return { ok: false, code: 'no-key', message: 'No Claude API key on this PC (Settings → Tag photo reading).' };
+  return readTag({ client, image, mediaType });
+});
+// Add photos picked from this PC (or a phone's synced folder) to the data folder's inbox, as copies.
+ipcMain.handle('photos:add', async (e) => {
+  if (!fromMain(e) || !config.folder) return { added: 0 };
+  const r = await dialog.showOpenDialog(win, { title: 'Add tag photos', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic'] }] });
+  if (r.canceled) return { added: 0 };
+  const inbox = path.join(config.folder, 'inbox');
+  await fsp.mkdir(inbox, { recursive: true });
+  let added = 0;
+  for (const f of r.filePaths) {
+    const name = `${Date.now().toString(36)}-${added}-${path.basename(f).replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`;
+    await fsp.copyFile(f, path.join(inbox, `${name}.part`));
+    await fsp.rename(path.join(inbox, `${name}.part`), path.join(inbox, name));
+    added += 1;
+  }
+  return { added };
+});
 ipcMain.handle('tags:output', async (e, { html, mode, defaultName } = {}) => {
   if (!win || e.sender !== win.webContents) return { ok: false, code: 'failed', message: 'Not from the main window' };
   if (typeof html !== 'string' || html.length > 20e6 || !html.startsWith('<!DOCTYPE html>')) return { ok: false, code: 'failed', message: 'Not a tag sheet' };

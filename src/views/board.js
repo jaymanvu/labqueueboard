@@ -1,4 +1,5 @@
 import { html, nothing } from 'lit-html';
+import { tagPhotosBar } from './tagPhotos.js';
 import { repeat } from 'lit-html/directives/repeat.js';
 import { TASK_LIST, MACHINES, STATUS_LABEL, OPEN_LABEL, GENERAL_JOB, UNASSIGNED } from '../core/constants.js';
 import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
@@ -438,7 +439,7 @@ export function boardView(ctx) {
   if (moving) revealMoveTime(mt);
   // On a touch screen dragging can't be seen (the grip shows on hover): say once how to (pass 2, #12).
   const touchTip = html`<p class="touch-tip" data-touch-tip>Tip: press and hold a card, then drag it to reorder or move it to another machine. Or use its ⋯ menu.</p>`;
-  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}${touchTip}${unassignedStrip(ctx, live, est, risks)}<div class="board admin-board">${MACHINES.map((m) => {
+  return html`${undoNote(ctx)}${setupChecklist(ctx, live)}${touchTip}${tagPhotosBar(ctx)}${unassignedStrip(ctx, live, est, risks)}<div class="board admin-board">${MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const done = doneNow.filter((t) => t.machine === m);
     const shown = q.filter((t) => !moving || t.id !== moving.id).map((t) => ({ t, pending: false }));

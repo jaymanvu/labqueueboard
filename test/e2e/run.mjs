@@ -16,7 +16,7 @@ await build({ entryPoints: [path.join(root, 'test/fakes/fakeLab.entry.js')], bun
 const pageUrl = pathToFileURL(path.join(root, 'dist/index.html')).href;
 
 const only = process.argv.slice(2);
-const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors', 'cards', 'setup', 'dnd', 'panel', 'calendar', 'jobs', 'features', 'search', 'links', 'notify', 'stats', 'review-n1', 'review-n2', 'review-n3', 'review-n4', 'redesign2', 'clarity-c1', 'clarity-c2', 'mrtags', 'compat', 'ux1', 'ux2', 'unassigned', 'setups'].filter((s) => !only.length || only.includes(s));
+const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors', 'cards', 'setup', 'dnd', 'panel', 'calendar', 'jobs', 'features', 'search', 'links', 'notify', 'stats', 'review-n1', 'review-n2', 'review-n3', 'review-n4', 'redesign2', 'clarity-c1', 'clarity-c2', 'mrtags', 'tagphotos', 'compat', 'ux1', 'ux2', 'unassigned', 'setups'].filter((s) => !only.length || only.includes(s));
 const browser = await chromium.launch();
 let failed = 0;
 for (const name of specs) {

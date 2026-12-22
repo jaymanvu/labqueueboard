@@ -1,0 +1,155 @@
+// Tag photos window ("<name> ▾" → Tag photos…, or the "tag photos to check" bar on the board): requests read from
+// photos of MR tags. A person checks the ones that couldn't go to Unassigned by themselves, with the photo beside what
+// Claude read: correct a field, add it to Unassigned (the Add task form, filled in), mark it an extra bag of another
+// request, or say it isn't a request.
+import { html, nothing } from 'lit-html';
+import { closeIcon, ico } from './icons.js';
+import { nameOf, panelNotice, plural, saveErrorWords } from './shared.js';
+import { newAddForm } from './addTask.js';
+import { fmtDay, fmtClock } from '../core/format.js';
+import { UNASSIGNED } from '../core/constants.js';
+import { FIELD_LABEL, TAG_FIELDS, autoProblems, extrasOf, parentOf, taskFrom, toCheck } from '../core/mrRequests.js';
+
+const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${fmtDay(d, { weekday: true })}, ${fmtClock(d)}`; };
+const LISTS = [['check', 'To check'], ['added', 'Added'], ['extra', 'Extra bags'], ['dismissed', 'Not requests']];
+
+export function openTagPhotos(ui, select = null) {
+  ui.menu = null;
+  ui.tagPhotos = { list: 'check', sel: select, edit: null, extraOf: '', mrText: '', busy: false, error: null, img: {} };
+}
+
+/** "3 tag photos to check" above the board, when there is something to look at. */
+export function tagPhotosBar(ctx) {
+  const { app, ui, draw } = ctx;
+  const n = toCheck(app.state.mrRequests || []).length;
+  const waiting = (ctx.photos && ctx.photos.waiting) || 0;
+  if (!n && !waiting) return nothing;
+  return html`<button class="tag-bar" data-tag-bar @click=${() => { openTagPhotos(ui); draw(); }}>${ico('file', 16)}
+    ${n ? html`<strong>${plural(n, 'tag photo')} to check</strong>` : nothing}${n && waiting ? ' · ' : ''}${waiting ? `${plural(waiting, 'photo')} waiting to be read` : ''}</button>`;
+}
+
+/** The inbox line: who reads the photos and what went wrong. */
+function inboxLine(ctx) {
+  const p = ctx.photos || {};
+  const s = p.status || {};
+  const waiting = p.waiting || 0;
+  const reader = p.reader ? (p.hasKey ? 'This PC reads new photos every minute.' : 'This PC can read the photos once a Claude API key is saved in Settings → Tag photo reading.')
+    : 'Photos are read by the lab lead’s PC (an admin PC with a Claude API key).';
+  return html`<div class="tag-inbox" data-tag-inbox>
+    <p><strong>${waiting ? `${plural(waiting, 'photo')} waiting in the inbox` : 'The inbox is empty'}</strong> · ${reader}
+      Photos go in the data folder’s <code>inbox</code> folder, or use Add photos.</p>
+    ${s.stopped ? html`<p class="form-error" data-tag-stopped>${s.stopped.message}</p>` : nothing}
+    ${p.error ? html`<p class="form-error">Couldn’t read the inbox (${p.error}).</p>` : nothing}
+    ${(s.failing || []).length ? html`<p class="status-note" data-tag-failing>Not read yet, tried again later: ${s.failing.map((f) => html`<span>${f.name} (${f.message})</span> `)}</p>` : nothing}
+    ${(s.others || []).length ? html`<p class="status-note" data-tag-others>The app can’t open ${s.others.join(', ')}. iPhones: Settings → Camera → Formats → Most Compatible saves JPEG.</p>` : nothing}
+  </div>`;
+}
+
+export function tagPhotosDialog(ctx) {
+  const { app, ui, draw } = ctx;
+  const f = ui.tagPhotos;
+  const state = app.state;
+  const all = state.mrRequests || [];
+  const lists = {
+    check: toCheck(all),
+    added: all.filter((r) => r.status === 'added').sort((a, b) => (String(a.addedAt) < String(b.addedAt) ? 1 : -1)).slice(0, 30),
+    extra: all.filter((r) => r.status === 'extra').sort((a, b) => (String(a.readAt) < String(b.readAt) ? 1 : -1)).slice(0, 30),
+    dismissed: all.filter((r) => r.status === 'dismissed').sort((a, b) => (String(a.dismissedAt) < String(b.dismissedAt) ? 1 : -1)).slice(0, 30),
+  };
+  const rows = lists[f.list] || [];
+  const req = all.find((r) => r.id === f.sel) || rows[0] || null;
+  if (req && f.sel !== req.id) { f.sel = req.id; f.edit = null; }
+  const close = () => { ui.tagPhotos = null; draw(); };
+  const act = async (fn, after) => {
+    f.busy = true; f.error = null; draw();
+    try { const r = await fn(); if (after) after(r); } catch (e) { f.error = errorWords(e); }
+    f.busy = false; draw();
+  };
+
+  // The photo, read from the data folder once and kept while the window is open.
+  const path = req && req.photos && req.photos.length ? req.photos[req.photos.length - 1].path : null;
+  if (path && f.img[path] === undefined && ctx.photos && ctx.photos.read) {
+    f.img[path] = null;
+    ctx.photos.read(path).then((r) => { f.img[path] = r ? `data:${r.mime};base64,${r.b64}` : false; draw(); });
+  }
+  const src = path ? f.img[path] : false;
+
+  const edit = req ? (f.edit && f.edit.id === req.id ? f.edit : (f.edit = { id: req.id, fields: { ...Object.fromEntries(TAG_FIELDS.map((k) => [k, (req.fields || {})[k] || ''])) } })) : null;
+  const dirty = req && TAG_FIELDS.some((k) => edit.fields[k] !== ((req.fields || {})[k] || ''));
+  const save = () => act(() => app.updateMrRequest(req.id, edit.fields));
+  const toUnassigned = () => act(async () => {
+    if (dirty) await app.updateMrRequest(req.id, edit.fields);
+    const cur = app.state.mrRequests.find((r) => r.id === req.id) || req;
+    const t = taskFrom(cur, app.state);
+    const form = newAddForm(app.state);
+    const fl = cur.fields || {};
+    Object.assign(form, {
+      machine: UNASSIGNED, job: t.jobNumber || '', qty: fl.parts || fl.shots || '', unit: !fl.parts && fl.shots ? 'shots' : 'parts',
+      reason: t.reason, reasonOther: t.reasonOther || '', requestedBy: t.requestedBy, description: t.description, fromMr: cur.id, mr: cur.mr || null,
+    });
+    ui.tagPhotos = null;
+    ui.add = form;
+  });
+  const problems = req && req.status === 'check' ? autoProblems(req, state) : [];
+  const parent = req ? parentOf(req, all) : null;
+  const extras = req ? extrasOf(req, all) : [];
+  const field = (k) => {
+    const unsure = (req.unsure || []).includes(k) && edit.fields[k] === ((req.fields || {})[k] || '');
+    return html`<label class="field tag-f ${unsure ? 'unsure' : ''}" data-tag-field=${k}>${FIELD_LABEL[k]}${unsure ? html` <span class="unsure-chip">not sure</span>` : nothing}
+      ${k === 'reason'
+        ? html`<textarea rows="3" .value=${edit.fields[k]} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}></textarea>`
+        : html`<input .value=${edit.fields[k]} inputmode=${k === 'shots' || k === 'parts' || k === 'parentMr' ? 'numeric' : nothing} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`}</label>`;
+  };
+
+  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div class="dialog tag-dialog" role="dialog" aria-modal="true" aria-labelledby="tag-title" data-dialog="tag-photos">
+      <div class="top"><h2 id="tag-title">Tag photos</h2>
+        ${ctx.photos && ctx.photos.add ? html`<button class="btn" data-tag-add @click=${() => act(() => ctx.photos.add())}>${ico('plus', 16)} Add photos…</button>` : nothing}
+        ${ctx.photos && ctx.photos.reader && ctx.photos.hasKey ? html`<button class="btn" data-tag-run ?disabled=${f.busy} @click=${() => act(() => ctx.photos.run({ force: true }))}>Read now</button>` : nothing}
+        <button class="icon-btn" aria-label="Close" title="Close (Esc)" @click=${close}>${closeIcon}</button></div>
+      ${panelNotice(ctx, { toast: false })}
+      ${inboxLine(ctx)}
+      <div class="seg tag-lists" role="group" aria-label="Show">${LISTS.map(([k, label]) => html`<button data-tag-list=${k} aria-pressed=${f.list === k ? 'true' : 'false'}
+        @click=${() => { f.list = k; f.sel = null; f.edit = null; draw(); }}>${label}${k === 'check' ? ` · ${lists.check.length}` : ''}</button>`)}</div>
+      ${f.error ? html`<p class="form-error" role="alert" data-tag-error>${f.error}</p>` : nothing}
+      <div class="tag-body">
+        <ul class="tag-rows" aria-label="Requests">${rows.length ? rows.map((r) => html`<li><button class="tag-row ${req && r.id === req.id ? 'on' : ''}" data-tag-row=${r.id}
+            @click=${() => { f.sel = r.id; f.edit = null; f.extraOf = ''; draw(); }}>
+            <strong>${r.mr || 'No number yet'}</strong><span>${(r.fields && r.fields.jobNumber) || 'no job'} · ${(r.fields && r.fields.requester) || 'no requester'}</span>
+            ${r.status === 'check' && r.fields && r.fields.parentMr ? html`<span class="muted">Extra bag of ${r.fields.parentMr} (not in yet)</span>` : nothing}</button></li>`)
+          : html`<li class="status-note">${f.list === 'check' ? 'Nothing to check.' : 'None yet.'}</li>`}</ul>
+        ${req ? html`<div class="tag-detail" data-tag-detail=${req.id}>
+          <figure class="tag-photo">${src ? html`<img src=${src} alt=${`Photo of tag ${req.mr || ''}`} data-tag-img>` : html`<div class="tag-noimg">${src === false ? 'The photo can’t be shown.' : 'Loading the photo…'}</div>`}
+            <figcaption class="status-note">${req.mrFrom === 'qr' ? 'Number from the QR code' : req.mrFrom === 'printed' ? 'Number read from the printed text (no QR found): check it' : req.mrFrom === 'typed' ? 'Number typed in' : 'No number found'}
+              · read ${when(req.readAt)}${req.photos && req.photos.length > 1 ? ` · ${req.photos.length} photos` : ''}</figcaption></figure>
+          <div class="tag-form">
+            ${!req.mr ? html`<div class="tag-mr"><label class="field">Tag number (from the tag)<input data-tag-mr placeholder="MR-000123" .value=${f.mrText} @input=${(e) => { f.mrText = e.target.value; draw(); }}></label>
+              <button class="btn" data-tag-mr-save ?disabled=${f.busy || !f.mrText.trim()} @click=${() => act(() => app.setMrNumber(req.id, f.mrText), (mr) => { f.sel = mr; f.mrText = ''; })}>Save number</button></div>` : nothing}
+            ${req.status === 'check' && problems.length ? html`<ul class="tag-problems" data-tag-problems>${problems.map((p) => html`<li>${p}</li>`)}</ul>` : nothing}
+            ${req.note ? html`<p class="note missing" data-tag-note>${req.note}</p>` : nothing}
+            <div class="grid2">${['jobNumber', 'requester', 'shots', 'parts', 'dateRun', 'dateDroppedOff'].map(field)}</div>
+            ${field('reason')}${field('parentMr')}
+            ${dirty ? html`<div class="actions"><button class="btn" data-tag-save ?disabled=${f.busy} @click=${save}>Save changes</button>
+              <button class="btn" @click=${() => { f.edit = null; draw(); }}>Undo changes</button></div>` : nothing}
+            ${req.status === 'check' ? html`<div class="actions tag-actions">
+                <button class="btn primary" data-tag-unassigned ?disabled=${f.busy} @click=${toUnassigned}>Add to Unassigned…</button>
+                <button class="btn" data-tag-dismiss ?disabled=${f.busy} @click=${() => act(() => app.dismissMrRequest(req.id))}>Not a request</button></div>
+              <div class="tag-extra"><label class="field">Extra bag of<input data-tag-extra-of placeholder="MR-000123" .value=${f.extraOf} @input=${(e) => { f.extraOf = e.target.value; draw(); }}></label>
+                <button class="btn" data-tag-extra ?disabled=${f.busy || !f.extraOf.trim()} @click=${() => act(() => app.markMrExtra(req.id, f.extraOf), () => { f.extraOf = ''; })}>Mark as extra bag</button></div>` : nothing}
+            ${req.status === 'added' ? html`<p class="mr-done" data-tag-added>Added ${req.auto ? 'to Unassigned by itself (clean reading)' : `by ${nameOf(state, req.addedBy)}`} · ${when(req.addedAt)}
+                ${(req.taskIds || []).filter((id) => state.tasks.some((t) => t.id === id)).map((id) => html` <button class="link-btn" data-tag-open-task=${id} @click=${() => { ui.tagPhotos = null; ui.card = { id }; draw(); }}>Open the task</button>`)}</p>` : nothing}
+            ${req.status === 'extra' ? html`<p class="mr-done" data-tag-extra-done>Extra bag of <strong>${req.parent}</strong>${parent ? html` <button class="link-btn" @click=${() => { f.sel = parent.id; f.list = parent.status === 'check' ? 'check' : parent.status; f.edit = null; draw(); }}>Show it</button>` : nothing}</p>` : nothing}
+            ${extras.length ? html`<p class="status-note" data-tag-extras>Extra bags: ${extras.map((x) => x.mr || x.id).join(', ')}</p>` : nothing}
+            ${req.status === 'dismissed' || req.status === 'extra' ? html`<button class="btn" data-tag-reopen ?disabled=${f.busy} @click=${() => act(() => app.reopenMrRequest(req.id), () => { f.list = 'check'; })}>Check it again</button>` : nothing}
+          </div></div>` : nothing}
+      </div>
+    </div></div>`;
+}
+
+function errorWords(e) {
+  const code = (e && (e.code || e.message)) || '';
+  if (code === 'bad-mr') return 'Type a tag number such as MR-000123.';
+  if (code === 'mr-exists') return 'A request with that number already exists.';
+  if (code === 'own-parent') return 'A tag can’t be an extra bag of itself.';
+  return saveErrorWords(e);
+}

@@ -7,6 +7,9 @@ import { createApp } from './app/app.js';
 import { createSession } from './app/session.js';
 import { foldFinished, ensureNextRepeats } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
+import { createPhotoImport } from './app/photoImport.js';
+import { decodePhoto } from './views/photoDecode.js';
+import { PHOTO_EXT } from './core/mrRequests.js';
 import { restorableBackups } from './core/backup.js';
 import { activePeople, forecastFor, flushPartsDrafts, saveErrorWords } from './views/shared.js';
 import { putItemAway } from './views/taskList.js';
@@ -30,6 +33,7 @@ import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel,
 
 const LOADING_LIMIT_MS = 10000;
 const JOBS_EVERY_MS = 5 * 60000;
+const PHOTO_EVERY_MS = 60000; // tag photos inbox
 const ADMIN_IDLE_MS = 30 * 60000;
 const TEAM_RESET_MS = 10 * 60000;
 // A finished card in My tasks moves down to "Done today" once the screen has been left alone this long.
@@ -194,6 +198,12 @@ async function startBoard(probe) {
     tabs: { tasklist: taskListView, calendar: calendarView, jobs: jobsView, history: historyView, stats: statsView, people: peopleView, settings: settingsView },
     backup: null,
     saveFile: (opts) => lab.saveFile(opts),
+    // Tag photos: inbox count and this PC's reader (set up below, once the board is running).
+    photos: { waiting: 0, status: null, error: null, hasKey: false, reader: role === 'admin' && Boolean(lab.claude), claude: lab.claude || null,
+      add: lab.addPhotos ? async () => { const r = await lab.addPhotos(); if (r && r.added) await ctx.photos.run({ force: true }); return r; } : null,
+      run: async () => {}, refreshKey: async () => {},
+      // A photo from the data folder, for the Tag photos window ({b64, mime} or null).
+      read: async (rel) => { try { return { b64: await lab.fs.readBase64(rel), mime: /\.png$/i.test(rel) ? 'image/png' : /\.webp$/i.test(rel) ? 'image/webp' : 'image/jpeg' }; } catch { return null; } } },
     // MR tags: print the sheet or save it as a PDF (electron/main.mjs lays it out in a hidden window).
     tags: lab.tags || null,
     // File links on cards: Browse, Open and Show in folder (electron/main.mjs checks every path).
@@ -358,6 +368,7 @@ async function startBoard(probe) {
     // The Lab hours & down time drawer over the Calendar View (admin Calendar tab, or the team's Calendar).
     if (ui.cal && ui.cal.setup && !c && ((role === 'admin' && ui.tab === 'calendar') || (role === 'team' && ui.teamCal))) return close(() => closeLabSetup(ui));
     if (ui.mrTags) return close(() => { ui.mrTags = null; });
+    if (ui.tagPhotos) return close(() => { ui.tagPhotos = null; });
     if (ui.add) return close(() => { ui.add = null; });
     if (ui.addItem) return close(() => { putItemAway(ui, app.state.me.userId); });
     if (c) {
@@ -646,6 +657,35 @@ async function startBoard(probe) {
     };
     jobs();
     timers.push(setInterval(jobs, JOBS_EVERY_MS));
+  }
+
+  // Tag photos (README, "Tag photos"): every Admin and Team PC counts the photos waiting in the inbox; an admin PC with
+  // a Claude API key reads them, every minute and right after photos are added (one PC at a time, lease
+  // locks/photo-inbox). Readings that fail are tried again later; the window says why.
+  if (role !== 'tv') {
+    const photos = ctx.photos;
+    const count = async () => {
+      try { photos.waiting = (await lab.fs.list('inbox')).filter((f) => !f.isDir && PHOTO_EXT.test(f.name)).length; } catch { photos.waiting = 0; }
+    };
+    const importer = role === 'admin' && lab.claude ? createPhotoImport({
+      app, fs: lab.fs, decode: decodePhoto, readTag: (o) => lab.claude.readTag(o),
+      lease: () => store.acquireLease('locks/photo-inbox', config.pcId, 5 * 60000),
+    }) : null;
+    photos.run = async ({ force = false } = {}) => {
+      if (stopped || !store.status.ok) return;
+      if (importer && photos.hasKey && session.current() && !ui.locked) {
+        try { photos.status = await importer.runOnce({ force }); photos.error = null; } catch (e) { photos.error = (e && (e.code || e.message)) || 'unknown error'; }
+      }
+      await count();
+      draw();
+    };
+    photos.refreshKey = async () => {
+      if (!lab.claude) return;
+      try { photos.hasKey = Boolean((await lab.claude.status()).hasKey); } catch { photos.hasKey = false; }
+      draw();
+    };
+    photos.refreshKey().then(() => photos.run());
+    timers.push(setInterval(() => photos.run(), PHOTO_EVERY_MS));
   }
 }
 

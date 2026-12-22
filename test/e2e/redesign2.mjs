@@ -202,7 +202,7 @@ export const tests = {
   'Settings and This PC: calm sections, hints as "?", every control still there': async ({ open, assert }) => {
     const page = await open({ role: 'admin' });
     await me(page, '[data-tab="settings"]');
-    assert.deepEqual(await page.$$eval('[data-set-sec]', (els) => els.map((e) => e.dataset.setSec)), ['folder', 'restore', 'pin', 'storage']);
+    assert.deepEqual(await page.$$eval('[data-set-sec]', (els) => els.map((e) => e.dataset.setSec)), ['folder', 'restore', 'pin', 'claude', 'storage']);
     for (const sel of ['[data-folder]', '[data-backup-status]', '[data-settings-page] [data-open-pc], .settings-page [data-open-pc]', 'input[name="oldPin"]', '[data-change-pin]', '[data-storage]']) {
       assert.ok(await page.locator(sel).count() >= 1, `${sel} on Settings`);
     }

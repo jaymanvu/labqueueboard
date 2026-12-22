@@ -238,9 +238,11 @@ export function addTaskDialog(ctx) {
         const common = {
           jobNumber: d.jobNumber, parts: d.parts, reason: f.reason, reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null,
           assignee: f.assignee || null, dueDate: f.dueDate || null, description: f.description, neededBy: f.neededBy || null, requestedBy: f.requestedBy,
+          mr: f.mr || null,
         };
         const cards = chosenGroups.map((g) => (pick[g].list ? { machine: pick[g].machine, setups: pick[g].list.filter((x) => pick[g].on.has(x.id)).map((x) => x.id) } : { machine: pick[g].machine, plain: true }));
         const ids = await app.addRequest({ ...common, cards });
+        if (f.fromMr) await app.markMrAdded(f.fromMr, ids);
         ui.add = null;
         ui.added = { id: ids[0], machine: cards[0].machine, more: ids.length - 1, at: Date.now() };
         draw();
@@ -251,8 +253,9 @@ export function addTaskDialog(ctx) {
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,
         estimateOverrideMin: f.override.trim() ? Number(f.override) : null, job: d.job,
         dueDate: f.dueDate || null, description: f.description,
-        neededBy: f.neededBy || null, requestedBy: f.requestedBy,
+        neededBy: f.neededBy || null, requestedBy: f.requestedBy, mr: f.mr || null,
       });
+      if (f.fromMr) await app.markMrAdded(f.fromMr, [id]);
       ui.add = null;
       // Say where it went: on a long line it lands below the fold (C2A5). The note is drawn by the admin page.
       ui.added = { id, machine: f.machine, at: Date.now() };
@@ -268,6 +271,7 @@ export function addTaskDialog(ctx) {
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add">
       <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label="Close" data-cancel @click=${close}>${closeIcon}</button></div>
       ${panelNotice(ctx, { toast: false })}
+      ${f.fromMr ? html`<p class="status-note" data-add-from-mr>From tag photo <strong>${f.mr || 'with no number'}</strong>: check what was read, then add it.</p>` : nothing}
       ${pick ? nothing : html`<div class="big-field">Machine
         <div class="seg four" role="group" aria-label="Machine">
           ${MACHINES.map((m) => html`<button type="button" data-pick-machine=${m} aria-pressed=${f.machine === m ? 'true' : 'false'} @click=${() => { f.machine = m; draw(); }}>${m}</button>`)}
