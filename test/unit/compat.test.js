@@ -91,6 +91,10 @@ for (const fx of fixtures) {
       const photos = s.mrRequests.filter((x) => x.photos && x.photos.some((p) => p.tags)).map((x) => ({ mr: x.mr, status: x.status, mrFrom: x.mrFrom, where: x.photos[0].where || null, tags: x.photos[0].tags || 1, crop: Boolean(x.photos[0].crop), dueDate: x.fields.dueDate || '', neededBy: x.fields.neededBy || '', taskNeededBy: ((s.tasks.find((t) => (x.taskIds || []).includes(t.id)) || {}).neededBy) || null })).sort((a, b) => (a.mr < b.mr ? -1 : 1));
       assert.deepEqual(photos, fx.shown.mrPhotos);
     }
+    if (fx.shown.production) {
+      assert.deepEqual((s.mrRequests || []).filter((x) => x.kind === 'prd').map((x) => ({ mr: x.mr, status: x.status, fields: x.fields, tasks: s.tasks.filter((t) => (x.taskIds || []).includes(t.id)).map((t) => ({ mr: t.mr, parts: t.parts, reason: t.reason, reasonOther: t.reasonOther ?? null })) })).sort((a, b) => (a.mr < b.mr ? -1 : 1)), fx.shown.production);
+      assert.deepEqual(s.prdBatches.map((b) => ({ from: b.from, to: b.to, by: b.by })), fx.shown.prdBatches);
+    } else assert.deepEqual(s.prdBatches, [], 'no production codes before 1.10');
     assert.equal(await app.checkAdminPin('1234'), true, 'the old admin PIN still unlocks');
     // What the screens work out from each job doesn't trip on fields the old version never wrote.
     const est = estimateFn(s);

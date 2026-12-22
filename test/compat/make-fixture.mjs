@@ -75,6 +75,7 @@ const v18 = v16 && Boolean((await imp('src/core/jobs.js')).kindOf); // 1.8: setu
 // 1.7.2: several tags in one photo (where, close-ups, paired numbers) and a Due date on the tag (Needed by)
 const v172 = v17 && (await imp('src/core/mrRequests.js')).TAG_FIELDS.includes('dueDate');
 const v19 = v18 && has(A, 'setSetups'); // 1.9: a clean tag of a job with setups makes its linked cards
+const v110 = v19 && Boolean((await imp('src/core/mrTags.js')).SERIES); // 1.10: production codes (PRD) and their tags
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -174,6 +175,15 @@ if (v19) {
   later(1); const two = await A.saveTagReading({ qr: 'MR-000021', photo: 'photos/2026-12-03-tag.jpg', reading: r });
   later(1); await A.setSetups(two.taskIds[1], ['c1']);
 }
+if (v110) {
+  // Production codes: a sheet printed on the tablet; an in-process check (to Unassigned) and one with no box marked (waits).
+  await tab.store.refresh();
+  await tab.app.recordMrBatch({ from: 1, sheets: 1, kind: 'prd' });
+  later(1); await lead.store.refresh();
+  const r = (o = {}) => ({ kind: 'prd', mrNumber: '', where: '', jobNumber: '2238', runStart: '12-01-26', sampleDate: '12-02-26', sampleTime: '7:30 am', checkType: 'IP', unsure: [], note: '', ...o });
+  await A.saveTagReading({ qr: 'PRD-000001', photo: 'photos/2026-12-02-prod1.jpg', reading: r() });
+  later(1); await A.saveTagReading({ qr: 'PRD-000002', photo: 'photos/2026-12-02-prod2.jpg', reading: r({ checkType: 'none' }) });
+}
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
 await tab.app.addComment(atosC, 'Started the second half.');
@@ -220,6 +230,7 @@ const shown = {
   history: s.history.map((r) => ({ taskId: r.taskId, weekId: r.weekId })).sort((a, b) => (a.taskId < b.taskId ? -1 : 1)),
   hasAdminPin: Boolean(s.settings.adminPin),
   ...(v17 ? { mrRequests: (s.mrRequests || []).map((x) => ({ mr: x.mr || null, status: x.status, parent: x.parent || null, parts: (x.fields && x.fields.parts) || '', tasks: (x.taskIds || []).length })).sort((a, b) => (String(a.mr) < String(b.mr) ? -1 : 1)) } : {}),
+  ...(v110 ? { production: (s.mrRequests || []).filter((x) => x.kind === 'prd').map((x) => ({ mr: x.mr, status: x.status, fields: x.fields, tasks: s.tasks.filter((t) => (x.taskIds || []).includes(t.id)).map((t) => ({ mr: t.mr, parts: t.parts, reason: t.reason, reasonOther: t.reasonOther ?? null })) })).sort((a, b) => (a.mr < b.mr ? -1 : 1)), prdBatches: s.prdBatches.map((b) => ({ from: b.from, to: b.to, by: b.by })) } : {}),
   ...(v172 ? { mrPhotos: (s.mrRequests || []).filter((x) => x.photos && x.photos.some((p) => p.tags)).map((x) => ({ mr: x.mr, status: x.status, mrFrom: x.mrFrom, where: x.photos[0].where || null, tags: x.photos[0].tags || 1, crop: Boolean(x.photos[0].crop), dueDate: x.fields.dueDate || '', neededBy: x.fields.neededBy || '', taskNeededBy: ((s.tasks.find((t) => (x.taskIds || []).includes(t.id)) || {}).neededBy) || null })).sort((a, b) => (a.mr < b.mr ? -1 : 1)) } : {}),
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
