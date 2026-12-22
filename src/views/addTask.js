@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { MACHINES, OTHER_REASON, HISTORY_MIN, GENERAL_JOB, OPEN_LABEL, UNASSIGNED } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
-import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText, KIND_MACHINES, KIND_LABEL } from '../core/jobs.js';
+import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText, KIND_MACHINES, KIND_LABEL, jobHasSetups } from '../core/jobs.js';
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats, setupsMinutes } from '../core/estimate.js';
 import { closeIcon, ico } from './icons.js';
@@ -69,11 +69,6 @@ function setupsPicker(pick, d, draw, cardMinutes) {
 function kindMinutes(job, g, machine, parts) {
   const all = (machine === UNASSIGNED ? KIND_MACHINES[g] : [machine]).map((m) => enteredMinutes(job, m, parts)).filter((x) => x != null);
   return all.length ? Math.max(...all) : null;
-}
-
-/** True when a job lists setups for at least one machine (1.6.0). */
-export function jobHasSetups(job) {
-  return Boolean(job && job.setups && ['atos', 'cmm'].some((g) => Array.isArray(job.setups[g]) && job.setups[g].length));
 }
 
 /** The Machines & setups picker for a job with setups: every listed setup ticked; a machine with plain times is offered off. */

@@ -13,6 +13,13 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.9.0: a tag photo of a job with setups makes its setup cards.** A clean reading makes one card per kind of machine
+that lists setups (Atos, CMM) in Unassigned, linked as one request, with every setup on it, as Add task's Decide later
+does. The setups not needed are unticked on the card: **Setups → Change**, by the lead or a technician, while it is
+waiting and none is done (`app.setSetups`); at least one stays, and a card not needed at all is deleted (the lead).
+A machine with only ordinary times (no setups listed) gets no card, as in Add task, where it is offered unticked.
+No new data fields.
+
 **1.8.0: calendar zoom, dragging on the calendar, and setups in Unassigned.**
 - *Zoom:* + and − beside Hours / Days / Weeks, Ctrl + mouse wheel over the timeline (about the moment under the mouse),
   or two fingers on a tablet. A zoom is the width of a working day in px (8–1600); Hours (480), Days (120) and Weeks (30)
@@ -420,7 +427,7 @@ Photos of filled-in MR tags become requests, and clean ones become tasks in **Un
     (Claude gives a calendar date only when the written one can't be read two ways, such as 12/11; otherwise a person
     sets it), Requested by = Requester, the reason (a reason from the list when the
     words name one, else Other), the full reason and the dates in its description, and `mr: "MR-000123"`; its panel
-    shows **MR tag** with **View tag photo**.
+    shows **MR tag** with **View tag photo**. A job with setups gets one card per kind of machine (1.9.0).
   - **Extra bag** (Parent MR written): joins its parent request and makes no task. If the parent hasn't come in yet,
     it waits in To check and joins the parent when it arrives.
   - **Anything else waits in Tag photos → To check**, with a "N tag photos to check" bar above the board (and on a

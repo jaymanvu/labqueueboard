@@ -8,6 +8,7 @@ import { nameOf, outsideClick, panelNotice, plural, saveErrorWords } from './sha
 import { newAddForm } from './addTask.js';
 import { fmtDay, fmtClock } from '../core/format.js';
 import { UNASSIGNED } from '../core/constants.js';
+import { KIND_LABEL, kindOf } from '../core/jobs.js';
 import { FIELD_LABEL, TAG_FIELDS, autoProblems, extrasOf, parentOf, taskFrom, toCheck } from '../core/mrRequests.js';
 
 const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${fmtDay(d, { weekday: true })}, ${fmtClock(d)}`; };
@@ -231,8 +232,8 @@ export function tagPhotosDialog(ctx) {
                 <button class="btn" data-tag-dismiss ?disabled=${f.busy} @click=${() => act(() => app.dismissMrRequest(req.id))}>Not a request</button></div>
               <div class="tag-extra"><label class="field">Extra bag of<input data-tag-extra-of placeholder="MR-000123" .value=${f.extraOf} @input=${(e) => { f.extraOf = e.target.value; draw(); }}></label>
                 <button class="btn" data-tag-extra ?disabled=${f.busy || !f.extraOf.trim()} @click=${() => act(() => app.markMrExtra(req.id, f.extraOf), () => { f.extraOf = ''; })}>Mark as extra bag</button></div>` : nothing}
-            ${req.status === 'added' ? html`<p class="mr-done" data-tag-added>Added ${req.auto ? 'to Unassigned by itself (clean reading)' : `by ${nameOf(state, req.addedBy)}`} · ${when(req.addedAt)}
-                ${(req.taskIds || []).filter((id) => state.tasks.some((t) => t.id === id)).map((id) => html` <button class="link-btn" data-tag-open-task=${id} @click=${() => { ui.tagPhotos = null; ui.card = { id }; draw(); }}>Open the task</button>`)}</p>` : nothing}
+            ${req.status === 'added' ? html`<p class="mr-done" data-tag-added>Added ${req.auto ? `to Unassigned by itself (clean reading)${(req.taskIds || []).length > 1 ? `, as ${req.taskIds.length} cards` : ''}` : `by ${nameOf(state, req.addedBy)}`} · ${when(req.addedAt)}
+                ${(req.taskIds || []).map((id) => state.tasks.find((t) => t.id === id)).filter(Boolean).map((t, _i, shown) => html` <button class="link-btn" data-tag-open-task=${t.id} @click=${() => { ui.tagPhotos = null; ui.card = { id: t.id }; draw(); }}>${shown.length > 1 ? `Open the ${t.machine === UNASSIGNED && kindOf(t) ? KIND_LABEL[kindOf(t)] : t.machine} card` : 'Open the task'}</button>`)}</p>` : nothing}
             ${req.status === 'extra' ? html`<p class="mr-done" data-tag-extra-done>Extra bag of <strong>${req.parent}</strong>${parent ? html` <button class="link-btn" @click=${() => { f.sel = parent.id; f.list = parent.status === 'check' ? 'check' : parent.status; f.edit = null; draw(); }}>Show it</button>` : nothing}</p>` : nothing}
             ${extras.length ? html`<p class="status-note" data-tag-extras>Extra bags: ${extras.map((x) => x.mr || x.id).join(', ')}</p>` : nothing}
             ${req.status === 'dismissed' || req.status === 'extra' ? html`<button class="btn" data-tag-reopen ?disabled=${f.busy} @click=${() => act(() => app.reopenMrRequest(req.id), () => { f.list = 'check'; })}>Check it again</button>` : nothing}

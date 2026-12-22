@@ -84,6 +84,41 @@ export const tests = {
     const strip = await page.textContent('[data-unassigned]');
     assert.match(strip, /2238/);
   },
+  'a clean photo of a job with setups makes an Atos and a CMM card; setups not needed are unticked on the card': async ({ open, shot, assert }) => {
+    const page = await open({ claudeKey: '1', setups: '1' });
+    const photo = await tagPhoto(page, 161, { ...HAND, jobNumber: '6100' });
+    await page.evaluate((b64) => { window.__fake.putPhoto('IMG_0500.jpg', b64); window.__fake.claudeReply({ jobNumber: '6100' }); }, photo);
+    await me(page, '[data-open-tag-photos]');
+    await read(page);
+    const req = await page.evaluate(() => window.__fake.doc('mrRequests/MR-000161'));
+    assert.deepEqual([req.status, req.taskIds.length], ['added', 2]);
+    await page.click('[data-tag-list="added"]');
+    assert.match(await page.textContent('[data-tag-added]'), /as 2 cards/);
+    assert.deepEqual((await page.$$eval('[data-tag-open-task]', (els) => els.map((e) => e.textContent.trim()))), ['Open the Atos card', 'Open the CMM card']);
+    await shot(page, 'tag-photos-setups');
+    await page.click(`[data-tag-open-task="${req.taskIds[1]}"]`);
+    await page.waitForSelector('[data-dialog="card"] [data-setup-list]');
+    await page.click('[data-change-setups]');
+    const boxes = page.locator('[data-edit-setup]');
+    assert.equal(await boxes.count(), 3);
+    for (let i = 0; i < 3; i++) await boxes.nth(i).uncheck();
+    assert.ok(await page.isDisabled('[data-save-setups]'), 'at least one stays');
+    assert.match(await page.textContent('[data-setups-none]'), /delete this card/);
+    await boxes.nth(1).check();
+    await shot(page, 'card-change-setups');
+    await page.click('[data-save-setups]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-setup-list] [data-setup]').length === 1);
+    const t = await page.evaluate((id) => window.__fake.doc(`tasks/${id}`), req.taskIds[1]);
+    assert.deepEqual([t.machine, t.machineKind, t.setups.length, t.mr], ['Unassigned', 'cmm', 1, 'MR-000161']);
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-unassigned] [data-kind="atos"]');
+    assert.equal(await page.locator('[data-unassigned] [data-kind]').count(), 2);
+    await shot(page, 'tag-setups-unassigned');
+    // A running card's setups are fixed.
+    await page.click('[data-task="s2"] [data-open-card]');
+    await page.waitForSelector('[data-dialog="card"] [data-setup-list]');
+    assert.equal(await page.locator('[data-change-setups]').count(), 0);
+  },
   'an unclear reading waits: the photo beside the fields, then Add to Unassigned with the form filled in': async ({ open, shot, assert }) => {
     const page = await open({ claudeKey: '1' });
     const photo = await tagPhoto(page, 124, { ...HAND, parts: '18' });

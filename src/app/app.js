@@ -3,7 +3,7 @@ import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate }
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
-import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor, jobSetups, KIND_MACHINES, kindOf, machinesFor } from '../core/jobs.js';
+import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor, jobSetups, KIND_MACHINES, kindOf, machinesFor, setupCards, setupChoices } from '../core/jobs.js';
 import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft, hasSetups, progressCount } from '../core/estimate.js';
 import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
@@ -327,6 +327,17 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const kind = machine === UNASSIGNED ? kindOf(t) : null;
       await store.updateDoc(`tasks/${id}`, { machine, rank, movedAt: iso(), movedBy: me.userId, ...(kind || t.machineKind ? { machineKind: kind } : {}) });
     },
+    /** Change which of its job's setups a waiting card has (1.9.0): at least one, and only before any is done. */
+    async setSetups(id, ids) {
+      runsQueue();
+      const t = task(id);
+      if (!t.setups || !t.setups.length) throw err('bad-setups');
+      if (t.status !== 'waiting' || t.setupsDone) throw err('setups-started');
+      const setups = setupChoices(t, state.jobs.get(t.jobNumber)).filter((x) => ids.includes(x.id))
+        .map((x) => ({ id: x.id, name: x.name, minPerPart: Number(x.minPerPart) || 0, setupMin: Number(x.setupMin) || 0 }));
+      if (!setups.length || setups.length !== new Set(ids).size) throw err('bad-setups');
+      await store.updateDoc(`tasks/${id}`, { setups });
+    },
     /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
     async moveTo(id, beforeId) {
       runsQueue();
@@ -574,7 +585,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     /**
      * Move a request on when it can go by itself: an extra bag whose parent request is in joins it; a clean reading
-     * becomes an Unassigned task. Extra bags that were waiting for this request join it now too.
+     * becomes an Unassigned task (one per kind of machine for a job with setups). Extra bags that were waiting for this request join it now too.
      */
     async settleMrRequest(id, { auto = true } = {}) {
       const req = state.mrRequests.find((x) => x.id === id);
@@ -587,7 +598,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
           await store.updateDoc(`mrRequests/${id}`, { status: 'extra', parent: parent.mr, settledAt: iso() });
           status = 'extra';
         } else if (auto && !autoProblems(req, state).length) {
-          taskIds = [await app.addTask(taskFrom(req, state))];
+          // A job with setups gets its Atos and CMM cards, linked, with every setup on them (1.9.0).
+          const t = taskFrom(req, state);
+          const cards = setupCards(state.jobs.get(t.jobNumber));
+          taskIds = cards.length ? await app.addRequest({ ...t, cards }) : [await app.addTask(t)];
           await store.updateDoc(`mrRequests/${id}`, { status: 'added', taskIds, addedAt: iso(), addedBy: me.userId, auto: true });
           status = 'added';
         }
