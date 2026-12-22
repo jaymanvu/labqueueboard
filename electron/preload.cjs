@@ -39,7 +39,7 @@ contextBridge.exposeInMainWorld('lab', {
     test: () => ipcRenderer.invoke('claude:test'),
     readTag: (opts) => ipcRenderer.invoke('claude:readTag', opts),
   },
-  // Photos from a phone: whether this PC receives them, the addresses for the QR code ({on, renew} changes it), and a
+  // Photos from a phone: whether this PC receives them, the addresses for the QR code ({on, renew, wifi, poster} changes it), and a
   // call when one has arrived in the inbox.
   phone: {
     status: () => ipcRenderer.invoke('phone:status'),

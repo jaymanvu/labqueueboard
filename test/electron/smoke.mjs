@@ -198,6 +198,12 @@ await step('Photos from a phone: off until turned on, on the admin PC only; a ph
   const names = readdirSync(path.join(shared, 'inbox')).filter((n) => n.startsWith('lqb-phone-'));
   assert.equal(names.length, 1);
   assert.deepEqual(readFileSync(path.join(shared, 'inbox', names[0])), jpg);
+  // A printed poster is remembered with its key; a new code makes it out of date and shuts out the old address.
+  const pick = (s) => s.poster && s.poster.works;
+  assert.equal(pick(await a.win.evaluate((x) => window.lab.phone.set({ poster: x, wifi: ' Lab ' }), st.addresses[0]?.address || 'none')), Boolean(st.addresses.length));
+  const renewed = await a.win.evaluate(() => window.lab.phone.set({ renew: true }));
+  assert.deepEqual([pick(renewed), renewed.wifi, renewed.on], [false, 'Lab', true]);
+  assert.equal((await fetch(at)).status, 404);
   await a.win.evaluate(() => window.lab.phone.set({ on: false }));
   await assert.rejects(fetch(at));
   rmSync(path.join(shared, 'inbox'), { recursive: true, force: true });

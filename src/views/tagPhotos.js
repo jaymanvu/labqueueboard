@@ -5,6 +5,7 @@
 import { html, nothing } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { qrSvg } from '../core/mrTags.js';
+import { posterHtml } from '../core/phonePoster.js';
 import { closeIcon, ico } from './icons.js';
 import { nameOf, outsideClick, panelNotice, plural, saveErrorWords } from './shared.js';
 import { newAddForm } from './addTask.js';
@@ -116,11 +117,25 @@ function phonePanel(ctx) {
   if (!p) return nothing;
   const st = p.st;
   const change = async (opts) => {
-    p.busy = true; p.renew = false; ctx.draw();
+    p.busy = true; p.renew = false; p.posterMsg = null; ctx.draw();
     try { p.st = await ctx.photos.phone.set(opts); } catch (e) { p.st = { on: false, addresses: [], error: String((e && e.message) || e) }; }
     p.busy = false; ctx.draw();
   };
   const at = st && (st.addresses.find((a) => a.address === p.address) || st.addresses[0]);
+  const place = (a) => (a.name === 'pc-name' ? `This PC's name (${a.address})` : `${a.name} (${a.address})`);
+  /** The poster for the drop-off station, with the address chosen now; remembered, so the app can say when it is out of date. */
+  const poster = async (mode) => {
+    p.busy = true; p.posterMsg = null; ctx.draw();
+    try {
+      const wifi = (p.wifi ?? st.wifi ?? '').trim();
+      const r = await ctx.tags.output({ html: posterHtml({ url: at.url, wifi }), mode, defaultName: 'Tag photos poster.pdf' });
+      if (r && r.ok) {
+        p.st = await ctx.photos.phone.set({ wifi, poster: at.address });
+        p.posterMsg = { bad: false, text: `${mode === 'pdf' ? `Saved${r.path ? ` (${r.path})` : ''}` : 'Sent to the printer'}. Scan it with a phone before you laminate it.` };
+      } else if (r && r.code !== 'cancelled') p.posterMsg = { bad: true, text: `Couldn't ${mode === 'pdf' ? 'save' : 'print'} the poster${r.message ? ` (${r.message})` : ''}.` };
+    } catch (e) { p.posterMsg = { bad: true, text: `Couldn't make the poster (${(e && e.message) || e}).` }; }
+    p.busy = false; ctx.draw();
+  };
   return html`<section class="phone-panel" data-phone-panel aria-label="Photos from a phone">
     ${!st ? html`<p class="status-note">One moment…</p>` : !st.on ? html`<div class="phone-words"><h3>Take tag photos with a phone</h3>
         <p>The phone opens a page from this PC, takes the photos and sends them straight here. Nothing to install on the phone; it has to be on the lab's Wi-Fi.</p>
@@ -131,12 +146,19 @@ function phonePanel(ctx) {
         <div class="phone-words"><h3>${at ? 'Scan this with the phone’s camera' : 'This PC isn’t on a network'}</h3>
           ${at ? html`<ol><li>Connect the phone to the lab's Wi-Fi.</li><li>Scan the code and open the page.</li><li>Take the photos, check them, press <strong>Send</strong>. They are read at once.</li></ol>
             <p class="status-note">Add the page to the phone's home screen to open it next time without scanning. This PC has to be on, with Lab Queue Board open.</p>
-            ${st.addresses.length > 1 ? html`<label class="field">This PC has more than one network. If the page doesn't open, try another:<select data-phone-address @change=${(e) => { p.address = e.target.value; ctx.draw(); }}>
-              ${st.addresses.map((a) => html`<option value=${a.address} ?selected=${a.address === at.address}>${a.name} (${a.address})</option>`)}</select></label>` : nothing}`
+            ${st.addresses.length > 1 ? html`<label class="field">Address in the QR code. If the page doesn't open, try another:<select data-phone-address @change=${(e) => { p.address = e.target.value; ctx.draw(); }}>
+              ${st.addresses.map((a) => html`<option value=${a.address} ?selected=${a.address === at.address}>${place(a)}</option>`)}</select></label>` : nothing}
+            <div class="phone-poster" data-phone-poster><h4>Poster for the drop-off station</h4>
+              ${st.poster && !st.poster.works ? html`<p class="form-error" role="alert" data-poster-old>The poster you printed no longer works: ${st.addresses.some((a) => a.address === st.poster.address) ? 'a new code was made since' : `this PC's address was ${st.poster.address} then`}. Print a new one.</p>` : nothing}
+              <p class="status-note">${at.name === 'pc-name' ? "It uses this PC's name, so it keeps working if the address changes. Not every network lets phones find a PC by its name: try it first." : "It uses this PC's address now. If the address changes, the poster stops working: ask IT for a fixed address, or try this PC's name above."}</p>
+              <label class="field">Wi-Fi name to print (optional; blank leaves a line to write on)<input maxlength="60" data-phone-wifi .value=${p.wifi ?? st.wifi ?? ''} @input=${(e) => { p.wifi = e.target.value; }}></label>
+              ${p.posterMsg ? html`<p class=${p.posterMsg.bad ? 'form-error' : 'mr-done'} role="status" data-poster-msg>${p.posterMsg.text}</p>` : nothing}
+              <div class="actions tag-actions"><button class="btn primary" data-poster-print ?disabled=${p.busy || !ctx.tags} @click=${() => poster('print')}>Print poster…</button>
+                <button class="btn" data-poster-pdf ?disabled=${p.busy || !ctx.tags} @click=${() => poster('pdf')}>Save as PDF…</button></div></div>`
           : html`<p>Connect this PC to the lab's network, then open this again.</p>`}
           <details><summary>The page doesn't open on the phone</summary><p class="status-note">Check that the phone uses the lab's Wi-Fi, not mobile data or a guest network. Then check that Windows Firewall allows Lab Queue Board on this network (IT may have to). Address: <code data-phone-url>${at ? at.url : 'none'}</code></p></details>
           <div class="actions tag-actions"><button class="btn" data-phone-off ?disabled=${p.busy} @click=${() => change({ on: false })}>Turn off</button>
-            ${p.renew ? html`<span class="status-note">Phones that have the page now must scan again.</span><button class="btn" data-phone-renew-yes ?disabled=${p.busy} @click=${() => change({ on: true, renew: true })}>Make a new code</button><button class="btn" @click=${() => { p.renew = false; ctx.draw(); }}>Keep this one</button>`
+            ${p.renew ? html`<span class="status-note">Phones that have the page now must scan again${st.poster ? ', and the poster has to be printed again' : ''}.</span><button class="btn" data-phone-renew-yes ?disabled=${p.busy} @click=${() => change({ on: true, renew: true })}>Make a new code</button><button class="btn" @click=${() => { p.renew = false; ctx.draw(); }}>Keep this one</button>`
               : html`<button class="btn" data-phone-renew ?disabled=${p.busy} @click=${() => { p.renew = true; ctx.draw(); }}>New code…</button>`}</div></div>`}
   </section>`;
 }

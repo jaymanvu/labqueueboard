@@ -418,6 +418,10 @@ can be added to its home screen.
 - **Needs:** the phone on the lab's Wi-Fi (not mobile data or a guest network), that PC on with the app open, and Windows
   Firewall letting the app receive connections on private networks (port 8377; Windows asks the first time, and on managed
   PCs IT may have to allow it). If the PC's address changes, scan again. A PC on several networks offers each address.
+- **Poster:** **Print poster…** (or Save as PDF…) makes an A4 page for the drop-off station with the QR code and four
+  steps (`src/core/phonePoster.js`), so nobody has to open the app to scan. Its code holds the PC's address, so it stops
+  working when the address changes or a new code is made; the app remembers what was printed and says when that happens.
+  Choosing **This PC's name** instead of its address avoids the first, on networks where phones can find a PC by name.
 - **Off until turned on**, and only on an admin PC; the choice and the key are in that PC's own settings
   (`config.phone`), never in the data folder. **New code…** makes a new key: pages opened with the old one are told to
   scan again.

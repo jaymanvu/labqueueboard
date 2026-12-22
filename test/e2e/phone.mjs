@@ -101,4 +101,42 @@ export const tests = {
     await me(team, '[data-open-tag-photos]');
     assert.equal(await team.locator('[data-tag-phone]').count(), 0);
   },
+  'the poster: one A4 page whose QR code opens the page; the app says when a printed one no longer works': async ({ open, shot, assert }) => {
+    const page = await open();
+    await me(page, '[data-open-tag-photos]');
+    await page.click('[data-tag-phone]');
+    await page.click('[data-phone-on]');
+    await page.selectOption('[data-phone-address]', 'LAB-PC');
+    await page.fill('[data-phone-wifi]', 'Lab <5G>');
+    await page.click('[data-poster-print]');
+    await page.waitForSelector('[data-poster-msg]');
+    assert.match(await page.textContent('[data-poster-msg]'), /Sent to the printer\. Scan it with a phone before you laminate it/);
+    await shot(page, 'phone-poster-panel');
+    const call = (await page.evaluate(() => window.__fake.tags)).at(-1);
+    const p = await page.context().newPage();
+    await p.setViewportSize({ width: 794, height: 1123 });
+    await p.setContent(call.html);
+    const r = await p.evaluate(() => { const b = document.querySelector('.poster'); const R = b.getBoundingClientRect(); const f = document.querySelector('footer').getBoundingClientRect(); const o = document.querySelector('ol').getBoundingClientRect(); return { mm: [R.width, R.height].map((v) => Math.round(v / (96 / 25.4))), over: b.scrollHeight > b.clientHeight + 1 || b.scrollWidth > b.clientWidth + 1, clear: f.top >= o.bottom, wifi: document.querySelector('.net').textContent }; });
+    assert.deepEqual(r, { mm: [210, 297], over: false, clear: true, wifi: 'Lab <5G>' });
+    const png = (await p.locator('.code').screenshot()).toString('base64');
+    const px = await p.evaluate(async (b64) => { const i = new Image(); i.src = `data:image/png;base64,${b64}`; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return { w: i.width, h: i.height, d: [...x.getImageData(0, 0, i.width, i.height).data] }; }, png);
+    assert.equal(jsQR(Uint8ClampedArray.from(px.d), px.w, px.h)?.data, 'http://LAB-PC:8377/p/key1abcdefghij');
+    await shot(p, 'phone-poster');
+    await p.close();
+    assert.equal(await page.locator('[data-poster-old]').count(), 0);
+    // A new code, or a new address: the poster on the wall is out of date.
+    await page.click('[data-phone-renew]');
+    await page.click('[data-phone-renew-yes]');
+    await page.waitForSelector('[data-poster-old]');
+    assert.match(await page.textContent('[data-poster-old]'), /a new code was made since/);
+    await page.selectOption('[data-phone-address]', '192.168.1.20');
+    await page.click('[data-poster-pdf]');
+    await page.waitForSelector('[data-poster-msg]');
+    assert.equal(await page.locator('[data-poster-old]').count(), 0);
+    await page.evaluate(() => window.__fake.phoneHosts(['192.168.1.77', '10.0.0.5', 'LAB-PC']));
+    await page.click('[data-tag-phone]');
+    await page.click('[data-tag-phone]');
+    await page.waitForSelector('[data-poster-old]');
+    assert.match(await page.textContent('[data-poster-old]'), /address was 192\.168\.1\.20 then/);
+  },
 };

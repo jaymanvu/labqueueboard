@@ -106,15 +106,25 @@ async function applyPhone() {
     phoneError = e.code === 'EADDRINUSE' ? `Another program on this PC is using port ${phonePort()}.` : `Couldn't start (${e.code || e.message}).`;
   }
 }
-const phoneStatus = () => ({
-  on: phoneServer.running, error: phoneError, port: phoneListening,
-  addresses: phoneServer.running ? lanAddresses().map((a) => ({ ...a, url: `http://${a.address}:${phoneListening}/p/${config.phone.key}` })) : [],
-});
+function phoneStatus() {
+  const { key, wifi = '', poster = null } = config.phone || {};
+  const found = phoneServer.running ? lanAddresses() : [];
+  // The PC's name too: a poster with it keeps working when the address changes, on networks that look names up.
+  if (found.length && /^[a-z0-9-]{1,63}$/i.test(os.hostname())) found.push({ address: os.hostname(), name: 'pc-name' });
+  return {
+    on: phoneServer.running, error: phoneError, port: phoneListening, wifi,
+    addresses: found.map((a) => ({ ...a, url: `http://${a.address}:${phoneListening}/p/${key}` })),
+    // The last poster printed, and whether its QR code still opens the page.
+    poster: poster ? { address: poster.address, works: poster.key === key && found.some((a) => a.address === poster.address) } : null,
+  };
+}
 ipcMain.handle('phone:status', (e) => (fromMain(e) && config.role === 'admin' ? phoneStatus() : { on: false, addresses: [] }));
-ipcMain.handle('phone:set', async (e, { on, renew } = {}) => {
+ipcMain.handle('phone:set', async (e, { on, renew, wifi, poster } = {}) => {
   if (!fromMain(e) || config.role !== 'admin') return { on: false, addresses: [], error: 'Only an admin PC can receive photos from a phone.' };
   const old = config.phone || {};
-  config.phone = { on: on === undefined ? Boolean(old.on) : Boolean(on), key: renew || !old.key ? newPhoneKey() : old.key };
+  config.phone = { ...old, on: on === undefined ? Boolean(old.on) : Boolean(on), key: renew || !old.key ? newPhoneKey() : old.key };
+  if (typeof wifi === 'string') config.phone.wifi = wifi.trim().slice(0, 60);
+  if (typeof poster === 'string') config.phone.poster = { address: poster.slice(0, 80), key: config.phone.key };
   await saveConfig();
   await applyPhone();
   return phoneStatus();
