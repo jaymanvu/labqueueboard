@@ -16,7 +16,7 @@ const out = path.join(root, 'test/out');
 async function launch(name, userData = mkdtempSync(path.join(tmpdir(), `lqb-${name}-`))) {
   const app = await electron.launch({
     executablePath: electronPath, cwd: root, args: ['--no-sandbox', root],
-    env: { ...process.env, LQB_TEST_FOLDER: shared, LQB_USER_DATA: userData },
+    env: { ...process.env, LQB_TEST_FOLDER: shared, LQB_USER_DATA: userData, LQB_PHONE_PORT: '0' },
   });
   const win = await app.firstWindow();
   await win.waitForSelector('[data-ready]');
@@ -181,6 +181,25 @@ await step('Tag photos: the key stays in the main process; the bridge reads a ph
     console.log(`    (key test with a made-up key: ${test.code})`);
     await a.win.evaluate(() => window.lab.claude.setKey(null));
   } else console.log('    (no safeStorage on this machine: key saving not tried)');
+  rmSync(path.join(shared, 'inbox'), { recursive: true, force: true });
+});
+
+await step('Photos from a phone: off until turned on, on the admin PC only; a photo sent over the network lands in the inbox', async () => {
+  assert.equal((await a.win.evaluate(() => window.lab.phone.status())).on, false);
+  assert.equal((await b.win.evaluate(() => window.lab.phone.set({ on: true }))).on, false, 'a team PC never receives photos');
+  const st = await a.win.evaluate(() => window.lab.phone.set({ on: true }));
+  assert.equal(st.on, true, st.error);
+  const { key } = JSON.parse(readFileSync(path.join(await a.app.evaluate(({ app }) => app.getPath('userData')), 'config.json'), 'utf8')).phone;
+  assert.ok(!JSON.stringify(await a.win.evaluate(() => window.lab.config.get())).includes(key));
+  const at = `http://127.0.0.1:${st.port}/p/${key}`;
+  assert.equal((await fetch(at)).status, 200);
+  const jpg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 1)]);
+  assert.equal((await fetch(`${at}/photo`, { method: 'POST', body: jpg })).status, 200);
+  const names = readdirSync(path.join(shared, 'inbox')).filter((n) => n.startsWith('lqb-phone-'));
+  assert.equal(names.length, 1);
+  assert.deepEqual(readFileSync(path.join(shared, 'inbox', names[0])), jpg);
+  await a.win.evaluate(() => window.lab.phone.set({ on: false }));
+  await assert.rejects(fetch(at));
   rmSync(path.join(shared, 'inbox'), { recursive: true, force: true });
 });
 

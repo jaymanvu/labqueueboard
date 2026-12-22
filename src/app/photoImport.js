@@ -69,7 +69,8 @@ export function createPhotoImport({ app, fs, readTag, decode, lease, now = () =>
     if (!st) return 'gone';
     if (st.size > MAX_BYTES) { unopenable.add(name); return 'too-big'; }
     // A photo still being copied in (its time changed in the last few seconds) waits for the next run.
-    if (st.mtimeMs && now().getTime() - st.mtimeMs < 5000) return 'busy';
+    // One the app wrote itself (lqb-…, renamed into place when complete) doesn't have to.
+    if (!name.startsWith('lqb-') && st.mtimeMs && now().getTime() - st.mtimeMs < 5000) return 'busy';
     let dec;
     try { dec = await decode(await fs.readBase64(rel), mimeOf(name)); } catch { unopenable.add(name); return 'unopenable'; }
     const qrs = dec.qrs || (dec.qr ? [{ mr: dec.qr }] : []);

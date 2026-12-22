@@ -202,6 +202,7 @@ async function startBoard(probe) {
     saveFile: (opts) => lab.saveFile(opts),
     // Tag photos: inbox count and this PC's reader (set up below, once the board is running).
     photos: { waiting: 0, status: null, error: null, hasKey: false, reader: role === 'admin' && Boolean(lab.claude), claude: lab.claude || null,
+      phone: role === 'admin' && lab.phone ? lab.phone : null,
       run: async () => {}, refreshKey: async () => {},
       // Photos dropped on the Tag photos window or pasted into it, once the person presses Read: into the inbox, then read.
       addFiles: async (photos) => {
@@ -682,7 +683,7 @@ async function startBoard(probe) {
     }) : null;
     photos.run = async ({ force = false } = {}) => {
       if (stopped || !store.status.ok) return;
-      if (importer && photos.hasKey && session.current() && !ui.locked) {
+      if (importer && photos.hasKey && session.current()) { // also while the screen is locked: photos keep coming from phones
         try { photos.status = await importer.runOnce({ force }); photos.error = null; } catch (e) { photos.error = (e && (e.code || e.message)) || 'unknown error'; }
       }
       await count();
@@ -693,6 +694,8 @@ async function startBoard(probe) {
       try { photos.hasKey = Boolean((await lab.claude.status()).hasKey); } catch { photos.hasKey = false; }
       draw();
     };
+    // A photo from a phone has arrived: read it at once, and again if more came while that was going on.
+    if (role === 'admin' && lab.phone) lab.phone.onPhoto(async () => { await photos.run(); if (photos.waiting) await photos.run(); });
     photos.refreshKey().then(() => photos.run());
     timers.push(setInterval(() => photos.run(), PHOTO_EVERY_MS));
   }

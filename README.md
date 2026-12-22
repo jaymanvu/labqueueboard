@@ -408,6 +408,29 @@ lab sticks a small QR code on that tag.
   checkType ('FO' | 'IP' | 'LO')}`. The API allows at most 16 fields that can be null in one answer format, so the
   production fields use '' for a blank (a unit test counts them).
 
+## Photos from a phone
+
+**Tag photos → Use a phone…** on the lab lead's PC (any admin PC) turns on a small web page that this PC serves on the
+lab's own network. A phone scans the QR code, takes the photos in its normal browser, checks them (thumbnails with ×) and
+presses **Send**; they land in the data folder's `inbox` and are read at once. Nothing is installed on the phone; the page
+can be added to its home screen.
+
+- **Needs:** the phone on the lab's Wi-Fi (not mobile data or a guest network), that PC on with the app open, and Windows
+  Firewall letting the app receive connections on private networks (port 8377; Windows asks the first time, and on managed
+  PCs IT may have to allow it). If the PC's address changes, scan again. A PC on several networks offers each address.
+- **Off until turned on**, and only on an admin PC; the choice and the key are in that PC's own settings
+  (`config.phone`), never in the data folder. **New code…** makes a new key: pages opened with the old one are told to
+  scan again.
+- **It can only receive photos** (`src/node/phoneServer.js`): the address holds a random 144-bit key and anything else
+  gets the same 404; there is one page (`src/node/phonePage.js`, no outside files, strict content policy) and one upload
+  address; nothing on the board can be read or changed. An upload must be a JPEG, PNG or WebP by its content, at most
+  25 MB, four at once and 300 an hour; the PC makes up the file name. It is plain http, because phones refuse a PC's own
+  certificate: anyone who can listen in on the lab's Wi-Fi could see the photos and the key.
+- **On the phone** each photo is turned the right way up and made a JPEG (at most 4000 px), so iPhone HEIC photos work. A
+  photo that couldn't be sent stays on the page to send again.
+- The lab lead's PC now keeps reading photos while its screen is locked, and reads photos the app wrote itself
+  (`lqb-…`) at once instead of waiting to see whether they are still being copied.
+
 ## Tag photos (MR requests read from photos)
 
 Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.

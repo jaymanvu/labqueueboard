@@ -11,6 +11,7 @@ import { mirrorLatestBackup, listLocalBackups, readLocalBackup } from '../src/no
 import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { readTag, testKey, TAG_MODEL } from '../src/node/tagReader.js';
+import { createPhoneServer, lanAddresses, newPhoneKey, PHONE_PORT } from '../src/node/phoneServer.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.LQB_USER_DATA) app.setPath('userData', process.env.LQB_USER_DATA); // tests: isolated PC settings
@@ -43,12 +44,13 @@ ipcMain.handle('fs', async (_e, op, ...args) => {
   try { return { ok: true, value: await dataFs[op](...args) }; } catch (e) { return { ok: false, code: e.code || null, message: e.message }; }
 });
 // The page gets this PC's settings without the stored Claude API key (even encrypted, it stays in the main process).
-const pageConfig = () => { const { claudeKey: _k, ...rest } = config; return rest; };
+const pageConfig = () => { const { claudeKey: _k, phone: _p, ...rest } = config; return rest; };
 ipcMain.handle('config:get', () => pageConfig());
 ipcMain.handle('config:set', async (_e, patch) => {
   for (const [k, v] of Object.entries(patch || {})) if (CONFIG_KEYS.has(k)) config[k] = v;
   if ('startWithWindows' in (patch || {})) app.setLoginItemSettings({ openAtLogin: Boolean(patch.startWithWindows) });
   await saveConfig();
+  if ('role' in (patch || {})) await applyPhone();
   return pageConfig();
 });
 ipcMain.handle('folder:pick', async () => {
@@ -67,6 +69,7 @@ ipcMain.handle('folder:keep', async (_e, keep) => {
   if (keep && pendingFolder) { config.folder = pendingFolder; await saveConfig(); }
   pendingFolder = null;
   bindFolder();
+  await applyPhone();
   return config.folder || null;
 });
 ipcMain.handle('file:save', async (_e, { defaultName, data }) => {
@@ -87,6 +90,35 @@ function claudeKey() {
   try { return safeStorage.decryptString(Buffer.from(config.claudeKey, 'base64')); } catch { return null; }
 }
 const claudeClient = () => { const key = claudeKey(); return key ? new Anthropic({ apiKey: key }) : null; };
+// ---- Photos from a phone (src/node/phoneServer.js): an admin PC, only while it is switched on ----
+let phoneError = null;
+const phonePort = () => Number(process.env.LQB_PHONE_PORT ?? PHONE_PORT);
+let phoneListening = null; // the port in use
+const phoneServer = createPhoneServer({ getFs: () => dataFs, onPhoto: () => { if (win && !win.isDestroyed()) win.webContents.send('phone:photo'); } });
+async function applyPhone() {
+  const want = Boolean(config.phone && config.phone.on && config.phone.key && config.role === 'admin' && config.folder);
+  phoneError = null;
+  try {
+    if (!want) { await phoneServer.stop(); phoneListening = null; } else if (phoneServer.running) phoneServer.setKey(config.phone.key);
+    else phoneListening = (await phoneServer.start({ key: config.phone.key, port: phonePort() })).port;
+  } catch (e) {
+    phoneListening = null;
+    phoneError = e.code === 'EADDRINUSE' ? `Another program on this PC is using port ${phonePort()}.` : `Couldn't start (${e.code || e.message}).`;
+  }
+}
+const phoneStatus = () => ({
+  on: phoneServer.running, error: phoneError, port: phoneListening,
+  addresses: phoneServer.running ? lanAddresses().map((a) => ({ ...a, url: `http://${a.address}:${phoneListening}/p/${config.phone.key}` })) : [],
+});
+ipcMain.handle('phone:status', (e) => (fromMain(e) && config.role === 'admin' ? phoneStatus() : { on: false, addresses: [] }));
+ipcMain.handle('phone:set', async (e, { on, renew } = {}) => {
+  if (!fromMain(e) || config.role !== 'admin') return { on: false, addresses: [], error: 'Only an admin PC can receive photos from a phone.' };
+  const old = config.phone || {};
+  config.phone = { on: on === undefined ? Boolean(old.on) : Boolean(on), key: renew || !old.key ? newPhoneKey() : old.key };
+  await saveConfig();
+  await applyPhone();
+  return phoneStatus();
+});
 ipcMain.handle('claude:status', () => ({ hasKey: Boolean(claudeKey()), canEncrypt: safeStorage.isEncryptionAvailable(), model: TAG_MODEL, role: config.role || null }));
 ipcMain.handle('claude:setKey', async (e, key) => {
   if (!fromMain(e) || config.role !== 'admin') return { ok: false, code: 'not-allowed' };
@@ -297,7 +329,8 @@ app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(
 app.whenReady().then(async () => {
   await loadConfig();
   bindFolder();
+  await applyPhone();
   await createWindow();
 });
-app.on('before-quit', () => { quitting = true; });
+app.on('before-quit', () => { quitting = true; phoneServer.stop().catch(() => {}); });
 app.on('window-all-closed', () => app.quit());
