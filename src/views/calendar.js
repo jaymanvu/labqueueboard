@@ -8,7 +8,7 @@ import {
   fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
-import { nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts } from './shared.js';
+import { nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts, outsideClick } from './shared.js';
 import { progressOf, progressWords } from '../core/estimate.js';
 import { ico } from './icons.js';
 import { riskText, riskLabel } from '../core/risk.js';
@@ -197,7 +197,7 @@ function labSetupDrawer(ctx, now) {
     }, 0);
   }
   const to = (sel) => () => { const el = document.querySelector(sel); if (el) { el.scrollIntoView({ block: 'start' }); const h = el.querySelector('h2, h3'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } } };
-  return html`<div class="overlay drawer-overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay drawer-overlay" @click=${(e) => { if (outsideClick(e)) close(); }}>
     <div class="dialog drawer lab-drawer" role="dialog" aria-modal="true" aria-labelledby="lab-setup-title" data-dialog="lab-setup">
       <div class="dh"><div class="dh-top"><span>Calendar View</span><span class="acts">
           <button class="ib" data-close-lab-setup aria-label="Close" title="Close (Esc)" @click=${close}>${ico('x', 18)}</button></span></div>

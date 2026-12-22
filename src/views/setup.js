@@ -1,5 +1,6 @@
 // First-run and lock screens: data folder, how this PC is used, who you are, admin PIN.
 import { html, nothing } from 'lit-html';
+import { outsideClick } from './shared.js';
 import { closeIcon } from './icons.js';
 
 const shell = (title, body) => html`<div class="setup"><div class="setup-card">
@@ -38,7 +39,7 @@ export function roleScreen({ onPick, current, onCancel = null, cancelLabel = 'Ba
  */
 export function whoScreen({ people, title = 'Who are you?', note, allowAdd, onPick, onAdd, onCancel }) {
   let draft = '';
-  return html`<div class="overlay" @click=${(e) => { if (onCancel && e.target === e.currentTarget) onCancel(); }}>
+  return html`<div class="overlay" @click=${(e) => { if (onCancel && outsideClick(e)) onCancel(); }}>
     <div class="dialog who-dialog" role="dialog" aria-modal="true" aria-labelledby="who-title" data-who-dialog>
       <div class="top"><h2 id="who-title">${title}</h2>${onCancel ? html`<button class="btn small" data-cancel-who @click=${onCancel}>Cancel</button>` : nothing}</div>
       ${note ? html`<p class="who-note" data-who-note>${note}</p>` : nothing}
@@ -109,7 +110,7 @@ export function tvExitScreen({ error, onSubmit, onCancel }) {
 
 /** "This PC" panel: role, data folder, start with Windows, pop-up notifications, name reset on shared PCs. */
 export function pcPanel({ config, version, needsPin = false, onRole, onFolder, onToggle, onClose, tvWindow = null }) {
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) onClose(); }}>
+  return html`<div class="overlay" @click=${(e) => { if (outsideClick(e)) onClose(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pc-title" data-pc-menu>
       <div class="top"><h2 id="pc-title">This PC</h2><button class="icon-btn" aria-label="Close" title="Close (Esc)" @click=${onClose}>${closeIcon}</button></div>
       <p class="status-note">Data folder: <strong>${config.folder || '—'}</strong> · app version ${version || '—'}</p>

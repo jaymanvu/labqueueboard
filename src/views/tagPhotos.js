@@ -4,7 +4,7 @@
 // request, or say it isn't a request.
 import { html, nothing } from 'lit-html';
 import { closeIcon, ico } from './icons.js';
-import { nameOf, panelNotice, plural, saveErrorWords } from './shared.js';
+import { nameOf, outsideClick, panelNotice, plural, saveErrorWords } from './shared.js';
 import { newAddForm } from './addTask.js';
 import { fmtDay, fmtClock } from '../core/format.js';
 import { UNASSIGNED } from '../core/constants.js';
@@ -101,7 +101,12 @@ export function tagPhotosDialog(ctx) {
         : html`<input .value=${edit.fields[k]} inputmode=${k === 'shots' || k === 'parts' || k === 'parentMr' ? 'numeric' : nothing} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`}</label>`;
   };
 
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay" @click=${(e) => {
+    if (!outsideClick(e)) return;
+    // Corrections not saved yet: stay open and say so, as Add task and the job editor do (1.7.1).
+    if (dirty) { f.error = 'Your changes to this tag aren’t saved yet, so the window stayed open. Save changes or Undo changes first, or × to close without saving.'; draw(); return; }
+    close();
+  }}>
     <div class="dialog tag-dialog" role="dialog" aria-modal="true" aria-labelledby="tag-title" data-dialog="tag-photos">
       <div class="top"><h2 id="tag-title">Tag photos</h2>
         ${ctx.photos && ctx.photos.add ? html`<button class="btn" data-tag-add @click=${() => act(() => ctx.photos.add())}>${ico('plus', 16)} Add photos…</button>` : nothing}

@@ -4,7 +4,7 @@
 import { html, nothing } from 'lit-html';
 import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
 import { closeIcon } from './icons.js';
-import { nameOf, panelNotice, saveErrorWords } from './shared.js';
+import { nameOf, panelNotice, saveErrorWords, outsideClick } from './shared.js';
 import { fmtDay, fmtClock } from '../core/format.js';
 import {
   MAX_SHEETS, TAGS_PER_SHEET, MR_PREFIX, MR_DIGITS, TAG_CSS, mrId, nextMrNumber, parseMrId, printedOverlap, runFor, sheetsHtml, tagHtml,
@@ -78,7 +78,7 @@ export function mrTagsDialog(ctx) {
   }
 
   const recent = batches.slice(-5).reverse();
-  return html`<div class="overlay" @click=${(e) => { if (e.target === e.currentTarget) close(); }}>
+  return html`<div class="overlay" @click=${(e) => { if (outsideClick(e)) close(); }}>
     <div class="dialog mr-dialog" role="dialog" aria-modal="true" aria-labelledby="mr-title" data-dialog="mr-tags">
       <div class="top"><h2 id="mr-title">Print MR tags</h2><button class="icon-btn" aria-label="Close" title="Close (Esc)" data-cancel @click=${close}>${closeIcon}</button></div>
       ${panelNotice(ctx, { toast: false })}
