@@ -87,6 +87,10 @@ for (const fx of fixtures) {
       assert.deepEqual(shownReq, fx.shown.mrRequests);
       for (const x of s.mrRequests) for (const id of x.taskIds || []) assert.ok(s.tasks.some((t) => t.id === id && t.mr === x.mr), `task ${id} of ${x.mr}`);
     } else assert.deepEqual(shownReq, [], 'no tag photo requests before 1.7');
+    if (fx.shown.mrPhotos) {
+      const photos = s.mrRequests.filter((x) => x.photos && x.photos.some((p) => p.tags)).map((x) => ({ mr: x.mr, status: x.status, mrFrom: x.mrFrom, where: x.photos[0].where || null, tags: x.photos[0].tags || 1, crop: Boolean(x.photos[0].crop), dueDate: x.fields.dueDate || '', neededBy: x.fields.neededBy || '', taskNeededBy: ((s.tasks.find((t) => (x.taskIds || []).includes(t.id)) || {}).neededBy) || null })).sort((a, b) => (a.mr < b.mr ? -1 : 1));
+      assert.deepEqual(photos, fx.shown.mrPhotos);
+    }
     assert.equal(await app.checkAdminPin('1234'), true, 'the old admin PIN still unlocks');
     // What the screens work out from each job doesn't trip on fields the old version never wrote.
     const est = estimateFn(s);

@@ -12,7 +12,7 @@ import { normalizeDowntime, downProblem } from '../core/downtime.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 import { MR_PREFIX, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
-import { TAG_FIELDS, autoProblems, cleanReading, countText, requestDocId, taskFrom } from '../core/mrRequests.js';
+import { TAG_FIELDS, autoProblems, cleanReading, countText, isoDate, requestDocId, taskFrom } from '../core/mrRequests.js';
 import { mrId, parseMrId } from '../core/mrTags.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
@@ -553,12 +553,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
      * fills only the fields that were still empty. Then the request settles: an extra bag joins its parent, a clean
      * reading goes to Unassigned, anything else waits for a person. Returns {id, status, taskIds}.
      */
-    async saveTagReading({ qr = null, photo, reading }) {
+    async saveTagReading({ qr = null, photo, reading, mrFrom = null, where = null, tagsInPhoto = 1, crop = null }) {
       runsQueue();
       const r = cleanReading(reading);
       const mr = qr || r.printedMr || null;
       const id = requestDocId(mr, store.newId('mrRequests'));
-      const pic = { path: photo, at: iso(), by: me.userId, qr: Boolean(qr) };
+      // where: the tag's place in a photo of several tags ("lower tag"), shown beside the photo.
+      const pic = { path: photo, at: iso(), by: me.userId, qr: Boolean(qr), ...(where ? { where: String(where) } : {}), ...(tagsInPhoto > 1 ? { tags: tagsInPhoto } : {}), ...(crop ? { crop } : {}) };
       const cur = state.mrRequests.find((x) => x.id === id);
       if (cur) {
         const fill = Object.fromEntries(TAG_FIELDS.filter((k) => !(cur.fields || {})[k] && r.fields[k]).map((k) => [k, r.fields[k]]));
@@ -566,7 +567,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       } else {
         await store.setDoc(`mrRequests/${id}`, {
           mr, photos: [pic], fields: r.fields, unsure: r.unsure, note: r.note, notTag: r.notTag,
-          mrFrom: qr ? 'qr' : mr ? 'printed' : null, readAt: iso(), readBy: me.userId, status: 'check', taskIds: [],
+          mrFrom: mrFrom || (qr ? 'qr' : mr ? 'printed' : null), readAt: iso(), readBy: me.userId, status: 'check', taskIds: [],
         });
       }
       return app.settleMrRequest(id);
@@ -609,6 +610,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         let s = String(v ?? '').replace(/\s+/g, ' ').trim();
         if (k === 'shots' || k === 'parts') s = countText(s);
         if (k === 'parentMr') { const n = parseMrId(s); s = n ? mrId(n) : ''; }
+        if (k === 'neededBy') s = isoDate(s);
         clean[k] = s;
       }
       if (clean.parentMr && clean.parentMr === req.mr) throw err('own-parent');

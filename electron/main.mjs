@@ -15,7 +15,7 @@ import { readTag, testKey, TAG_MODEL } from '../src/node/tagReader.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 if (process.env.LQB_USER_DATA) app.setPath('userData', process.env.LQB_USER_DATA); // tests: isolated PC settings
 
-const FS_OPS = new Set(['ready', 'readText', 'readBase64', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive']);
+const FS_OPS = new Set(['ready', 'readText', 'readBase64', 'writeBase64', 'writeText', 'rename', 'list', 'mkdirp', 'remove', 'removeDir', 'stat', 'exists', 'createExclusive']);
 const CONFIG_KEYS = new Set(['role', 'person', 'resetTeamName', 'startWithWindows', 'notifications']);
 
 let config = {};
@@ -103,29 +103,15 @@ ipcMain.handle('claude:test', async (e) => {
   const client = claudeClient();
   return client ? testKey({ client }) : { ok: false, code: 'no-key', message: 'No Claude API key on this PC.' };
 });
-ipcMain.handle('claude:readTag', async (e, { image, mediaType } = {}) => {
+ipcMain.handle('claude:readTag', async (e, { image, mediaType, crops = [] } = {}) => {
   if (!fromMain(e)) return { ok: false, code: 'not-allowed' };
   if (typeof image !== 'string' || image.length > 15e6) return { ok: false, code: 'unreadable', message: 'Not a photo' };
+  // Close-ups of the tags found by their QR codes (at most 12, each a JPEG the page made).
+  if (!Array.isArray(crops) || crops.length > 12 || crops.some((c) => !c || !/^MR-\d{6}$/.test(c.mr) || typeof c.jpeg !== 'string' || c.jpeg.length > 5e6)) return { ok: false, code: 'unreadable', message: 'Bad close-ups' };
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(mediaType)) return { ok: false, code: 'unreadable', message: 'Not a photo type Claude reads' };
   const client = claudeClient();
   if (!client) return { ok: false, code: 'no-key', message: 'No Claude API key on this PC (Settings → Tag photo reading).' };
-  return readTag({ client, image, mediaType });
-});
-// Add photos picked from this PC (or a phone's synced folder) to the data folder's inbox, as copies.
-ipcMain.handle('photos:add', async (e) => {
-  if (!fromMain(e) || !config.folder) return { added: 0 };
-  const r = await dialog.showOpenDialog(win, { title: 'Add tag photos', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Photos', extensions: ['jpg', 'jpeg', 'png', 'webp', 'heic'] }] });
-  if (r.canceled) return { added: 0 };
-  const inbox = path.join(config.folder, 'inbox');
-  await fsp.mkdir(inbox, { recursive: true });
-  let added = 0;
-  for (const f of r.filePaths) {
-    const name = `${Date.now().toString(36)}-${added}-${path.basename(f).replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`;
-    await fsp.copyFile(f, path.join(inbox, `${name}.part`));
-    await fsp.rename(path.join(inbox, `${name}.part`), path.join(inbox, name));
-    added += 1;
-  }
-  return { added };
+  return readTag({ client, image, mediaType, crops: crops.map((c) => ({ mr: c.mr, jpeg: c.jpeg })) });
 });
 ipcMain.handle('tags:output', async (e, { html, mode, defaultName } = {}) => {
   if (!win || e.sender !== win.webContents) return { ok: false, code: 'failed', message: 'Not from the main window' };

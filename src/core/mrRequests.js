@@ -1,8 +1,9 @@
-// MR requests: what was read from photos of filled-in measurement request tags (see README, "Tag photos").
+// MR requests: what was read from photos of filled-in measurement request tags (see README, "Tag photos"). A photo can
+// hold several tags: each becomes its own request, and they share the photo (photos[].where says which tag it is).
 //
 // Data folder: mrRequests/{id} — one document per tag. The id is the tag's number (MR-000123) when the QR code or
 // the printed number could be read, otherwise photo-<random>. Photos live in photos/ (moved there from inbox/).
-//   {mr, photos: [{path, at, by, qr}], fields: {jobNumber, shots, parts, requester, dateRun, dateDroppedOff, reason,
+//   {mr, mrFrom ('qr' | 'printed' | 'paired' | 'typed'), photos: [{path, at, by, qr, where, tags}], fields: {jobNumber, shots, parts, requester, dateRun, dateDroppedOff, reason,
 //    parentMr}, unsure: [field], note, readAt, status, taskIds, parent, addedAt, addedBy, dismissedAt, dismissedBy}
 // status: 'check' (a person looks at it), 'added' (became a task), 'extra' (an extra bag of another request),
 //         'dismissed' (not a request). An extra bag whose parent hasn't come in yet stays 'check' with parentMr set.
@@ -10,9 +11,10 @@ import { GENERAL_JOB, OTHER_REASON, UNASSIGNED } from './constants.js';
 import { normalizeJobNumber, partsPerShotOf } from './jobs.js';
 import { mrId, parseMrId } from './mrTags.js';
 
-export const TAG_FIELDS = ['jobNumber', 'shots', 'parts', 'requester', 'dateRun', 'dateDroppedOff', 'reason', 'parentMr'];
+export const TAG_FIELDS = ['jobNumber', 'shots', 'parts', 'requester', 'dueDate', 'neededBy', 'dateRun', 'dateDroppedOff', 'reason', 'parentMr'];
 export const FIELD_LABEL = {
-  jobNumber: 'Job number', shots: '# of shots', parts: '# of parts', requester: 'Requester', dateRun: 'Date run',
+  jobNumber: 'Job number', shots: '# of shots', parts: '# of parts', requester: 'Requester', dueDate: 'Due date (as written)',
+  neededBy: 'Needed by', dateRun: 'Date run',
   dateDroppedOff: 'Date dropped off', reason: 'Reason', parentMr: 'Parent MR',
 };
 export const PHOTO_EXT = /\.(jpe?g|png|webp)$/i;
@@ -20,6 +22,15 @@ export const PHOTO_EXT = /\.(jpe?g|png|webp)$/i;
 export const OTHER_IMAGE_EXT = /\.(heic|heif|dng|tiff?|bmp|gif)$/i;
 
 const str = (v) => (v == null ? '' : String(v).replace(/\s+/g, ' ').trim());
+
+/** A YYYY-MM-DD date that exists, between 2000 and 2100, or ''. */
+export function isoDate(v) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(str(v));
+  if (!m) return '';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return y >= 2000 && y <= 2100 && dt.getUTCMonth() === mo - 1 && dt.getUTCDate() === d ? m[0] : '';
+}
 
 /** The digits of a count ("12", "12 pcs", "x12") or '' when there is none. */
 export const countText = (v) => { const m = /\d+/.exec(str(v)); return m ? String(Number(m[0])) : ''; };
@@ -32,6 +43,8 @@ export function cleanReading(raw = {}) {
   const fields = {};
   for (const k of TAG_FIELDS) fields[k] = str(raw[k]);
   fields.shots = countText(fields.shots);
+  // Needed by: the Due date as a calendar date, only when Claude could tell which day it is.
+  fields.neededBy = fields.dueDate ? isoDate(raw.dueDateIso) : '';
   fields.parts = countText(fields.parts);
   const p = parseMrId(fields.parentMr);
   fields.parentMr = p ? mrId(p) : '';
@@ -66,7 +79,7 @@ export function reasonFrom(text, reasons) {
 /** The task's description: the whole reason as written, then the dates and the MR number. */
 export function descriptionFrom(req) {
   const f = req.fields || {};
-  return [f.reason, f.dateRun && `Date run: ${f.dateRun}`, f.dateDroppedOff && `Dropped off: ${f.dateDroppedOff}`, req.mr && `Tag ${req.mr}`]
+  return [f.reason, f.dueDate && `Due date: ${f.dueDate}`, f.dateRun && `Date run: ${f.dateRun}`, f.dateDroppedOff && `Dropped off: ${f.dateDroppedOff}`, req.mr && `Tag ${req.mr}`]
     .filter(Boolean).join('\n');
 }
 
@@ -79,6 +92,8 @@ export function autoProblems(req, state) {
   const f = req.fields || {};
   const out = [];
   if (!req.mr) out.push("The tag's number couldn't be read.");
+  else if (req.mrFrom === 'printed') out.push('Check the tag number: it was read from the printed text, not its QR code.');
+  else if (req.mrFrom === 'paired') out.push("Check the tag number: it was matched to the only QR code left in the photo.");
   if (req.notTag) out.push("This doesn't look like a measurement request tag.");
   const unsure = (req.unsure || []).filter((k) => ['jobNumber', 'shots', 'parts', 'reason', 'parentMr'].includes(k));
   if (unsure.length) out.push(`Not sure of: ${unsure.map((k) => FIELD_LABEL[k]).join(', ')}.`);
@@ -89,6 +104,8 @@ export function autoProblems(req, state) {
   else if (!job) out.push(`Job ${jn} isn't in the Job library yet.`);
   if (job && !partsFrom(f, job)) out.push(f.shots && !f.parts ? `Job ${jn} has no parts per shot, so the shots can't be turned into parts.` : 'No number of parts.');
   if (!str(f.reason)) out.push('No reason.');
+  if (f.dueDate && !isoDate(f.neededBy)) out.push(`Due date "${f.dueDate}" could mean more than one day: set Needed by.`);
+  if ((req.unsure || []).includes('dueDate') && f.neededBy) out.push('Not sure of the Due date: check Needed by.');
   if (f.parentMr) out.push(`Parent MR ${f.parentMr}: an extra bag.`);
   return out;
 }
@@ -100,6 +117,7 @@ export function taskFrom(req, state) {
   return {
     machine: UNASSIGNED, jobNumber: jn, parts: partsFrom(f, state.jobs.get(jn)),
     ...reasonFrom(f.reason, state.reasons), requestedBy: str(f.requester), description: descriptionFrom(req), mr: req.mr || null,
+    neededBy: isoDate(f.neededBy) || null,
   };
 }
 

@@ -27,11 +27,35 @@ async function tagPhoto(page, n, hand = HAND, reason = 'First article for PPAP, 
 }
 
 /** Wait until an async check in the page is true (waitForFunction doesn't wait for a promise's value). */
-async function until(page, fn, ms = 15000) {
+async function until(page, fn, arg, ms = 15000) {
   const end = Date.now() + ms;
-  while (Date.now() < end) { if (await page.evaluate(fn)) return; await new Promise((r) => setTimeout(r, 100)); }
+  while (Date.now() < end) { if (await page.evaluate(fn, arg)) return; await new Promise((r) => setTimeout(r, 100)); }
   throw new Error(`Timed out waiting for ${fn}`);
 }
+/** A photo with no tag in it (a grey bench and a white sheet). */
+async function blankPhoto(page) {
+  const p = await page.context().newPage();
+  await p.setContent('<body style="margin:0;background:#8a8f96"><div id=b style="width:420px;height:300px;padding:40px"><div style="background:#fff;height:100%"></div></div></body>');
+  const buf = await p.locator('#b').screenshot({ type: 'jpeg', quality: 85 });
+  await p.close();
+  return buf.toString('base64');
+}
+
+/** A JPEG "photo" of several filled-in tags laid out together, each turned a little differently. */
+async function bulkPhoto(page, numbers) {
+  const p = await page.context().newPage();
+  const turn = [-4, 3, -2, 6, 0, -6];
+  const tags = numbers.map((n, i) => `<div style="transform:rotate(${turn[i % turn.length]}deg)">${tagHtml(n).replace('Job number<i></i>', `Job number<i><span class="hw">${4400 + n}</span></i>`)}</div>`).join('');
+  await p.setContent(`<!DOCTYPE html><html><head><style>${TAG_CSS} body{margin:0;background:#9a9890}
+    .bench{display:grid;grid-template-columns:repeat(2,100mm);gap:14mm 10mm;padding:16mm;width:max-content}
+    .hw{font:italic 15px cursive;color:#1d3fa8;padding-left:4px}</style></head><body><div class="bench mrs">${tags}</div></body></html>`);
+  const box = await p.locator('.bench').boundingBox();
+  await p.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });
+  const buf = await p.locator('.bench').screenshot({ type: 'jpeg', quality: 88 });
+  await p.close();
+  return buf.toString('base64');
+}
+
 const read = async (page) => { await page.click('[data-tag-run]'); await page.waitForFunction(() => !document.querySelector('[data-tag-run]')?.disabled); };
 
 export const tests = {
@@ -63,7 +87,7 @@ export const tests = {
   'an unclear reading waits: the photo beside the fields, then Add to Unassigned with the form filled in': async ({ open, shot, assert }) => {
     const page = await open({ claudeKey: '1' });
     const photo = await tagPhoto(page, 124, { ...HAND, parts: '18' });
-    await page.evaluate((b64) => { window.__fake.putPhoto('IMG_0413.jpg', b64); window.__fake.claudeReply({ parts: '18', unsure: ['parts'], note: 'Parts written over: 16 or 18.' }); }, photo);
+    await page.evaluate((b64) => { window.__fake.putPhoto('IMG_0413.jpg', b64); window.__fake.claudeReply({ parts: '18', unsure: ['parts'], note: 'Parts written over: 16 or 18.', dueDate: '2026/12/30', dueDateIso: '2026-12-30' }); }, photo);
     await me(page, '[data-open-tag-photos]');
     await read(page);
     await page.waitForSelector('[data-tag-detail="MR-000124"] [data-tag-img]');
@@ -76,6 +100,7 @@ export const tests = {
     await page.waitForSelector('[data-dialog="add"] [data-add-from-mr]');
     assert.equal(await page.getAttribute(`[data-dialog="add"] [data-pick-machine="Unassigned"]`, 'aria-pressed'), 'true');
     assert.equal(await page.inputValue('[data-dialog="add"] input[name="job"]'), '2238');
+    assert.equal(await page.inputValue('[data-dialog="add"] input[name="neededBy"]'), '2026-12-30', 'Needed by from the Due date');
     await shot(page, 'tag-photos-add-form');
     await page.click('[data-dialog="add"] [data-submit]');
     await page.waitForFunction(() => !document.querySelector('[data-dialog="add"]'));
@@ -83,34 +108,122 @@ export const tests = {
     assert.equal(req.status, 'added');
     assert.equal(req.fields.parts, '16');
     const task = await page.evaluate((id) => window.__fake.doc(`tasks/${id}`), req.taskIds[0]);
-    assert.deepEqual([task.machine, task.mr, task.parts], ['Unassigned', 'MR-000124', 16]);
+    assert.deepEqual([task.machine, task.mr, task.parts, task.neededBy], ['Unassigned', 'MR-000124', 16, '2026-12-30']);
     assert.equal(await page.locator('[data-tag-bar]').count(), 0, 'nothing left to check');
   },
   'extra bags, a photo that isn\'t a request, Add photos and a HEIC photo': async ({ open, assert }) => {
     const page = await open({ claudeKey: '1' });
     const parent = await tagPhoto(page, 130);
     const extra = await tagPhoto(page, 131, { jobNumber: '', shots: '', parts: '', requester: '', dateRun: '', dateDroppedOff: '' }, '');
-    const other = await tagPhoto(page, 132);
-    await page.evaluate(([a, b, c]) => {
-      window.__fake.pickPhotos(['extra.jpg', b], ['parent.jpg', a], ['other.jpg', c], ['IMG_9.HEIC', 'AAAA']);
-      // The inbox is read in name order: extra.jpg, other.jpg, parent.jpg (the extra bag comes in before its parent).
-      window.__fake.claudeReply({ jobNumber: null, parts: null, reason: null, requester: null, parentMr: '000130' }, { notTag: true }, {});
-    }, [parent, extra, other]);
+    const other = await blankPhoto(page);
+    // Read in the order added: extra.jpg, other.jpg, parent.jpg (the extra bag comes in before its parent).
+    await page.evaluate(() => window.__fake.claudeReply({ jobNumber: null, parts: null, reason: null, requester: null, parentMr: '000130' }, { notTag: true }, {}));
+    await page.evaluate(() => window.__fake.putPhoto('IMG_9.HEIC', 'AAAA'));
     await me(page, '[data-open-tag-photos]');
-    await page.click('[data-tag-add]');
+    const file = (name, b64) => ({ name, mimeType: 'image/jpeg', buffer: Buffer.from(b64, 'base64') });
+    await page.setInputFiles('[data-tag-file]', [file('extra.jpg', extra), file('other.jpg', other), file('parent.jpg', parent)]);
+    await page.waitForFunction(() => document.querySelectorAll('[data-tag-pending-item]').length === 3);
+    await page.click('[data-tag-pending-read]');
     await until(page, () => window.__fake.doc('mrRequests/MR-000131').then((d) => d && d.status === 'extra'));
-    const docs = await page.evaluate(async () => Promise.all(['MR-000130', 'MR-000131', 'MR-000132'].map((id) => window.__fake.doc(`mrRequests/${id}`))));
+    const docs = await page.evaluate(async () => Promise.all(['MR-000130', 'MR-000131'].map((id) => window.__fake.doc(`mrRequests/${id}`))));
     const byId = Object.fromEntries(docs.filter(Boolean).map((d) => [d.mr, d]));
-    assert.ok(byId['MR-000130'] && byId['MR-000131'] && byId['MR-000132'], JSON.stringify(Object.keys(byId)));
+    assert.ok(byId['MR-000130'] && byId['MR-000131'], JSON.stringify(Object.keys(byId)));
     assert.deepEqual([byId['MR-000131'].status, byId['MR-000131'].parent], ['extra', 'MR-000130']);
     assert.match(await page.textContent('[data-tag-others]'), /IMG_9\.HEIC.*Most Compatible/s);
-    // The "not a tag" photo waits; Not a request files it away.
-    await page.click('[data-tag-row="MR-000132"]');
+    // The photo with no tag (no QR code, nothing read) waits; Not a request files it away.
+    const row = page.locator('[data-tag-row^="photo-"]');
+    const id = await row.getAttribute('data-tag-row');
+    await row.click();
     assert.match(await page.textContent('[data-tag-problems]'), /doesn't look like a measurement request tag/);
     await page.click('[data-tag-dismiss]');
-    await until(page, () => window.__fake.doc('mrRequests/MR-000132').then((d) => d.status === 'dismissed'));
+    await until(page, (i) => window.__fake.doc(`mrRequests/${i}`).then((d) => d.status === 'dismissed'), id);
     await page.click('[data-tag-list="extra"]');
     assert.match(await page.textContent('[data-tag-extra-done]'), /Extra bag of MR-000130/);
+  },
+  'bulk: one photo of four tags becomes four requests, each with the number from its own QR code': async ({ open, shot, assert }) => {
+    const page = await open({ claudeKey: '1' });
+    const photo = await bulkPhoto(page, [151, 152, 153, 154]);
+    await page.evaluate((b64) => {
+      window.__fake.putPhoto('bulk.jpg', b64);
+      // Answers in the order of the close-ups; the third tag is an extra bag of the first.
+      window.__fake.claudeReply({}, {}, { jobNumber: null, parts: null, reason: null, requester: null, parentMr: '151' }, { jobNumber: '9999' });
+    }, photo);
+    await me(page, '[data-open-tag-photos]');
+    await read(page);
+    const call = (await page.evaluate(() => window.__fake.claude.calls))[0];
+    assert.deepEqual([...call.crops].sort(), ['MR-000151', 'MR-000152', 'MR-000153', 'MR-000154'], 'a close-up for every tag, found by its QR code');
+    const docs = await page.evaluate(async () => Promise.all(['MR-000151', 'MR-000152', 'MR-000153', 'MR-000154'].map((id) => window.__fake.doc(`mrRequests/${id}`))));
+    assert.ok(docs.every(Boolean), 'one request per tag');
+    assert.ok(docs.every((d) => d.mrFrom === 'qr' && d.photos[0].tags === 4));
+    assert.equal(new Set(docs.map((d) => d.photos[0].path)).size, 1, 'one shared photo');
+    // Which request got which answer depends on the order the codes were found; each is still the right kind.
+    const kinds = docs.map((d) => d.status).sort();
+    assert.ok(kinds.includes('extra') || kinds.filter((k) => k === 'check').length >= 1, kinds.join());
+    await page.click('[data-tag-list="added"]');
+    await page.waitForSelector('[data-tag-where]');
+    assert.match(await page.textContent('[data-tag-where]'), /4 tags in this photo · this one: tag \d/);
+    // The tag's own close-up first, the whole photo a click away.
+    assert.equal(await page.getAttribute('[data-tag-view="tag"]', 'aria-pressed'), 'true');
+    await page.waitForSelector('[data-tag-img]');
+    const closeUp = await page.$eval('[data-tag-img]', (img) => img.naturalWidth / img.naturalHeight);
+    assert.ok(Math.abs(closeUp - 110 / 90) < 0.02, `a tag close-up is 110 × 90 mm (${closeUp})`);
+    await shot(page, 'tag-photos-bulk');
+    const closeSrc = await page.getAttribute('[data-tag-img]', 'src');
+    await page.click('[data-tag-view="whole"]');
+    await page.waitForFunction((s) => { const i = document.querySelector('[data-tag-img]'); return i && i.getAttribute('src') !== s; }, closeSrc);
+    assert.equal(await page.getAttribute('[data-tag-img]', 'src'), `data:image/jpeg;base64,${photo}`, 'the whole photo');
+  },
+  'drag photos in or paste them: they wait in Ready to add until Read; HEIC and web links are explained': async ({ open, shot, assert }) => {
+    const page = await open({ claudeKey: '1' });
+    const a = await tagPhoto(page, 161);
+    const b = await tagPhoto(page, 162);
+    const wrong = await blankPhoto(page);
+    await me(page, '[data-open-tag-photos]');
+    await page.waitForSelector('[data-tag-drop]');
+    const inbox = () => page.evaluate(() => [...window.__fake.files.keys()].filter((k) => /^inbox\//.test(k)));
+    // Drop: a photo and a HEIC, as File Explorer would hand them over.
+    await page.evaluate(([b64]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const dt = new DataTransfer();
+      dt.items.add(new File([bytes], 'IMG_2001.jpg', { type: 'image/jpeg' }));
+      dt.items.add(new File([new Uint8Array([1, 2, 3])], 'IMG_2002.HEIC', { type: 'image/heic' }));
+      const el = document.querySelector('[data-dialog="tag-photos"]');
+      el.dispatchEvent(new DragEvent('dragover', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      el.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    }, [a]);
+    await page.waitForSelector('[data-tag-pending-item="IMG_2001.jpg"]');
+    assert.match(await page.textContent('[data-tag-drop-msg]'), /IMG_2002\.HEIC: HEIC can't be read.*Most Compatible/);
+    // Paste: a copied picture (no name), then a wrong one, which is removed before reading.
+    for (const pic of [b, wrong]) {
+      await page.evaluate(([b64]) => {
+        const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        const dt = new DataTransfer();
+        dt.items.add(new File([bytes], '', { type: 'image/jpeg' }));
+        document.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+      }, [pic]);
+    }
+    await page.waitForFunction(() => document.querySelectorAll('[data-tag-pending-item]').length === 3);
+    assert.deepEqual(await inbox(), [], 'nothing goes to the inbox before Read');
+    assert.equal(await page.evaluate(() => window.__fake.claude.calls.length), 0);
+    assert.match(await page.textContent('[data-tag-pending-read]'), /Read 3 photos/);
+    await shot(page, 'tag-photos-pending');
+    await page.locator('[data-tag-pending-item] [data-tag-pending-remove]').nth(2).click();
+    assert.match(await page.textContent('[data-tag-pending-read]'), /Read 2 photos/);
+    await page.click('[data-tag-pending-read]');
+    await until(page, () => Promise.all([window.__fake.doc('mrRequests/MR-000161'), window.__fake.doc('mrRequests/MR-000162')]).then((d) => d.every(Boolean)));
+    assert.equal(await page.locator('[data-tag-pending]').count(), 0);
+    assert.match(await page.textContent('[data-tag-drop-msg]'), /2 photos added to the inbox and being read/);
+    assert.equal(await page.evaluate(() => window.__fake.claude.calls.length), 2, 'the removed photo was never sent');
+    const files = await page.evaluate(() => [...window.__fake.files.keys()].filter((k) => /^(inbox|photos)\//.test(k)));
+    assert.ok(files.some((f) => /^photos\/.*-IMG_2001\.jpg$/.test(f)) && files.some((f) => /^photos\/.*-pasted\.jpg$/.test(f)), files.join());
+    assert.ok(!files.some((f) => /\.part$|HEIC/i.test(f)), 'no half-written or HEIC files left behind');
+    // A picture dragged from a web page brings only its address.
+    await page.evaluate(() => {
+      const dt = new DataTransfer();
+      dt.setData('text/uri-list', 'https://example.com/tag.jpg');
+      document.querySelector('[data-dialog="tag-photos"]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+    });
+    await page.waitForFunction(() => /link to a picture/.test(document.querySelector('[data-tag-drop-msg]')?.textContent || ''));
   },
   'Settings: save and test this PC\'s key; without a key nothing is read': async ({ open, shot, assert }) => {
     const page = await open();
