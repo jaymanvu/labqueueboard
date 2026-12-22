@@ -9,7 +9,7 @@ import { newAddForm } from './addTask.js';
 import { fmtDay, fmtClock } from '../core/format.js';
 import { UNASSIGNED } from '../core/constants.js';
 import { KIND_LABEL, kindOf } from '../core/jobs.js';
-import { FIELD_LABEL, TAG_FIELDS, autoProblems, extrasOf, parentOf, taskFrom, toCheck } from '../core/mrRequests.js';
+import { CHECK_TYPES, FIELD_LABEL, fieldsOf, isPrd, autoProblems, extrasOf, parentOf, taskFrom, toCheck } from '../core/mrRequests.js';
 
 const when = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : `${fmtDay(d, { weekday: true })}, ${fmtClock(d)}`; };
 const LISTS = [['check', 'To check'], ['added', 'Added'], ['extra', 'Extra bags'], ['dismissed', 'Not requests']];
@@ -119,8 +119,11 @@ export function tagPhotosDialog(ctx) {
     dismissed: all.filter((r) => r.status === 'dismissed').sort((a, b) => (String(a.dismissedAt) < String(b.dismissedAt) ? 1 : -1)).slice(0, 30),
   };
   const rows = lists[f.list] || [];
+  // A tag the window picked by itself (not one a person clicked) is let go once it leaves this list: while photos are
+  // being read, a clean tag is in To check only for a moment before it goes to Unassigned.
+  if (f.sel && f.sel === f.autoSel && !rows.some((r) => r.id === f.sel)) f.sel = null;
   const req = all.find((r) => r.id === f.sel) || rows[0] || null;
-  if (req && f.sel !== req.id) { f.sel = req.id; f.edit = null; }
+  if (req && f.sel !== req.id) { f.sel = req.id; f.autoSel = req.id; f.edit = null; }
   const close = () => { ui.tagPhotos = null; draw(); };
   const act = async (fn, after) => {
     f.busy = true; f.error = null; draw();
@@ -139,8 +142,8 @@ export function tagPhotosDialog(ctx) {
   }
   const src = path ? f.img[path] : false;
 
-  const edit = req ? (f.edit && f.edit.id === req.id ? f.edit : (f.edit = { id: req.id, fields: { ...Object.fromEntries(TAG_FIELDS.map((k) => [k, (req.fields || {})[k] || ''])) } })) : null;
-  const dirty = req && TAG_FIELDS.some((k) => edit.fields[k] !== ((req.fields || {})[k] || ''));
+  const edit = req ? (f.edit && f.edit.id === req.id ? f.edit : (f.edit = { id: req.id, fields: { ...Object.fromEntries(fieldsOf(req).map((k) => [k, (req.fields || {})[k] || ''])) } })) : null;
+  const dirty = req && fieldsOf(req).some((k) => edit.fields[k] !== ((req.fields || {})[k] || ''));
   const save = () => act(() => app.updateMrRequest(req.id, edit.fields));
   const toUnassigned = () => act(async () => {
     if (dirty) await app.updateMrRequest(req.id, edit.fields);
@@ -149,7 +152,9 @@ export function tagPhotosDialog(ctx) {
     const form = newAddForm(app.state);
     const fl = cur.fields || {};
     Object.assign(form, {
-      machine: UNASSIGNED, job: t.jobNumber || '', qty: fl.parts || fl.shots || '', unit: !fl.parts && fl.shots ? 'shots' : 'parts',
+      machine: UNASSIGNED, job: t.jobNumber || '',
+      // A production check is one shot.
+      ...(isPrd(cur) ? { qty: '1', unit: 'shots' } : { qty: fl.parts || fl.shots || '', unit: !fl.parts && fl.shots ? 'shots' : 'parts' }),
       reason: t.reason, reasonOther: t.reasonOther || '', requestedBy: t.requestedBy, description: t.description, fromMr: cur.id, mr: cur.mr || null,
       neededBy: t.neededBy || '',
     });
@@ -164,6 +169,9 @@ export function tagPhotosDialog(ctx) {
     return html`<label class="field tag-f ${unsure ? 'unsure' : ''}" data-tag-field=${k}>${FIELD_LABEL[k]}${unsure ? html` <span class="unsure-chip">not sure</span>` : nothing}
       ${k === 'reason'
         ? html`<textarea rows="3" .value=${edit.fields[k]} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}></textarea>`
+        : k === 'checkType' ? html`<select @change=${(e) => { edit.fields[k] = e.target.value; draw(); }}>
+            <option value="" ?selected=${!edit.fields[k]}>Not marked</option>
+            ${Object.entries(CHECK_TYPES).map(([v, label]) => html`<option value=${v} ?selected=${edit.fields[k] === v}>${label} (${v})</option>`)}</select>`
         : k === 'neededBy' ? html`<input type="date" .value=${edit.fields[k]} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`
         : html`<input .value=${edit.fields[k]} inputmode=${k === 'shots' || k === 'parts' || k === 'parentMr' ? 'numeric' : nothing} @input=${(e) => { edit.fields[k] = e.target.value; draw(); }}>`}</label>`;
   };
@@ -206,8 +214,8 @@ export function tagPhotosDialog(ctx) {
       ${f.error ? html`<p class="form-error" role="alert" data-tag-error>${f.error}</p>` : nothing}
       <div class="tag-body">
         <ul class="tag-rows" aria-label="Requests">${rows.length ? rows.map((r) => html`<li><button class="tag-row ${req && r.id === req.id ? 'on' : ''}" data-tag-row=${r.id}
-            @click=${() => { f.sel = r.id; f.edit = null; f.extraOf = ''; draw(); }}>
-            <strong>${r.mr || 'No number yet'}</strong><span>${(r.fields && r.fields.jobNumber) || 'no job'} · ${(r.fields && r.fields.requester) || 'no requester'}</span>
+            @click=${() => { f.sel = r.id; f.autoSel = null; f.edit = null; f.extraOf = ''; draw(); }}>
+            <strong>${r.mr || 'No number yet'}</strong><span>${(r.fields && r.fields.jobNumber) || 'no job'} · ${isPrd(r) ? CHECK_TYPES[r.fields && r.fields.checkType] || 'production check' : (r.fields && r.fields.requester) || 'no requester'}</span>
             ${r.status === 'check' && r.fields && r.fields.parentMr ? html`<span class="muted">Extra bag of ${r.fields.parentMr} (not in yet)</span>` : nothing}</button></li>`)
           : html`<li class="status-note">${f.list === 'check' ? 'Nothing to check.' : 'None yet.'}</li>`}</ul>
         ${req ? html`<div class="tag-detail" data-tag-detail=${req.id}>
@@ -219,22 +227,24 @@ export function tagPhotosDialog(ctx) {
               ${req.mrFrom === 'qr' ? 'Number from the QR code' : req.mrFrom === 'printed' ? 'Number read from the printed text (no QR found): check it' : req.mrFrom === 'paired' ? 'Number from the only QR code left in the photo: check it' : req.mrFrom === 'typed' ? 'Number typed in' : 'No number found'}
               · read ${when(req.readAt)}${req.photos && req.photos.length > 1 ? ` · ${req.photos.length} photos` : ''}</figcaption></figure>
           <div class="tag-form">
-            ${!req.mr ? html`<div class="tag-mr"><label class="field">Tag number (from the tag)<input data-tag-mr placeholder="MR-000123" .value=${f.mrText} @input=${(e) => { f.mrText = e.target.value; draw(); }}></label>
+            ${!req.mr ? html`<div class="tag-mr"><label class="field">Tag number (from the tag)<input data-tag-mr placeholder=${isPrd(req) ? 'PRD-000123' : 'MR-000123'} .value=${f.mrText} @input=${(e) => { f.mrText = e.target.value; draw(); }}></label>
               <button class="btn" data-tag-mr-save ?disabled=${f.busy || !f.mrText.trim()} @click=${() => act(() => app.setMrNumber(req.id, f.mrText), (mr) => { f.sel = mr; f.mrText = ''; })}>Save number</button></div>` : nothing}
             ${req.status === 'check' && problems.length ? html`<ul class="tag-problems" data-tag-problems>${problems.map((p) => html`<li>${p}</li>`)}</ul>` : nothing}
             ${req.note ? html`<p class="note missing" data-tag-note>${req.note}</p>` : nothing}
-            <div class="grid2">${['jobNumber', 'requester', 'shots', 'parts', 'dueDate', 'neededBy', 'dateRun', 'dateDroppedOff'].map(field)}</div>
-            ${field('reason')}${field('parentMr')}
+            ${isPrd(req) ? html`<div class="grid2">${['jobNumber', 'checkType', 'runStart', 'sampleDate', 'sampleTime'].map(field)}</div>
+              <p class="status-note">Production check: one shot${state.jobs.get(edit.fields.jobNumber) && state.jobs.get(edit.fields.jobNumber).partsPerShot ? ` (${plural(Number(state.jobs.get(edit.fields.jobNumber).partsPerShot), 'part')} on job ${edit.fields.jobNumber})` : ''}.</p>`
+            : html`<div class="grid2">${['jobNumber', 'requester', 'shots', 'parts', 'dueDate', 'neededBy', 'dateRun', 'dateDroppedOff'].map(field)}</div>
+            ${field('reason')}${field('parentMr')}`}
             ${dirty ? html`<div class="actions"><button class="btn" data-tag-save ?disabled=${f.busy} @click=${save}>Save changes</button>
               <button class="btn" @click=${() => { f.edit = null; draw(); }}>Undo changes</button></div>` : nothing}
             ${req.status === 'check' ? html`<div class="actions tag-actions">
                 <button class="btn primary" data-tag-unassigned ?disabled=${f.busy} @click=${toUnassigned}>Add to Unassigned…</button>
                 <button class="btn" data-tag-dismiss ?disabled=${f.busy} @click=${() => act(() => app.dismissMrRequest(req.id))}>Not a request</button></div>
-              <div class="tag-extra"><label class="field">Extra bag of<input data-tag-extra-of placeholder="MR-000123" .value=${f.extraOf} @input=${(e) => { f.extraOf = e.target.value; draw(); }}></label>
-                <button class="btn" data-tag-extra ?disabled=${f.busy || !f.extraOf.trim()} @click=${() => act(() => app.markMrExtra(req.id, f.extraOf), () => { f.extraOf = ''; })}>Mark as extra bag</button></div>` : nothing}
+              ${isPrd(req) ? nothing : html`<div class="tag-extra"><label class="field">Extra bag of<input data-tag-extra-of placeholder="MR-000123" .value=${f.extraOf} @input=${(e) => { f.extraOf = e.target.value; draw(); }}></label>
+                <button class="btn" data-tag-extra ?disabled=${f.busy || !f.extraOf.trim()} @click=${() => act(() => app.markMrExtra(req.id, f.extraOf), () => { f.extraOf = ''; })}>Mark as extra bag</button></div>`}` : nothing}
             ${req.status === 'added' ? html`<p class="mr-done" data-tag-added>Added ${req.auto ? `to Unassigned by itself (clean reading)${(req.taskIds || []).length > 1 ? `, as ${req.taskIds.length} cards` : ''}` : `by ${nameOf(state, req.addedBy)}`} · ${when(req.addedAt)}
                 ${(req.taskIds || []).map((id) => state.tasks.find((t) => t.id === id)).filter(Boolean).map((t, _i, shown) => html` <button class="link-btn" data-tag-open-task=${t.id} @click=${() => { ui.tagPhotos = null; ui.card = { id: t.id }; draw(); }}>${shown.length > 1 ? `Open the ${t.machine === UNASSIGNED && kindOf(t) ? KIND_LABEL[kindOf(t)] : t.machine} card` : 'Open the task'}</button>`)}</p>` : nothing}
-            ${req.status === 'extra' ? html`<p class="mr-done" data-tag-extra-done>Extra bag of <strong>${req.parent}</strong>${parent ? html` <button class="link-btn" @click=${() => { f.sel = parent.id; f.list = parent.status === 'check' ? 'check' : parent.status; f.edit = null; draw(); }}>Show it</button>` : nothing}</p>` : nothing}
+            ${req.status === 'extra' ? html`<p class="mr-done" data-tag-extra-done>Extra bag of <strong>${req.parent}</strong>${parent ? html` <button class="link-btn" @click=${() => { f.sel = parent.id; f.autoSel = null; f.list = parent.status === 'check' ? 'check' : parent.status; f.edit = null; draw(); }}>Show it</button>` : nothing}</p>` : nothing}
             ${extras.length ? html`<p class="status-note" data-tag-extras>Extra bags: ${extras.map((x) => x.mr || x.id).join(', ')}</p>` : nothing}
             ${req.status === 'dismissed' || req.status === 'extra' ? html`<button class="btn" data-tag-reopen ?disabled=${f.busy} @click=${() => act(() => app.reopenMrRequest(req.id), () => { f.list = 'check'; })}>Check it again</button>` : nothing}
           </div></div>` : nothing}
@@ -299,7 +309,8 @@ function filesOf(dt) {
 
 function errorWords(e) {
   const code = (e && (e.code || e.message)) || '';
-  if (code === 'bad-mr') return 'Type a tag number such as MR-000123.';
+  if (code === 'bad-mr') return 'Type a tag number such as MR-000123 (or PRD-000123 for a production tag).';
+  if (code === 'other-series') return 'MR numbers are for measurement request tags and PRD numbers for production tags. Check the number.';
   if (code === 'mr-exists') return 'A request with that number already exists.';
   if (code === 'own-parent') return 'A tag can’t be an extra bag of itself.';
   return saveErrorWords(e);

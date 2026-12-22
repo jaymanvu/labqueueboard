@@ -400,3 +400,64 @@ test('setSetups: a waiting card\'s setups can be changed until work starts; at l
   await app.setStatus(id, 'in_progress');
   await assert.rejects(app.setSetups(id, ['c2']), /setups-started/);
 });
+
+// ---- Production "CMM Request" tags (PRD numbers) ----
+const production = (over = {}) => ({ mrNumber: 'PRD-000001', where: '', jobNumber: '2238', runStart: '12-21-26', sampleDate: '12-22-26', sampleTime: '7:30 am', checkType: 'IP', unsure: [], note: '', ...over });
+
+test('the answer format stays within the API limit of 16 fields that can be null', () => {
+  const unions = (s) => (!s || typeof s !== 'object' ? 0 : (s.anyOf || Array.isArray(s.type) ? 1 : 0) + Object.values(s).reduce((n, v) => n + (v && typeof v === 'object' ? unions(v) : 0), 0));
+  assert.ok(unions(TAG_SCHEMA) > 0 && unions(TAG_SCHEMA) <= 16, `${unions(TAG_SCHEMA)} fields can be null`);
+});
+
+test('pairTags: PRD and MR numbers with the same digits never mix', () => {
+  const both = pairTags({ tags: [reading({ mrNumber: 'MR-000001' })], productionTags: [production()], note: null }, [{ mr: 'PRD-000001' }, { mr: 'MR-000001' }]);
+  assert.deepEqual(both.map((x) => [x.qr, x.reading.kind]), [['MR-000001', 'mr'], ['PRD-000001', 'prd']]);
+  // The only QR code left is of the other kind: not paired, both wait for a person.
+  const odd = pairTags({ tags: [], productionTags: [production({ mrNumber: '' })], note: null }, [{ mr: 'MR-000001' }]);
+  assert.deepEqual(odd.map((x) => [x.qr, x.mrFrom]), [[null, undefined], ['MR-000001', undefined]]);
+  // A sticker whose number Claude couldn't read is paired with the only one left.
+  assert.deepEqual(pairTags({ tags: [], productionTags: [production({ mrNumber: '' })], note: null }, [{ mr: 'PRD-000009' }]).map((x) => [x.qr, x.mrFrom]), [['PRD-000009', 'paired']]);
+});
+
+test('a clean production tag becomes an Unassigned task of one shot, with the check as its reason', async () => {
+  const { app } = await setup();
+  const save = (over, qr = 'PRD-000001') => app.saveTagReading({ qr, photo: 'photos/p.jpg', reading: { ...production(over), kind: 'prd' } });
+  const r = await save();
+  assert.equal(r.status, 'added');
+  const t = app.state.tasks.find((x) => x.id === r.taskIds[0]);
+  assert.deepEqual([t.jobNumber, t.parts, t.reason, t.reasonOther, t.mr], ['2238', 4, 'Other', 'In-process', 'PRD-000001']);
+  assert.equal(t.description, 'Production check: In-process\nStart of run: 12-21-26\nSample: 12-22-26, 7:30 am\nTag PRD-000001');
+  const req = app.state.mrRequests.find((x) => x.id === 'PRD-000001');
+  assert.deepEqual([req.kind, Object.keys(req.fields).sort()], ['prd', ['checkType', 'jobNumber', 'runStart', 'sampleDate', 'sampleTime']]);
+  // MR-000001 is another request altogether.
+  assert.equal((await app.saveTagReading({ qr: 'MR-000001', photo: 'photos/m.jpg', reading: reading() })).id, 'MR-000001');
+  // A reason on the lab's list that says the same is used.
+  await app.setReasons([...app.state.reasons, 'First off check']);
+  const fo = await save({ checkType: 'FO' }, 'PRD-000002');
+  assert.equal(app.state.tasks.find((x) => x.id === fo.taskIds[0]).reason, 'First off check');
+});
+
+test('a production tag waits for a person when a box, a date or the job is missing or unsure', async () => {
+  const { app } = await setup();
+  const probs = async (over, n) => {
+    const r = await app.saveTagReading({ qr: `PRD-0001${n}`, photo: 'photos/p.jpg', reading: { ...production(over), kind: 'prd' } });
+    assert.equal(r.status, 'check');
+    return autoProblems(app.state.mrRequests.find((x) => x.id === r.id), app.state).join(' ');
+  };
+  assert.match(await probs({ checkType: 'none' }, '01'), /First-off, In-process or Last-off: none/);
+  assert.match(await probs({ sampleTime: '', runStart: '' }, '02'), /Left blank: Start of run, Time/);
+  assert.match(await probs({ jobNumber: '9999' }, '03'), /Job 9999 isn't in the Job library/);
+  assert.match(await probs({ unsure: ['sampleDate'] }, '04'), /Not sure of: Sample date/);
+  await app.updateMrRequest('PRD-000101', { checkType: 'LO' });
+  assert.deepEqual(autoProblems(app.state.mrRequests.find((x) => x.id === 'PRD-000101'), app.state), []);
+  await assert.rejects(app.updateMrRequest('PRD-000101', { requester: 'Sam' }), /bad-field/);
+});
+
+test('typing the number of a production tag with no sticker read: PRD only', async () => {
+  const { app } = await setup();
+  const r = await app.saveTagReading({ qr: null, photo: 'photos/p.jpg', reading: { ...production({ mrNumber: '' }), kind: 'prd' } });
+  assert.match(r.id, /^photo-/);
+  await assert.rejects(app.setMrNumber(r.id, 'MR-000005'), /other-series/);
+  assert.equal(await app.setMrNumber(r.id, '5'), 'PRD-000005');
+  assert.equal(app.state.mrRequests.find((x) => x.id === 'PRD-000005').kind, 'prd');
+});

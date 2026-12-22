@@ -1,6 +1,6 @@
 // Tag photos: photos in the inbox are read (QR on the PC, handwriting by a pretend Claude), clean ones go to
 // Unassigned by themselves, the rest wait in Tag photos → To check with the photo beside the fields.
-import { tagHtml, TAG_CSS } from '../../src/core/mrTags.js';
+import { stickerHtml, STICKER_CSS, tagHtml, TAG_CSS } from '../../src/core/mrTags.js';
 import { me } from './menus.mjs';
 
 const HAND = { jobNumber: '2238', shots: '', parts: '8', requester: 'Priya', dateRun: '30 Nov', dateDroppedOff: '2 Dec' };
@@ -49,6 +49,23 @@ async function bulkPhoto(page, numbers) {
   await p.setContent(`<!DOCTYPE html><html><head><style>${TAG_CSS} body{margin:0;background:#9a9890}
     .bench{display:grid;grid-template-columns:repeat(2,100mm);gap:14mm 10mm;padding:16mm;width:max-content}
     .hw{font:italic 15px cursive;color:#1d3fa8;padding-left:4px}</style></head><body><div class="bench mrs">${tags}</div></body></html>`);
+  const box = await p.locator('.bench').boundingBox();
+  await p.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });
+  const buf = await p.locator('.bench').screenshot({ type: 'jpeg', quality: 88 });
+  await p.close();
+  return buf.toString('base64');
+}
+
+/** A "photo" of made-up production tags (CMM Request, about 150 × 80 mm) side by side, each with its sticker stuck on crooked. */
+async function productionPhoto(page, numbers) {
+  const p = await page.context().newPage();
+  const spots = [['right:4mm;bottom:3mm', 9], ['left:6mm;bottom:4mm', -12], ['right:30mm;top:2mm', 4]];
+  const cards = numbers.map((n, i) => `<div class="card" style="transform:rotate(${[3, -2, 1][i % 3]}deg)"><h3>CMM Request</h3>
+    <p>Part #: <u>P-100 &amp; P-101 / 2238</u> &nbsp; Rev Level: <u>103</u></p><p>Start of Production Run: <u>12-21-26</u></p>
+    <p>Sample Date: <u>12-22-26</u> &nbsp; Time: <u>7 30</u> (am) / pm</p><p>[ ] F/O &nbsp; [X] I/P &nbsp; [ ] L/O</p>
+    <div class="mrs" style="position:absolute;${spots[i % 3][0]};transform:rotate(${spots[i % 3][1]}deg)">${stickerHtml(n)}</div></div>`).join('');
+  await p.setContent(`<!DOCTYPE html><html><head><style>${STICKER_CSS} body{margin:0;background:#9a9890}.bench{display:grid;gap:12mm;padding:12mm;width:max-content}
+    .card{position:relative;width:150mm;height:80mm;background:#fff;border:.5mm solid #111;padding:3mm;box-sizing:border-box;font:14px Arial}.card p{margin:3mm 0}</style></head><body><div class="bench">${cards}</div></body></html>`);
   const box = await p.locator('.bench').boundingBox();
   await p.setViewportSize({ width: Math.ceil(box.width), height: Math.ceil(box.height) });
   const buf = await p.locator('.bench').screenshot({ type: 'jpeg', quality: 88 });
@@ -259,6 +276,75 @@ export const tests = {
       document.querySelector('[data-dialog="tag-photos"]').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
     });
     await page.waitForFunction(() => /link to a picture/.test(document.querySelector('[data-tag-drop-msg]')?.textContent || ''));
+  },
+  'the tag number shows beside its task: running and waiting cards, My tasks, extra bags, and uncut in a narrow column': async ({ open, shot, assert }) => {
+    const label = async (page) => {
+      await page.evaluate(async () => {
+        const w = window.__fake.write;
+        await w('update', 'tasks/q1', { mr: 'MR-000002' });
+        await w('update', 'tasks/q3', { mr: 'MR-000014', reason: 'Other', reasonOther: 'Customer parts for A to B comparison after the gate change' });
+        const fields = { jobNumber: '2238', parts: '8' };
+        await w('set', 'mrRequests/MR-000002', { mr: 'MR-000002', status: 'added', taskIds: ['q1'], fields, photos: [], readAt: '2026-12-02T09:00:00Z' });
+        await w('set', 'mrRequests/MR-000008', { mr: 'MR-000008', status: 'extra', parent: 'MR-000002', taskIds: [], fields: { parentMr: 'MR-000002' }, photos: [], readAt: '2026-12-02T09:01:00Z' });
+      });
+      await page.waitForSelector('[data-mr-chip="MR-000014"]');
+    };
+    const page = await open();
+    await label(page);
+    assert.equal(await page.locator('[data-mr-chip]').count(), 2, 'only tasks with a tag have a label');
+    assert.equal(await page.textContent('[data-task="q1"] [data-mr-chip] [aria-hidden]'), 'MR-000002 +1');
+    assert.equal(await page.getAttribute('[data-task="q1"] [data-mr-chip]', 'title'), 'MR tag MR-000002, extra bag: MR-000008');
+    await shot(page, 'mr-chip-board');
+    // The reason is cut, never the label; in a narrow column the label goes under the parts line, so the parts still show.
+    for (const width of [1440, 1000]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const r = await page.evaluate(() => {
+        const row = document.querySelector('[data-task="q3"]');
+        const chip = row.querySelector('[data-mr-chip]');
+        const box = (e) => e.getBoundingClientRect();
+        return { cut: chip.scrollWidth > chip.clientWidth + 1, right: box(chip).right, side: box(row.querySelector('.rside')).left, meta: box(row.querySelector('.card-sub')), left: box(chip).left, top: box(chip).top };
+      });
+      assert.ok(!r.cut && r.right <= r.side + 0.5, `${width}: ${JSON.stringify(r)}`);
+      assert.ok(r.meta.right <= r.left || r.meta.bottom <= r.top, `${width}: beside or under the parts line, never over it`);
+      assert.ok(r.meta.width > 60, `${width}: the parts still show (${r.meta.width} px)`);
+    }
+    await shot(page, 'mr-chip-narrow');
+    const team = await open({ role: 'team', taskList: '0' });
+    await label(team);
+    assert.equal(await team.locator('[data-my] [data-mr-chip]').count(), 2);
+    await shot(team, 'mr-chip-team');
+  },
+  'production tags: the PRD sticker is found wherever it sits; the check goes to Unassigned, an unmarked one waits': async ({ open, shot, assert }) => {
+    const page = await open({ claudeKey: '1' });
+    const photo = await productionPhoto(page, [1, 2, 3]);
+    await page.evaluate((b64) => {
+      const tag = (n, over = {}) => ({ mrNumber: `PRD-00000${n}`, where: `tag ${n}`, jobNumber: '2238', runStart: '12-21-26', sampleDate: '12-22-26', sampleTime: '7:30 am', checkType: 'IP', unsure: [], note: '', ...over });
+      window.__fake.putPhoto('prod.jpg', b64);
+      window.__fake.claudeReply({ tags: [], productionTags: [tag(1), tag(2, { checkType: 'FO' }), tag(3, { checkType: 'none' })] });
+    }, photo);
+    await me(page, '[data-open-tag-photos]');
+    await read(page);
+    const call = (await page.evaluate(() => window.__fake.claude.calls))[0];
+    assert.deepEqual([...call.crops].sort(), ['PRD-000001', 'PRD-000002', 'PRD-000003']);
+    await page.waitForSelector('[data-tag-detail="PRD-000003"] [data-tag-img]');
+    assert.match(await page.textContent('[data-tag-problems]'), /First-off, In-process or Last-off/);
+    assert.deepEqual(await page.$$eval('[data-tag-field]', (els) => els.map((e) => e.dataset.tagField)), ['jobNumber', 'checkType', 'runStart', 'sampleDate', 'sampleTime'], 'only the production fields');
+    assert.equal(await page.locator('[data-tag-extra]').count(), 0, 'no extra bags for production tags');
+    await shot(page, 'prd-check');
+    await page.selectOption('[data-tag-field="checkType"] select', 'LO');
+    await page.click('[data-tag-unassigned]');
+    await page.waitForSelector('[data-dialog="add"] [data-add-from-mr]');
+    assert.equal(await page.inputValue('[data-dialog="add"] input[name="job"]'), '2238');
+    await page.click('[data-dialog="add"] [data-submit]');
+    await page.waitForFunction(() => !document.querySelector('[data-dialog="add"]'));
+    const doc = await page.evaluate(() => window.__fake.doc('mrRequests/PRD-000003'));
+    assert.deepEqual([doc.status, doc.kind, doc.fields.checkType], ['added', 'prd', 'LO']);
+    const task = await page.evaluate((id) => window.__fake.doc(`tasks/${id}`), doc.taskIds[0]);
+    assert.deepEqual([task.mr, task.parts, task.reasonOther], ['PRD-000003', 4, 'Last-off']);
+    assert.equal(await page.locator('[data-unassigned] [data-mr-chip^="PRD-"]').count(), 3);
+    assert.ok(await page.$$eval('[data-unassigned] .card-sub', (els) => els.every((e) => getComputedStyle(e).whiteSpace === 'normal' && e.scrollWidth <= e.clientWidth + 1)), 'the check is never cut');
+    await page.waitForTimeout(600); // the cards slide into place
+    await shot(page, 'prd-unassigned');
   },
   'Settings: save and test this PC\'s key; without a key nothing is read': async ({ open, shot, assert }) => {
     const page = await open();

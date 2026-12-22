@@ -86,6 +86,7 @@ function adminMenu(ctx) {
     ...MENU_TABS.map(([k, label, icon]) => ({ label, icon: ico(icon), attr: 'data-tab', value: k, checked: ui.tab === k, onSelect: () => goTab(ctx, k) })),
     'sep',
     { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); ctx.draw(); } },
+    { label: 'Print production QR codes…', icon: ico('file'), attr: 'data-open-prd-codes', onSelect: () => { openMrTags(ui, state, 'prd'); ctx.draw(); } },
     { label: 'Tag photos…', icon: ico('file'), attr: 'data-open-tag-photos', onSelect: () => { openTagPhotos(ui); ctx.draw(); } },
     'sep',
     { heading: 'Preview' },

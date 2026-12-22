@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
+import { mrChip, liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { mrTagsDialog, openMrTags } from './mrTags.js';
@@ -160,7 +160,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
       <div class="t1"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${name}</button>
         ${words ? html`<span class="left run-left ${stopped ? 'stopped' : ''} ${running ? '' : 'muted-left'}" ?data-stopped=${Boolean(stopped)} data-left title=${leftTitle(est(t))}>${words}</span>` : nothing}</div>
-      <div class="sub card-sub">${subParts}${clipCount(t, ctx)}</div>
+      <div class="sub card-sub">${subParts}${clipCount(t, ctx)} ${mrChip(state, t)}</div>
       ${note ? html`<div class="over-quiet" data-over-note>${note}</div>` : nothing}
       ${!done.done && running ? (preview ? progressBar(t) : progressControls(ctx, t)) : nothing}
       ${done.done ? nothing : machineDownNote(state, f, t, now)}
@@ -182,7 +182,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     const oneTap = item || t.status !== 'waiting';
     return html`<article class="trow ${done.done ? 'finished' : ''}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
       <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${name}</button>${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
-        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t, ctx)}</div>
+        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t, ctx)} ${mrChip(state, t)}</div>
         <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span></div>
       <div class="rside">${done.done ? nothing : myFlag(state, t, risk, today)}
         ${!item && !done.done ? html`<span class="muted">${fmtMinutes(est(t))}</span>` : nothing}
@@ -235,6 +235,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         { info: html`Using this PC: <strong>${me_.label}</strong>`, icon: ico('user', 14) },
         'sep',
         { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); draw(); } },
+        { label: 'Print production QR codes…', icon: ico('file'), attr: 'data-open-prd-codes', onSelect: () => { openMrTags(ui, state, 'prd'); draw(); } },
         { label: 'Tag photos…', icon: ico('file'), attr: 'data-open-tag-photos', onSelect: () => { openTagPhotos(ui); draw(); } },
         'sep',
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },

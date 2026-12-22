@@ -6,7 +6,7 @@
 // give the tag's position, size and turn. The code area (21 modules, without the quiet zone) is 16.8 mm wide and its
 // top-left corner is 73.85 mm from the tag's left edge and 5.35 mm from its top.
 import jsQR from 'jsqr';
-import { parseMrId, mrId } from '../core/mrTags.js';
+import { kindOfNumber, tagNumber } from '../core/mrTags.js';
 
 const SEND_EDGE = 1568;
 const MAX_TAGS = 12;
@@ -37,8 +37,8 @@ function draw(bmp, edge, { enlarge = false } = {}) {
 
 /** The tag number in a QR code's text, or null when it isn't one of ours. */
 export function mrFromQr(text) {
-  if (!/^\s*MR-\d{6}\s*$/i.test(String(text || ''))) return null;
-  return mrId(parseMrId(text));
+  if (!/^\s*(MR|PRD)-\d{6}\s*$/i.test(String(text || ''))) return null;
+  return tagNumber(text);
 }
 
 /**
@@ -104,6 +104,32 @@ function crop(bmp, corners) {
   return c.toDataURL('image/jpeg', 0.88).split(',')[1];
 }
 
+/** How far around a production sticker the tag it is on can reach (mm): it can be stuck anywhere on the tag. */
+const AROUND_MM = { x: 220, y: 130 };
+
+/** The area around a production sticker, as a JPEG: upright as in the photo, since the sticker may be on crooked. */
+function around(bmp, corners) {
+  const { tl, tr, bl, br } = corners;
+  const mm = (Math.hypot(tr.x - tl.x, tr.y - tl.y) + Math.hypot(bl.x - tl.x, bl.y - tl.y)) / 2 / QR_MM;
+  if (!Number.isFinite(mm) || mm <= 0) return null;
+  const cx = (tl.x + tr.x + bl.x + br.x) / 4;
+  const cy = (tl.y + tr.y + bl.y + br.y) / 4;
+  // A photo taken sideways has the tag's long side running up it: allow for that in both directions.
+  const upright = Math.abs(tr.x - tl.x) >= Math.abs(tr.y - tl.y);
+  const rx = (upright ? AROUND_MM.x : AROUND_MM.y) * mm;
+  const ry = (upright ? AROUND_MM.y : AROUND_MM.x) * mm;
+  const x0 = Math.max(0, cx - rx);
+  const y0 = Math.max(0, cy - ry);
+  const w = Math.min(bmp.width, cx + rx) - x0;
+  const h = Math.min(bmp.height, cy + ry) - y0;
+  const k = Math.min(1, SEND_EDGE / Math.max(w, h));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w * k));
+  c.height = Math.max(1, Math.round(h * k));
+  c.getContext('2d').drawImage(bmp, x0, y0, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', 0.88).split(',')[1];
+}
+
 /**
  * {qrs: [{mr, corners, crop}], qr (the first, or null), jpeg (base64 of the whole photo), width, height};
  * throws when the image can't be opened (HEIC, a broken file).
@@ -116,7 +142,7 @@ export async function decodePhoto(b64, mime = 'image/jpeg') {
     // A small photo is enlarged first (QR modules of 2-3 pixels are often missed).
     const { c, x, k } = draw(bmp, 2400, { enlarge: true });
     let qrs = findAll(c, x, k);
-    qrs = qrs.slice(0, MAX_TAGS).map((q) => ({ ...q, crop: crop(bmp, q.corners) }));
+    qrs = qrs.slice(0, MAX_TAGS).map((q) => ({ ...q, crop: kindOfNumber(q.mr) === 'prd' ? around(bmp, q.corners) : crop(bmp, q.corners) }));
     const whole = draw(bmp, SEND_EDGE).c;
     const jpeg = whole.toDataURL('image/jpeg', 0.85).split(',')[1];
     return { qrs, qr: qrs.length ? qrs[0].mr : null, jpeg, width: bmp.width, height: bmp.height };

@@ -1,6 +1,6 @@
-// Reads a photo of one or more filled-in measurement request (MR) tags with Claude (main process only: the API key never
+// Reads a photo of one or more filled-in measurement request (MR) tags, or production "CMM Request" tags, with Claude (main process only: the API key never
 // reaches the page). The page sends a JPEG it has already scaled down; this returns the fields as written.
-//   readTag({client, image, mediaType, crops}) -> {ok: true, reading: {tags: [...], note}, model, usage} | {ok: false, code, message}
+//   readTag({client, image, mediaType, crops}) -> {ok: true, reading: {tags: [...], productionTags: [...], note}, model, usage} | {ok: false, code, message}
 // codes: 'auth' (bad key), 'rate' (rate limited), 'network', 'refused', 'unreadable' (no usable answer), 'api'.
 import Anthropic from '@anthropic-ai/sdk';
 
@@ -32,25 +32,47 @@ const TAG_ITEM = {
     note: { ...text, description: 'Anything a person checking this tag should know (crossed-out values, writing outside the boxes); null when nothing' },
   },
 };
+// Production's own tag. The API allows at most 16 fields that can be null in one schema and TAG_ITEM uses most of them,
+// so here a blank is '' instead (test/unit/tagphotos.test.js counts them).
+const plain = (description) => ({ type: 'string', description });
+const PRODUCTION_ITEM = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['mrNumber', 'where', 'jobNumber', 'runStart', 'sampleDate', 'sampleTime', 'checkType', 'unsure', 'note'],
+  properties: {
+    mrNumber: plain('The number printed under the QR code on the sticker on this tag, e.g. "PRD-000001"; "" when it has no sticker'),
+    where: plain('Where this tag is in the whole photo, in a few words, e.g. "top left"; "" when it is the only one'),
+    jobNumber: plain('The job number: only the number after the slash in "Part #". "C78175 & C78176 / 1744" gives "1744"; "" when nothing follows a slash'),
+    runStart: plain('Start of Production Run, as written, e.g. "12-21-26"; "" when blank'),
+    sampleDate: plain('Sample Date, as written, e.g. "12-22-26"; "" when blank'),
+    sampleTime: plain('Time with the am or pm that is circled, e.g. "7:30 am"; without am or pm when neither is circled; "" when blank'),
+    checkType: { type: 'string', enum: ['FO', 'IP', 'LO', 'none'], description: 'The box that is marked: F/O, I/P or L/O. "none" when no box or more than one is marked' },
+    unsure: { type: 'array', items: { type: 'string', enum: ['mrNumber', 'jobNumber', 'runStart', 'sampleDate', 'sampleTime', 'checkType'] }, description: 'Fields you could not read with confidence' },
+    note: plain('Anything a person checking these fields should know; "" when nothing'),
+  },
+};
 export const TAG_SCHEMA = {
   type: 'object',
   additionalProperties: false,
-  required: ['tags', 'note'],
+  required: ['tags', 'productionTags', 'note'],
   properties: {
     tags: { type: 'array', items: TAG_ITEM, description: 'One entry for every measurement request tag in the photo; empty when there is none' },
+    productionTags: { type: 'array', items: PRODUCTION_ITEM, description: 'One entry for every "CMM Request" production tag in the photo; empty when there is none' },
     note: { ...text, description: 'Anything about the photo as a whole a person should know; null when nothing' },
   },
 };
 
-export const TAG_SYSTEM = `You read photos of measurement request tags for a metrology lab, so the lab can add each request to its work queue. One photo can show one tag or several tags laid out together.
+export const TAG_SYSTEM = `You read photos of measurement request tags for a metrology lab, so the lab can add each request to its work queue. One photo can show one tag or several tags laid out together, of two kinds.
 
-Each tag is a printed 100 x 80 mm card titled "Measurement request". Top right: a QR code with the tag's printed number under it (MR- and six digits), and a small "Parent MR (lab use)" box: a printed "MR-" followed by six handwritten digit boxes. The handwritten fields are: Job number; # of shots and # of parts (two blanks on one line); Requester; Due date; Date run and Date dropped off (one line); and Reason (up to four lines; three on newer tags, which added Due date).
+"Measurement request" tags go in "tags". Each is a printed 100 x 80 mm card with that title. Top right: a QR code with the tag's printed number under it (MR- and six digits), and a small "Parent MR (lab use)" box: a printed "MR-" followed by six handwritten digit boxes. The handwritten fields are: Job number; # of shots and # of parts (two blanks on one line); Requester; Due date; Date run and Date dropped off (one line); and Reason (up to four lines; three on newer tags, which added Due date).
 
-You get the whole photo first, then a straightened close-up of each tag whose QR code was found, labelled with the number in that QR code. Return one entry in "tags" for every tag you can see in the whole photo, including any tag without a close-up. Read the handwriting from the close-up when there is one. "mrNumber" is the printed number under that tag's QR code.
+"CMM Request" tags go in "productionTags". These are production's own printed tags for first-off, in-process and last-off checks. The lab sticks a small sticker on them, anywhere on the tag and possibly crooked: a QR code with a printed number under it (PRD- and six digits). Read only these fields: the job number, which is the number after the slash in "Part #" (the numbers before the slash are customer part numbers, and Rev Level is not the job number); Start of Production Run; Sample Date; Time, with the circled am or pm; and which of the boxes F/O (first-off), I/P (in-process) or L/O (last-off) is marked, by any mark such as a tick, a cross or a scribble. Ignore the rest of the tag (Rev Level, Note, checked by, Date measured, Initial). On these tags a blank is "" rather than null.
+
+You get the whole photo first, then a straightened close-up of each tag whose QR code was found, labelled with the number in that QR code. For a PRD- number the close-up is the area around the sticker, not straightened: it can show parts of neighbouring tags, and the tag to read is the one the sticker is on. Return exactly one entry for every tag you can see in the whole photo, including any tag without a close-up. Read the handwriting from the close-up when there is one. "mrNumber" is the printed number under that tag's QR code.
 
 Copy what is written, as written: do not correct spelling, expand abbreviations, convert dates or guess at missing values. The one exception is "dueDateIso": the Due date as a calendar date, given only when the written date cannot mean two different days; otherwise null, and a person sets it. Assume the current year when the year is left out and the month is written as a word. A field that is blank is null. Read every Reason line and join them with spaces. Job numbers and TSO numbers (such as "T2245-5") are copied character for character. In the Parent MR boxes, copy the digits as written (for example "2" when only the last box has a 2).
 
-When you are not confident of a field's handwriting (smudged, ambiguous characters such as 1/7, 0/6, 5/S, written over), still give your best reading but list the field in "unsure"; a person checks those against the photo. When a value is crossed out and rewritten, give the rewritten one and say so in "note". If the photo shows no measurement request tag, return an empty "tags".`;
+When you are not confident of a field's handwriting (smudged, ambiguous characters such as 1/7, 0/6, 5/S, written over), still give your best reading but list the field in "unsure"; a person checks those against the photo. When a value is crossed out and rewritten, give the rewritten one and say so in "note". If the photo shows no tag of a kind, return its list empty.`;
 
 /**
  * Ask Claude to read the tags in a photo: the whole photo, then a close-up of each tag whose QR code was found
@@ -60,7 +82,7 @@ export async function readTag({ client, image, mediaType = 'image/jpeg', crops =
   const img = (data, type) => ({ type: 'image', source: { type: 'base64', media_type: type, data } });
   const content = [
     { type: 'text', text: 'The whole photo:' }, img(image, mediaType),
-    ...crops.flatMap((c) => [{ type: 'text', text: `Close-up of the tag whose QR code reads ${c.mr}:` }, img(c.jpeg, 'image/jpeg')]),
+    ...crops.flatMap((c) => [{ type: 'text', text: c.mr.startsWith('PRD-') ? `The area around the sticker whose QR code reads ${c.mr}:` : `Close-up of the tag whose QR code reads ${c.mr}:` }, img(c.jpeg, 'image/jpeg')]),
     { type: 'text', text: crops.length ? `Read every tag in the photo (${crops.length} found by their QR codes).` : 'Read every tag in the photo (no QR code was found by the app).' },
   ];
   let res;

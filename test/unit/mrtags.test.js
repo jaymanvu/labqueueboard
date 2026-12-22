@@ -113,3 +113,23 @@ test('backups keep the print runs; a restore adds them back and never removes ne
   assert.equal(admin.state.mrBatches.length, 2);
   assert.match(parseSnapshot(JSON.stringify({ ...buildSnapshot(admin.state), mrBatches: [{ id: 'x' }] })).error, /MR tag print run/);
 });
+
+test('production codes: their own numbers, 72 stickers a sheet, kept apart from the MR tags and in the backups', async () => {
+  const { SERIES, tagNumber, kindOfNumber, stickerSheetsHtml } = await import('../../src/core/mrTags.js');
+  assert.deepEqual([tagNumber('PRD-000001'), tagNumber('prd 7'), tagNumber('7', 'prd'), tagNumber('7'), tagNumber('PRD-0'), tagNumber('hello')], ['PRD-000001', 'PRD-000007', 'PRD-000007', 'MR-000007', null, null]);
+  assert.deepEqual([kindOfNumber('PRD-000001'), kindOfNumber('MR-000001'), kindOfNumber('photo-x')], ['prd', 'mr', null]);
+  assert.equal(parseMrId('PRD-000001'), null, 'a PRD number is never taken for an MR number');
+  const sheet = stickerSheetsHtml({ from: 1, sheets: 2 });
+  const ids = [...sheet.matchAll(/data-mr="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([ids.length, ids[0], ids.at(-1), new Set(ids).size], [144, 'PRD-000001', 'PRD-000144', 144]);
+  const { admin, team } = await apps();
+  await admin.recordMrBatch({ from: 1, sheets: 1 });
+  const r = await team.recordMrBatch({ from: 1, sheets: 1, kind: 'prd' });
+  assert.deepEqual([r.from, r.to, r.repeats], [1, 72, 0], 'MR-000001 being printed does not count');
+  assert.deepEqual([nextMrNumber(admin.state.mrBatches), nextMrNumber(admin.state.prdBatches)], [7, 73]);
+  assert.equal(admin.state.prdBatches[0].prefix, SERIES.prd.prefix);
+  await assert.rejects(team.recordMrBatch({ from: 72, sheets: 1, kind: 'prd' }), /mr-repeats/);
+  const snap = parseSnapshot(JSON.stringify(buildSnapshot(admin.state, new Date())));
+  assert.equal(snap.prdBatches.length, 1);
+  assert.match(parseSnapshot(JSON.stringify({ ...snap, prdBatches: [{ id: 'x' }] })).error, /A production code print run/);
+});

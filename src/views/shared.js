@@ -393,3 +393,22 @@ if (typeof window !== 'undefined') window.addEventListener('pointerdown', (e) =>
 export function outsideClick(e) {
   return e.target === e.currentTarget && pressedOn === e.currentTarget;
 }
+
+/**
+ * The MR tag a task came from and its extra bags: {mr, extras: [mr]}, or null. The number is on the task; a request
+ * whose number was typed in after its task was made still names the task, so that is looked up too.
+ */
+export function mrLabels(state, t) {
+  const reqs = state.mrRequests || [];
+  const mr = t.mr || (reqs.find((r) => r.mr && (r.taskIds || []).includes(t.id)) || {}).mr;
+  if (!mr) return null;
+  return { mr, extras: reqs.filter((r) => r.status === 'extra' && r.parent === mr && r.mr).map((r) => r.mr).sort() };
+}
+
+/** The tag's number beside a task's parts line ("MR-000002", "MR-000002 +1" with one extra bag); nothing without one. */
+export function mrChip(state, t) {
+  const l = mrLabels(state, t);
+  if (!l) return _nothing;
+  const words = `${l.mr.startsWith('PRD-') ? 'Production' : 'MR'} tag ${l.mr}${l.extras.length ? `, extra ${l.extras.length === 1 ? 'bag' : 'bags'}: ${l.extras.join(', ')}` : ''}`;
+  return _html`<span class="mr-chip" data-mr-chip=${l.mr} title=${words}><span aria-hidden="true">${l.mr}${l.extras.length ? ` +${l.extras.length}` : ''}</span><span class="sr-only">${words}</span></span>`;
+}

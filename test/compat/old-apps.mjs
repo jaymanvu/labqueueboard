@@ -53,6 +53,18 @@ for (const spec of revs) {
         for (const tab of ['tasklist', 'calendar', 'history', 'stats', 'board']) {
           if (await page.locator(`[data-tab="${tab}"]`).count()) { await page.click(`[data-tab="${tab}"]`); await page.waitForTimeout(250); }
         }
+        // The Tag photos window (1.7 on), every tag in To check: newer kinds of tag must not break it.
+        if (await page.locator('[data-me-menu]').count()) {
+          await page.click('[data-me-menu]');
+          if (await page.locator('[data-open-tag-photos]').count()) {
+            await page.click('[data-open-tag-photos]');
+            for (const list of ['added', 'check']) {
+              await page.click(`[data-tag-list="${list}"]`);
+              for (const r of await page.locator('[data-tag-row]').all()) { await r.click(); await page.waitForTimeout(50); }
+            }
+          }
+          await page.keyboard.press('Escape');
+        }
         // Open every card on the board.
         for (const id of await page.$$eval('[data-task]', (els) => els.map((e) => e.dataset.task))) {
           const b = page.locator(`[data-task="${id}"] [data-open-card], [data-task="${id}"] .card-open`).first();

@@ -386,6 +386,28 @@ in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, a
   tags are already out in the lab.
 - **Filled-in tags** are read from photos: see Tag photos.
 
+## Production QR codes (first-off, in-process, last-off)
+
+Production's checks already come with their own printed tag ("CMM Request"), so nobody fills in an MR tag for them: the
+lab sticks a small QR code on that tag.
+
+- **Printing:** **Print production QR codes…** in the "<name> ▾" menu (admin and technicians): 72 stickers of
+  25 × 30 mm on an A4 sheet, each a QR code with its number under it (`PRD-000001`). It is the same window as the MR tags,
+  with the same rules (`SERIES` in `src/core/mrTags.js`), but its own numbers: MR-000001 and PRD-000001 are different
+  requests. Print runs are kept in `prdBatches/{id}`, in the backups like `mrBatches`.
+- **Reading a photo:** the sticker can be anywhere on the tag, even crooked. Its QR code gives the number; Claude gets the
+  whole photo and the area around each sticker (220 × 130 mm each way, not straightened) and reads only: **Job number**
+  (the number after the slash in Part #: "C100 & C101 / 1744" is job 1744), **Start of run**, **Sample date**, **Time**
+  (with the circled am/pm) and which **check** is marked: F/O First-off, I/P In-process, L/O Last-off. MR tags and
+  production tags can share a photo.
+- **On the board:** a clean one goes to Unassigned by itself as **one shot** (the job's parts per shot), with the check as
+  its reason (a reason on the lab's list that says the same, else Other) and the dates in its description. A blank or
+  doubtful field, no box (or two) marked, a job not in the Job library or one with no parts per shot waits in **Tag
+  photos → To check**. Production tags have no extra bags.
+- **Stored** as `mrRequests/{PRD-000001}` with `kind: 'prd'` and fields `{jobNumber, runStart, sampleDate, sampleTime,
+  checkType ('FO' | 'IP' | 'LO')}`. The API allows at most 16 fields that can be null in one answer format, so the
+  production fields use '' for a blank (a unit test counts them).
+
 ## Tag photos (MR requests read from photos)
 
 Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.
@@ -404,6 +426,10 @@ Photos of filled-in MR tags become requests, and clean ones become tasks in **Un
   makes the calls, `src/node/tagReader.js`). That PC checks the inbox every minute and right after photos are added;
   a lease (`locks/photo-inbox`) keeps it to one PC at a time. Team PCs see the counts and can check requests but don't
   read photos.
+- **On the board:** a task that came from a tag shows its number in a small blue label beside its parts and reason
+  (`MR-000002`, or `MR-000002 +1` with one extra bag; the tooltip names the bags), on the board's running, paused and
+  waiting cards and in My tasks (`mrChip` in `src/views/shared.js`). The label is never cut: the reason is, and in a
+  narrow column the label goes on its own line. The TV doesn't show it.
 - **Several tags in one photo** (bulk): lay them out flat, side by side, and take one photo; up to 12 tags are read.
   Every QR code is found (the photo is searched whole and then in overlapping tiles, since the QR reader gets lost
   when several codes are in view), and each QR code's corners give a straightened close-up of its tag (the QR code
@@ -633,7 +659,7 @@ photos/                    tag photos that were read, kept with their requests
 ```
 
 Inside `board.json` and the change files every document has a path such as `tasks/{id}`, `settings/hours` or
-`mrBatches/{id}` (MR tag print runs, see MR tags) or `mrRequests/{id}` (see Tag photos).
+`mrBatches/{id}` and `prdBatches/{id}` (print runs of MR tags and production codes) or `mrRequests/{id}` (see Tag photos).
 
 Every save is its own new file, so two PCs never overwrite each other's work. Different fields edited at the
 same time both survive; if two people edit the same description at once, both versions are kept and the card
@@ -698,7 +724,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, and 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, and 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

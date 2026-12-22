@@ -9,7 +9,7 @@ import { estimateFor, timeLeft, queueMinutes, progressOf, progressWords, hasSetu
 import { dueState, canDeleteTask } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { requestWords, liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
+import { mrChip, requestWords, liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar, showMachine, openLabSetup } from './calendar.js';
 import { ico } from './icons.js';
@@ -265,7 +265,7 @@ function nowCard(ctx, t, est, q, now, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
       <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
-    <div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>
+    <div class="sub-line"><div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div>
     ${runState({ running, stopped, left, words, est: fmtMinutes(est(t)), estMin: est(t), label: stateWords, big: over, note: overNote(left, est(t)), since: pausedAt ? `since ${pausedLabel(pausedAt, now)}` : '' })}
     ${p ? html`<div class="prog">${progressBar(t, { words: false })}<span class="prog-words">${progressWords(p)}</span></div>` : nothing}
     ${running && p && p.of > 0 && p.done >= p.of ? html`<div class="all-parts-done" data-all-parts-done>All ${progressWords(p).replace(/^\d+ of /, '')} done —
@@ -339,7 +339,7 @@ function row(ctx, t, est, q, pos, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
-      <div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.machine === UNASSIGNED && kindOf(t) ? html`<span class="kind-tag" data-kind=${kindOf(t)} title=${`Can only go to ${machinesFor(t).join(' or ')}`}>${KIND_LABEL[kindOf(t)]}</span>` : nothing}${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div></div>
+      <div class="sub-line"><div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.machine === UNASSIGNED && kindOf(t) ? html`<span class="kind-tag" data-kind=${kindOf(t)} title=${`Can only go to ${machinesFor(t).join(' or ')}`}>${KIND_LABEL[kindOf(t)]}</span>` : nothing}${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div></div>
     <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED ? (hasSetups(t) ? 'Its setups added up' : 'The longest of its machine times: it has no machine yet') : nothing}>${t.machine === UNASSIGNED && !hasSetups(t) && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
