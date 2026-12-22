@@ -260,6 +260,43 @@ export const tests = {
     });
     await page.waitForFunction(() => /link to a picture/.test(document.querySelector('[data-tag-drop-msg]')?.textContent || ''));
   },
+  'the tag number shows beside its task: running and waiting cards, My tasks, extra bags, and uncut in a narrow column': async ({ open, shot, assert }) => {
+    const label = async (page) => {
+      await page.evaluate(async () => {
+        const w = window.__fake.write;
+        await w('update', 'tasks/q1', { mr: 'MR-000002' });
+        await w('update', 'tasks/q3', { mr: 'MR-000014', reason: 'Other', reasonOther: 'Customer parts for A to B comparison after the gate change' });
+        const fields = { jobNumber: '2238', parts: '8' };
+        await w('set', 'mrRequests/MR-000002', { mr: 'MR-000002', status: 'added', taskIds: ['q1'], fields, photos: [], readAt: '2026-12-02T09:00:00Z' });
+        await w('set', 'mrRequests/MR-000008', { mr: 'MR-000008', status: 'extra', parent: 'MR-000002', taskIds: [], fields: { parentMr: 'MR-000002' }, photos: [], readAt: '2026-12-02T09:01:00Z' });
+      });
+      await page.waitForSelector('[data-mr-chip="MR-000014"]');
+    };
+    const page = await open();
+    await label(page);
+    assert.equal(await page.locator('[data-mr-chip]').count(), 2, 'only tasks with a tag have a label');
+    assert.equal(await page.textContent('[data-task="q1"] [data-mr-chip] [aria-hidden]'), 'MR-000002 +1');
+    assert.equal(await page.getAttribute('[data-task="q1"] [data-mr-chip]', 'title'), 'MR tag MR-000002, extra bag: MR-000008');
+    await shot(page, 'mr-chip-board');
+    // The reason is cut, never the label; in a narrow column the label goes under the parts line, so the parts still show.
+    for (const width of [1440, 1000]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const r = await page.evaluate(() => {
+        const row = document.querySelector('[data-task="q3"]');
+        const chip = row.querySelector('[data-mr-chip]');
+        const box = (e) => e.getBoundingClientRect();
+        return { cut: chip.scrollWidth > chip.clientWidth + 1, right: box(chip).right, side: box(row.querySelector('.rside')).left, meta: box(row.querySelector('.card-sub')), left: box(chip).left, top: box(chip).top };
+      });
+      assert.ok(!r.cut && r.right <= r.side + 0.5, `${width}: ${JSON.stringify(r)}`);
+      assert.ok(r.meta.right <= r.left || r.meta.bottom <= r.top, `${width}: beside or under the parts line, never over it`);
+      assert.ok(r.meta.width > 60, `${width}: the parts still show (${r.meta.width} px)`);
+    }
+    await shot(page, 'mr-chip-narrow');
+    const team = await open({ role: 'team', taskList: '0' });
+    await label(team);
+    assert.equal(await team.locator('[data-my] [data-mr-chip]').count(), 2);
+    await shot(team, 'mr-chip-team');
+  },
   'Settings: save and test this PC\'s key; without a key nothing is read': async ({ open, shot, assert }) => {
     const page = await open();
     await page.evaluate(() => window.__fake.putPhoto('a.jpg', 'AAAA'));

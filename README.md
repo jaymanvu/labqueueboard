@@ -404,6 +404,10 @@ Photos of filled-in MR tags become requests, and clean ones become tasks in **Un
   makes the calls, `src/node/tagReader.js`). That PC checks the inbox every minute and right after photos are added;
   a lease (`locks/photo-inbox`) keeps it to one PC at a time. Team PCs see the counts and can check requests but don't
   read photos.
+- **On the board:** a task that came from a tag shows its number in a small blue label beside its parts and reason
+  (`MR-000002`, or `MR-000002 +1` with one extra bag; the tooltip names the bags), on the board's running, paused and
+  waiting cards and in My tasks (`mrChip` in `src/views/shared.js`). The label is never cut: the reason is, and in a
+  narrow column the label goes on its own line. The TV doesn't show it.
 - **Several tags in one photo** (bulk): lay them out flat, side by side, and take one photo; up to 12 tags are read.
   Every QR code is found (the photo is searched whole and then in overlapping tiles, since the QR reader gets lost
   when several codes are in view), and each QR code's corners give a straightened close-up of its tag (the QR code
