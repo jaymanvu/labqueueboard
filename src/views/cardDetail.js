@@ -376,7 +376,7 @@ export function cardDetail(ctx) {
     : html`<div class="dd"><span data-needed-readonly>${t.neededBy ? dateLabel(t.neededBy) : '—'}</span> ${neededNote}</div>${riskLine}`}</dd>`;
   // From a tag photo: the MR number, and the photo in the Tag photos window.
   const mrReq = t.mr ? (state.mrRequests || []).find((r) => r.mr === t.mr) : null;
-  const mrRow = !t.mr ? nothing : html`<dt>MR tag</dt><dd data-card-mr><strong>${t.mr}</strong>${mrReq ? html` <button class="link-btn" data-card-mr-photo
+  const mrRow = !t.mr ? nothing : html`<dt>${t.mr.startsWith('PRD-') ? 'Production tag' : 'MR tag'}</dt><dd data-card-mr><strong>${t.mr}</strong>${mrReq ? html` <button class="link-btn" data-card-mr-photo
     @click=${() => { ui.card = null; openTagPhotos(ui, mrReq.id); ui.tagPhotos.list = mrReq.status === 'check' ? 'check' : mrReq.status; draw(); }}>View tag photo</button>` : nothing}</dd>`;
   const requestedRow = isItem || (!can('requestedBy') && !t.requestedBy) ? nothing : html`<dt>Requested by</dt><dd>${can('requestedBy')
     ? html`<div class="dd edit text"><input name="requestedBy" class="requested-input dd-input" aria-label="Requested by" placeholder="Add who asked (engineer, customer, production)" .value=${t.requestedBy || ''}

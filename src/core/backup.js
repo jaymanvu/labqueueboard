@@ -26,6 +26,7 @@ export function buildSnapshot(state, now = new Date()) {
     ...(state.downtimeDoc ? { downtime: state.downtimeDoc } : {}),
     // MR tag print runs (absent while none was ever printed).
     ...(state.mrBatches && state.mrBatches.length ? { mrBatches: state.mrBatches } : {}),
+    ...(state.prdBatches && state.prdBatches.length ? { prdBatches: state.prdBatches } : {}),
     // Requests read from tag photos (absent while none was ever read). The photos themselves stay in photos/.
     ...(state.mrRequests && state.mrRequests.length ? { mrRequests: state.mrRequests } : {}),
   };
@@ -82,12 +83,14 @@ export function parseSnapshot(text) {
     }
   } else delete snap.downtime;
   // Older backups have no MR tag print runs.
-  if (snap.mrBatches !== undefined && snap.mrBatches !== null) {
-    if (!Array.isArray(snap.mrBatches)) return { error: 'The MR tag print runs in the backup are invalid.' };
-    for (const b of snap.mrBatches) {
-      if (!isObj(b) || typeof b.id !== 'string' || !SAFE.test(b.id) || !Number.isInteger(b.from) || !Number.isInteger(b.to)) return { error: 'An MR tag print run in the backup is invalid.' };
+  // (mrBatches: MR tags; prdBatches: production codes, 1.10.)
+  for (const [key, what, a] of [['mrBatches', 'MR tag', 'An'], ['prdBatches', 'production code', 'A']]) {
+    if (snap[key] === undefined || snap[key] === null) { delete snap[key]; continue; }
+    if (!Array.isArray(snap[key])) return { error: `The ${what} print runs in the backup are invalid.` };
+    for (const b of snap[key]) {
+      if (!isObj(b) || typeof b.id !== 'string' || !SAFE.test(b.id) || !Number.isInteger(b.from) || !Number.isInteger(b.to)) return { error: `${a} ${what} print run in the backup is invalid.` };
     }
-  } else delete snap.mrBatches;
+  }
   if (snap.mrRequests !== undefined && snap.mrRequests !== null) {
     if (!Array.isArray(snap.mrRequests)) return { error: 'The tag photo requests in the backup are invalid.' };
     for (const r of snap.mrRequests) {

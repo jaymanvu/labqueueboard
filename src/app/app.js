@@ -11,8 +11,8 @@ import { workingDayFor } from '../core/hours.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
-import { MR_PREFIX, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
-import { TAG_FIELDS, autoProblems, cleanReading, countText, isoDate, requestDocId, taskFrom } from '../core/mrRequests.js';
+import { SERIES, kindOfNumber, tagNumber, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
+import { CHECK_TYPES, autoProblems, fieldsOf, cleanReading, countText, isPrd, isoDate, requestDocId, taskFrom } from '../core/mrRequests.js';
 import { mrId, parseMrId } from '../core/mrTags.js';
 
 const err = (code) => Object.assign(new Error(code), { code });
@@ -51,6 +51,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     downtime: [],
     downtimeDoc: null,
     mrBatches: [],
+    prdBatches: [],
     mrRequests: [],
     history: [],
     historyWeeks: [],
@@ -106,6 +107,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
   watchCol('mrBatches', (docs) => ({ mrBatches: normalizeBatches(docs) }));
+  watchCol('prdBatches', (docs) => ({ prdBatches: normalizeBatches(docs) }));
   watchCol('mrRequests', (docs) => ({ mrRequests: docs.map((d) => ({ ...d.data, id: d.id })) }));
 
   const iso = () => now().toISOString();
@@ -566,18 +568,20 @@ export function createApp({ store, me, role, now = () => new Date() }) {
      */
     async saveTagReading({ qr = null, photo, reading, mrFrom = null, where = null, tagsInPhoto = 1, crop = null }) {
       runsQueue();
-      const r = cleanReading(reading);
+      // The number's series says which kind of tag it is; with no number, the kind Claude saw.
+      const r = cleanReading(reading, kindOfNumber(qr) || reading.kind);
       const mr = qr || r.printedMr || null;
+      const kind = kindOfNumber(mr) || r.kind || 'mr';
       const id = requestDocId(mr, store.newId('mrRequests'));
       // where: the tag's place in a photo of several tags ("lower tag"), shown beside the photo.
       const pic = { path: photo, at: iso(), by: me.userId, qr: Boolean(qr), ...(where ? { where: String(where) } : {}), ...(tagsInPhoto > 1 ? { tags: tagsInPhoto } : {}), ...(crop ? { crop } : {}) };
       const cur = state.mrRequests.find((x) => x.id === id);
       if (cur) {
-        const fill = Object.fromEntries(TAG_FIELDS.filter((k) => !(cur.fields || {})[k] && r.fields[k]).map((k) => [k, r.fields[k]]));
+        const fill = Object.fromEntries(fieldsOf(cur).filter((k) => !(cur.fields || {})[k] && r.fields[k]).map((k) => [k, r.fields[k]]));
         await store.updateDoc(`mrRequests/${id}`, { photos: [...(cur.photos || []), pic], ...(Object.keys(fill).length ? { fields: fill } : {}) });
       } else {
         await store.setDoc(`mrRequests/${id}`, {
-          mr, photos: [pic], fields: r.fields, unsure: r.unsure, note: r.note, notTag: r.notTag,
+          mr, ...(kind === 'prd' ? { kind } : {}), photos: [pic], fields: r.fields, unsure: r.unsure, note: r.note, notTag: r.notTag,
           mrFrom: mrFrom || (qr ? 'qr' : mr ? 'printed' : null), readAt: iso(), readBy: me.userId, status: 'check', taskIds: [],
         });
       }
@@ -620,11 +624,12 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!req) throw err('mr-missing');
       const clean = {};
       for (const [k, v] of Object.entries(fields || {})) {
-        if (!TAG_FIELDS.includes(k)) throw err('bad-field');
+        if (!fieldsOf(req).includes(k)) throw err('bad-field');
         let s = String(v ?? '').replace(/\s+/g, ' ').trim();
         if (k === 'shots' || k === 'parts') s = countText(s);
         if (k === 'parentMr') { const n = parseMrId(s); s = n ? mrId(n) : ''; }
         if (k === 'neededBy') s = isoDate(s);
+        if (k === 'checkType' && !CHECK_TYPES[s]) s = '';
         clean[k] = s;
       }
       if (clean.parentMr && clean.parentMr === req.mr) throw err('own-parent');
@@ -637,12 +642,15 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       runsQueue();
       const req = state.mrRequests.find((x) => x.id === id);
       if (!req) throw err('mr-missing');
-      const n = parseMrId(text);
-      if (!n) throw err('bad-mr');
-      const mr = mrId(n);
+      const mr = tagNumber(text, isPrd(req) ? 'prd' : 'mr');
+      if (!mr) throw err('bad-mr');
+      // An MR number on a production tag (or the other way round) would mix up their fields, unless nothing was read yet.
+      const kind = kindOfNumber(mr);
+      const blank = !Object.values(req.fields || {}).some(Boolean);
+      if (kind !== (isPrd(req) ? 'prd' : 'mr') && !blank) throw err('other-series');
       if (state.mrRequests.some((x) => x.id === mr)) throw err('mr-exists');
-      const { id: _drop, ...data } = req;
-      await store.setDoc(`mrRequests/${mr}`, { ...data, mr, mrFrom: 'typed' });
+      const { id: _drop, kind: _kind, ...data } = req;
+      await store.setDoc(`mrRequests/${mr}`, { ...data, ...(blank ? { fields: cleanReading({}, kind).fields } : {}), ...(kind === 'prd' ? { kind } : {}), mr, mrFrom: 'typed' });
       await store.deleteDoc(`mrRequests/${id}`);
       return mr;
     },
@@ -673,16 +681,18 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (!state.mrRequests.some((x) => x.id === id)) throw err('mr-missing');
       await store.updateDoc(`mrRequests/${id}`, { status: 'check', parent: null, dismissedAt: null, dismissedBy: null });
     },
-    async recordMrBatch({ from, sheets, replace = false }) {
+    async recordMrBatch({ from, sheets, replace = false, kind = 'mr' }) {
       if (role !== 'admin' && role !== 'team') throw err('not-allowed');
       requirePerson();
-      const run = runFor({ from, sheets });
+      const series = SERIES[kind];
+      if (!series) throw err('bad-kind');
+      const run = runFor({ from, sheets, perSheet: series.perSheet });
       if (run.problem) throw err(run.problem);
-      const repeats = printedOverlap(state.mrBatches, run.from, run.to);
+      const repeats = printedOverlap(state[series.collection], run.from, run.to);
       if (repeats && !replace) throw err('mr-repeats');
-      const id = store.newId('mrBatches');
-      await store.setDoc(`mrBatches/${id}`, {
-        from: run.from, to: run.to, prefix: MR_PREFIX, sheets: run.sheets, at: iso(), by: me.userId, reprint: repeats > 0,
+      const id = store.newId(series.collection);
+      await store.setDoc(`${series.collection}/${id}`, {
+        from: run.from, to: run.to, prefix: series.prefix, sheets: run.sheets, at: iso(), by: me.userId, reprint: repeats > 0,
       });
       return { id, ...run, repeats };
     },
@@ -718,6 +728,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // MR tag print runs are added back but never removed: a run printed after the backup is still on tags in the lab,
       // so its numbers must not be handed out again.
       for (const { id, ...b } of snap.mrBatches || []) if (!s.mrBatches.some((x) => x.id === id)) await store.setDoc(`mrBatches/${id}`, b);
+      for (const { id, ...b } of snap.prdBatches || []) if (!s.prdBatches.some((x) => x.id === id)) await store.setDoc(`prdBatches/${id}`, b);
       // Tag photo requests likewise: the backup's come back, newer ones stay (their parts are in the lab).
       for (const { id, ...r } of snap.mrRequests || []) if (!s.mrRequests.some((x) => x.id === id)) await store.setDoc(`mrRequests/${id}`, r);
       // The admin PIN and the backup status belong to the lab now, not to the backup's moment in time:

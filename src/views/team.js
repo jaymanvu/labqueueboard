@@ -235,6 +235,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
         { info: html`Using this PC: <strong>${me_.label}</strong>`, icon: ico('user', 14) },
         'sep',
         { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); draw(); } },
+        { label: 'Print production QR codes…', icon: ico('file'), attr: 'data-open-prd-codes', onSelect: () => { openMrTags(ui, state, 'prd'); draw(); } },
         { label: 'Tag photos…', icon: ico('file'), attr: 'data-open-tag-photos', onSelect: () => { openTagPhotos(ui); draw(); } },
         'sep',
         { label: 'Switch person…', icon: ico('switchUser'), attr: 'data-who-switch', sub: 'Not you?', onSelect: () => ctx.whoSwitch() },

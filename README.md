@@ -386,6 +386,28 @@ in the **"<name> ▾"** menu for the admin and for technicians (not on the TV, a
   tags are already out in the lab.
 - **Filled-in tags** are read from photos: see Tag photos.
 
+## Production QR codes (first-off, in-process, last-off)
+
+Production's checks already come with their own printed tag ("CMM Request"), so nobody fills in an MR tag for them: the
+lab sticks a small QR code on that tag.
+
+- **Printing:** **Print production QR codes…** in the "<name> ▾" menu (admin and technicians): 72 stickers of
+  25 × 30 mm on an A4 sheet, each a QR code with its number under it (`PRD-000001`). It is the same window as the MR tags,
+  with the same rules (`SERIES` in `src/core/mrTags.js`), but its own numbers: MR-000001 and PRD-000001 are different
+  requests. Print runs are kept in `prdBatches/{id}`, in the backups like `mrBatches`.
+- **Reading a photo:** the sticker can be anywhere on the tag, even crooked. Its QR code gives the number; Claude gets the
+  whole photo and the area around each sticker (220 × 130 mm each way, not straightened) and reads only: **Job number**
+  (the number after the slash in Part #: "C100 & C101 / 1744" is job 1744), **Start of run**, **Sample date**, **Time**
+  (with the circled am/pm) and which **check** is marked: F/O First-off, I/P In-process, L/O Last-off. MR tags and
+  production tags can share a photo.
+- **On the board:** a clean one goes to Unassigned by itself as **one shot** (the job's parts per shot), with the check as
+  its reason (a reason on the lab's list that says the same, else Other) and the dates in its description. A blank or
+  doubtful field, no box (or two) marked, a job not in the Job library or one with no parts per shot waits in **Tag
+  photos → To check**. Production tags have no extra bags.
+- **Stored** as `mrRequests/{PRD-000001}` with `kind: 'prd'` and fields `{jobNumber, runStart, sampleDate, sampleTime,
+  checkType ('FO' | 'IP' | 'LO')}`. The API allows at most 16 fields that can be null in one answer format, so the
+  production fields use '' for a blank (a unit test counts them).
+
 ## Tag photos (MR requests read from photos)
 
 Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.
@@ -637,7 +659,7 @@ photos/                    tag photos that were read, kept with their requests
 ```
 
 Inside `board.json` and the change files every document has a path such as `tasks/{id}`, `settings/hours` or
-`mrBatches/{id}` (MR tag print runs, see MR tags) or `mrRequests/{id}` (see Tag photos).
+`mrBatches/{id}` and `prdBatches/{id}` (print runs of MR tags and production codes) or `mrRequests/{id}` (see Tag photos).
 
 Every save is its own new file, so two PCs never overwrite each other's work. Different fields edited at the
 same time both survive; if two people edit the same description at once, both versions are kept and the card

@@ -409,6 +409,6 @@ export function mrLabels(state, t) {
 export function mrChip(state, t) {
   const l = mrLabels(state, t);
   if (!l) return _nothing;
-  const words = `MR tag ${l.mr}${l.extras.length ? `, extra ${l.extras.length === 1 ? 'bag' : 'bags'}: ${l.extras.join(', ')}` : ''}`;
+  const words = `${l.mr.startsWith('PRD-') ? 'Production' : 'MR'} tag ${l.mr}${l.extras.length ? `, extra ${l.extras.length === 1 ? 'bag' : 'bags'}: ${l.extras.join(', ')}` : ''}`;
   return _html`<span class="mr-chip" data-mr-chip=${l.mr} title=${words}><span aria-hidden="true">${l.mr}${l.extras.length ? ` +${l.extras.length}` : ''}</span><span class="sr-only">${words}</span></span>`;
 }

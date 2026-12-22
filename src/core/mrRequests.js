@@ -9,10 +9,20 @@
 //         'dismissed' (not a request). An extra bag whose parent hasn't come in yet stays 'check' with parentMr set.
 import { GENERAL_JOB, OTHER_REASON, UNASSIGNED } from './constants.js';
 import { normalizeJobNumber, partsPerShotOf } from './jobs.js';
-import { mrId, parseMrId } from './mrTags.js';
+import { kindOfNumber, mrId, parseMrId, tagNumber } from './mrTags.js';
 
 export const TAG_FIELDS = ['jobNumber', 'shots', 'parts', 'requester', 'dueDate', 'neededBy', 'dateRun', 'dateDroppedOff', 'reason', 'parentMr'];
+/**
+ * Production's "CMM Request" tag (kind 'prd', numbered PRD-000001 by a sticker): the job number, when the run started,
+ * when the sample was taken, and which check it is. Every one of them is needed.
+ */
+export const PRD_FIELDS = ['jobNumber', 'runStart', 'sampleDate', 'sampleTime', 'checkType'];
+export const CHECK_TYPES = { FO: 'First-off', IP: 'In-process', LO: 'Last-off' };
+export const isPrd = (req) => Boolean(req && (req.kind === 'prd' || kindOfNumber(req.mr) === 'prd'));
+/** The fields a request has: production tags have their own. */
+export const fieldsOf = (req) => (isPrd(req) ? PRD_FIELDS : TAG_FIELDS);
 export const FIELD_LABEL = {
+  runStart: 'Start of run', sampleDate: 'Sample date', sampleTime: 'Time', checkType: 'Check',
   jobNumber: 'Job number', shots: '# of shots', parts: '# of parts', requester: 'Requester', dueDate: 'Due date (as written)',
   neededBy: 'Needed by', dateRun: 'Date run',
   dateDroppedOff: 'Date dropped off', reason: 'Reason', parentMr: 'Parent MR',
@@ -39,7 +49,15 @@ export const countText = (v) => { const m = /\d+/.exec(str(v)); return m ? Strin
  * Tidy what Claude read: every field a string ('' when the box is empty), counts as digits, the Parent MR as
  * MR-000123 (or '' when the boxes are empty), unsure limited to known fields.
  */
-export function cleanReading(raw = {}) {
+export function cleanReading(raw = {}, kind = raw.kind) {
+  if (kind === 'prd') {
+    const fields = Object.fromEntries(PRD_FIELDS.map((k) => [k, str(raw[k])]));
+    if (!CHECK_TYPES[fields.checkType]) fields.checkType = '';
+    return {
+      kind, fields, unsure: [...new Set((raw.unsure || []).filter((k) => PRD_FIELDS.includes(k)))],
+      printedMr: tagNumber(raw.mrNumber, 'prd') || '', notTag: Boolean(raw.notTag), note: str(raw.note),
+    };
+  }
   const fields = {};
   for (const k of TAG_FIELDS) fields[k] = str(raw[k]);
   fields.shots = countText(fields.shots);
@@ -53,8 +71,8 @@ export function cleanReading(raw = {}) {
   return { fields, unsure, printedMr: printed ? mrId(printed) : '', notTag: Boolean(raw.notTag), note: str(raw.note) };
 }
 
-/** The document id for a request: its MR number, or a photo- id when the number couldn't be read. */
-export const requestDocId = (mr, newId) => (mr && /^MR-\d{6}$/.test(mr) ? mr : `photo-${newId}`);
+/** The document id for a request: its MR or PRD number, or a photo- id when the number couldn't be read. */
+export const requestDocId = (mr, newId) => (kindOfNumber(mr) ? mr : `photo-${newId}`);
 
 /** Parts from the tag: # of parts, else # of shots × the job's parts per shot, else null. */
 export function partsFrom(fields, job) {
@@ -76,9 +94,21 @@ export function reasonFrom(text, reasons) {
   return { reason: OTHER_REASON, reasonOther: t.length > 60 ? `${t.slice(0, 59)}…` : t };
 }
 
-/** The task's description: the whole reason as written, then the dates and the MR number. */
+/** The board's reason for a production check: one from the list that says the same ("In process check"), else Other. */
+export function checkReason(type, reasons) {
+  const words = CHECK_TYPES[type] || '';
+  const plain = (s) => String(s).toLowerCase().replace(/[^a-z]/g, '');
+  const hit = words && (reasons || []).find((r) => r !== OTHER_REASON && plain(r).includes(plain(words)));
+  return hit ? { reason: hit, reasonOther: null } : { reason: OTHER_REASON, reasonOther: words };
+}
+
+/** The task's description: the whole reason as written, then the dates and the tag's number. */
 export function descriptionFrom(req) {
   const f = req.fields || {};
+  if (isPrd(req)) {
+    return [`Production check${CHECK_TYPES[f.checkType] ? `: ${CHECK_TYPES[f.checkType]}` : ''}`, f.runStart && `Start of run: ${f.runStart}`,
+      (f.sampleDate || f.sampleTime) && `Sample: ${[f.sampleDate, f.sampleTime].filter(Boolean).join(', ')}`, req.mr && `Tag ${req.mr}`].filter(Boolean).join('\n');
+  }
   return [f.reason, f.dueDate && `Due date: ${f.dueDate}`, f.dateRun && `Date run: ${f.dateRun}`, f.dateDroppedOff && `Dropped off: ${f.dateDroppedOff}`, req.mr && `Tag ${req.mr}`]
     .filter(Boolean).join('\n');
 }
@@ -94,14 +124,22 @@ export function autoProblems(req, state) {
   if (!req.mr) out.push("The tag's number couldn't be read.");
   else if (req.mrFrom === 'printed') out.push('Check the tag number: it was read from the printed text, not its QR code.');
   else if (req.mrFrom === 'paired') out.push("Check the tag number: it was matched to the only QR code left in the photo.");
-  if (req.notTag) out.push("This doesn't look like a measurement request tag.");
-  const unsure = (req.unsure || []).filter((k) => ['jobNumber', 'shots', 'parts', 'reason', 'parentMr'].includes(k));
+  if (req.notTag) out.push("This doesn't look like a measurement request tag or a production CMM Request tag.");
+  const prd = isPrd(req);
+  const unsure = (req.unsure || []).filter((k) => (prd ? PRD_FIELDS : ['jobNumber', 'shots', 'parts', 'reason', 'parentMr']).includes(k));
   if (unsure.length) out.push(`Not sure of: ${unsure.map((k) => FIELD_LABEL[k]).join(', ')}.`);
   const jn = normalizeJobNumber(f.jobNumber);
   const job = jn && state.jobs.get(jn);
   if (!jn) out.push('No job number.');
   else if (jn === GENERAL_JOB) out.push('Job 0000 is for Task List items.');
   else if (!job) out.push(`Job ${jn} isn't in the Job library yet.`);
+  if (prd) {
+    if (job && !partsPerShotOf(job)) out.push(`Job ${jn} has no parts per shot in the Job library, so one shot can't be turned into parts.`);
+    if (!CHECK_TYPES[f.checkType]) out.push('First-off, In-process or Last-off: none (or more than one) is marked.');
+    const blank = ['runStart', 'sampleDate', 'sampleTime'].filter((k) => !f[k]);
+    if (blank.length) out.push(`Left blank: ${blank.map((k) => FIELD_LABEL[k]).join(', ')}.`);
+    return out;
+  }
   if (job && !partsFrom(f, job)) out.push(f.shots && !f.parts ? `Job ${jn} has no parts per shot, so the shots can't be turned into parts.` : 'No number of parts.');
   if (!str(f.reason)) out.push('No reason.');
   if (f.dueDate && !isoDate(f.neededBy)) out.push(`Due date "${f.dueDate}" could mean more than one day: set Needed by.`);
@@ -114,6 +152,8 @@ export function autoProblems(req, state) {
 export function taskFrom(req, state) {
   const f = req.fields || {};
   const jn = normalizeJobNumber(f.jobNumber);
+  // A production check is one shot: the job's parts per shot.
+  if (isPrd(req)) return { machine: UNASSIGNED, jobNumber: jn, parts: partsPerShotOf(state.jobs.get(jn)), ...checkReason(f.checkType, state.reasons), requestedBy: '', description: descriptionFrom(req), mr: req.mr || null, neededBy: null };
   return {
     machine: UNASSIGNED, jobNumber: jn, parts: partsFrom(f, state.jobs.get(jn)),
     ...reasonFrom(f.reason, state.reasons), requestedBy: str(f.requester), description: descriptionFrom(req), mr: req.mr || null,

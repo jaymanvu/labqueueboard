@@ -5,6 +5,10 @@
 // Data folder: mrBatches/{id} — one document per print run {from, to, prefix, sheets, at, by, reprint}. The next
 // number is one past the highest number ever printed, on any PC. Print runs are never deleted (not even by Restore
 // from a backup), so a number that is on a tag somewhere is never handed out again.
+//
+// Production codes (PRD-000123) are a second series for first-off, in-process and last-off checks. Production's own
+// "CMM Request" tag already has the details, so only a small sticker is printed (the QR code with its number under it)
+// and stuck on that tag. The two series never share numbers: print runs are kept apart, in prdBatches/{id}.
 import qrcode from 'qrcode-generator';
 
 export const MR_PREFIX = 'MR-';
@@ -15,6 +19,29 @@ export const MAX_MR = 10 ** MR_DIGITS - 1;
 export const MR_LAB_LINE = 'Metrology lab · attach to parts';
 
 export const mrId = (n) => `${MR_PREFIX}${String(n).padStart(MR_DIGITS, '0')}`;
+
+export const PRD_PREFIX = 'PRD-';
+export const prdId = (n) => `${PRD_PREFIX}${String(n).padStart(MR_DIGITS, '0')}`;
+/** Production stickers: 25 × 30 mm, 8 × 9 on an A4 sheet. */
+export const STICKER_MM = { w: 25, h: 30, cols: 8, rows: 9 };
+export const STICKERS_PER_SHEET = STICKER_MM.cols * STICKER_MM.rows;
+/** The two number series: where their print runs are kept, how many fit on a sheet, how a number is written. */
+export const SERIES = {
+  mr: { kind: 'mr', prefix: MR_PREFIX, collection: 'mrBatches', perSheet: TAGS_PER_SHEET, id: mrId },
+  prd: { kind: 'prd', prefix: PRD_PREFIX, collection: 'prdBatches', perSheet: STICKERS_PER_SHEET, id: prdId },
+};
+
+/**
+ * A tag's number in its full form: 'mr 12' → 'MR-000012', 'PRD-000001' → 'PRD-000001'. Digits alone belong to the
+ * series given (kind). null when it isn't a tag number.
+ */
+export function tagNumber(text, kind = 'mr') {
+  const m = /^\s*(?:(mr|prd)[\s-]*)?(\d{1,6})\s*$/i.exec(String(text ?? ''));
+  if (!m || Number(m[2]) < 1) return null;
+  return SERIES[(m[1] || kind).toLowerCase()].id(Number(m[2]));
+}
+/** 'prd' for PRD-000001, 'mr' for MR-000001, null for anything else. */
+export const kindOfNumber = (id) => (/^PRD-\d{6}$/.test(id || '') ? 'prd' : /^MR-\d{6}$/.test(id || '') ? 'mr' : null);
 
 /** 'MR-000123', 'mr 123' or '123' → 123; anything else → null. */
 export function parseMrId(text) {
@@ -50,10 +77,10 @@ export function printedOverlap(batches, from, to) {
 }
 
 /** The numbers a run would print, or a problem code: 'bad-number', 'bad-sheets', 'too-high'. */
-export function runFor({ from, sheets }) {
+export function runFor({ from, sheets, perSheet = TAGS_PER_SHEET }) {
   if (!isInt(from)) return { problem: 'bad-number' };
   if (!Number.isInteger(sheets) || sheets < 1 || sheets > MAX_SHEETS) return { problem: 'bad-sheets' };
-  const to = from + sheets * TAGS_PER_SHEET - 1;
+  const to = from + sheets * perSheet - 1;
   if (to > MAX_MR) return { problem: 'too-high' };
   return { from, to, sheets, count: to - from + 1 };
 }
@@ -155,5 +182,39 @@ export function sheetsHtml({ from, sheets, labLine = MR_LAB_LINE }) {
   }
   return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>MR tags ${esc(mrId(from))}</title>
 <style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}.mrs .mt-sheet{break-after:page}.mrs .mt-sheet:last-child{break-after:auto}${TAG_CSS}</style>
+</head><body class="mrs">${pages.join('\n')}</body></html>`;
+}
+
+// ---- production stickers ----
+/** Styles for the stickers, inside .mrs like the tags. */
+export const STICKER_CSS = `
+.mrs,.mrs *{box-sizing:border-box}
+.mrs{color:#111;font-family:Arial,Helvetica,sans-serif}
+.mrs .ps-sheet{width:210mm;height:297mm;background:#fff;position:relative;overflow:hidden}
+.mrs .ps-grid{position:absolute;left:5mm;top:13.5mm;width:200mm;height:270mm;display:grid;grid-template-columns:repeat(${STICKER_MM.cols},${STICKER_MM.w}mm);grid-template-rows:repeat(${STICKER_MM.rows},${STICKER_MM.h}mm)}
+.mrs .ps{width:${STICKER_MM.w}mm;height:${STICKER_MM.h}mm;border:.2mm dashed #aaa;padding-top:2mm;text-align:center;background:#fff;overflow:hidden}
+.mrs .ps svg{display:block;width:20mm;height:20mm;margin:0 auto}
+.mrs .ps b{display:block;font:700 9pt/1 "Courier New",monospace;margin-top:1mm;white-space:nowrap}
+.mrs .ps-foot{position:absolute;left:5mm;right:5mm;bottom:6mm;font-size:7pt;color:#777;display:flex;justify-content:space-between}
+`;
+
+/** One production sticker: the QR code and its number. */
+export function stickerHtml(n) {
+  const id = prdId(n);
+  return `<div class="ps" data-mr="${id}">${qrSvg(id)}<b>${id}</b></div>`;
+}
+
+/** A print run of production stickers as a standalone HTML document: A4 portrait, 8 × 9 a sheet. */
+export function stickerSheetsHtml({ from, sheets }) {
+  const pages = [];
+  for (let s = 0; s < sheets; s += 1) {
+    const first = from + s * STICKERS_PER_SHEET;
+    let items = '';
+    for (let k = 0; k < STICKERS_PER_SHEET; k += 1) items += stickerHtml(first + k);
+    pages.push(`<div class="ps-sheet"><div class="ps-grid">${items}</div>
+<div class="ps-foot"><span>${prdId(first)} – ${prdId(first + STICKERS_PER_SHEET - 1)}</span><span>Sheet ${s + 1} of ${sheets} · print at 100% on A4</span></div></div>`);
+  }
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Production codes ${prdId(from)}</title>
+<style>@page{size:A4 portrait;margin:0}html,body{margin:0;padding:0;background:#fff}.mrs .ps-sheet{break-after:page}.mrs .ps-sheet:last-child{break-after:auto}${STICKER_CSS}</style>
 </head><body class="mrs">${pages.join('\n')}</body></html>`;
 }

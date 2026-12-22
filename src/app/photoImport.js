@@ -5,6 +5,7 @@
 // can't be read stays in the inbox and is tried again later (1, 5, 15, 60 minutes); one the app can't open is left
 // there and named in the Tag photos window.
 import { PHOTO_EXT, OTHER_IMAGE_EXT } from '../core/mrRequests.js';
+import { kindOfNumber, tagNumber } from '../core/mrTags.js';
 
 const RETRY_MIN = [1, 5, 15, 60];
 
@@ -15,25 +16,27 @@ const RETRY_MIN = [1, 5, 15, 60];
  * code becomes one "not a tag" request.
  */
 export function pairTags(reading, qrs) {
-  const tags = (reading && Array.isArray(reading.tags) ? reading.tags : []).filter((x) => x && typeof x === 'object');
+  // Measurement request tags and production tags together, each saying which kind it is.
+  const listed = (key, kind) => (reading && Array.isArray(reading[key]) ? reading[key] : []).filter((x) => x && typeof x === 'object').map((x) => ({ ...x, kind }));
+  const tags = [...listed('tags', 'mr'), ...listed('productionTags', 'prd')];
   const photoNote = reading && reading.note ? String(reading.note) : '';
   const left = new Set(qrs.map((q) => q.mr));
-  const num = (s) => { const m = /(\d{1,6})\s*$/.exec(String(s || '')); return m ? `MR-${m[1].padStart(6, '0')}` : null; };
+  const num = (s, kind) => { const m = /(?:\b(?:mr|prd)[\s-]*)?\d{1,6}\s*$/i.exec(String(s || '')); return m ? tagNumber(m[0], kind) : null; };
   const out = tags.map((tg) => {
-    const n = num(tg.mrNumber);
+    const n = num(tg.mrNumber, tg.kind);
     const qr = n && left.has(n) ? n : null;
     if (qr) left.delete(qr);
     return { tag: tg, qr };
   });
   const lone = out.filter((o) => !o.qr);
-  if (lone.length === 1 && left.size === 1) { lone[0].qr = [...left][0]; lone[0].paired = true; left.clear(); }
+  if (lone.length === 1 && left.size === 1 && kindOfNumber([...left][0]) === lone[0].tag.kind) { lone[0].qr = [...left][0]; lone[0].paired = true; left.clear(); }
   const many = tags.length + left.size > 1;
   const res = out.map(({ tag, qr, paired }) => ({
     qr, mrFrom: paired ? 'paired' : undefined, where: tag.where ? String(tag.where) : null, tagsInPhoto: many ? tags.length + left.size : 1,
     reading: { ...tag, note: [tag.note, paired ? `Its number comes from the only QR code left in the photo (${qr}); Claude read ${tag.mrNumber || 'no number'}.` : '', many ? photoNote : ''].filter(Boolean).join(' ') || null },
   }));
   for (const mr of left) {
-    res.push({ qr: mr, where: null, tagsInPhoto: tags.length + left.size, reading: { note: `The app found this tag's QR code (${mr}), but Claude didn't read the tag. Check the photo.${photoNote ? ` ${photoNote}` : ''}`, unsure: ['jobNumber', 'parts', 'reason'] } });
+    res.push({ qr: mr, where: null, tagsInPhoto: tags.length + left.size, reading: { note: `The app found this tag's QR code (${mr}), but Claude didn't read the tag. Check the photo.${photoNote ? ` ${photoNote}` : ''}`, unsure: kindOfNumber(mr) === 'prd' ? ['jobNumber', 'checkType'] : ['jobNumber', 'parts', 'reason'] } });
   }
   if (!res.length) res.push({ qr: null, where: null, tagsInPhoto: 0, reading: { notTag: true, note: photoNote || null } });
   return res;

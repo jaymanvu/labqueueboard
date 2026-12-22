@@ -90,4 +90,25 @@ export const tests = {
     const tv = await open({ role: 'tv' });
     assert.equal(await tv.locator('[data-open-mr-tags]').count(), 0);
   },
+  'production QR codes: their own menu item, numbers and sheet of 72; the MR tags keep theirs': async ({ open, shot, assert }) => {
+    const page = await open({ role: 'team', taskList: '0' });
+    await me(page, '[data-open-prd-codes]');
+    await page.waitForSelector('[data-dialog="prd-codes"]');
+    assert.match(await page.textContent('[data-mr-run]'), /PRD-000001 to PRD-000072 · 72 codes on 1 sheet/);
+    const box = await page.locator('.mr-preview .ps').boundingBox();
+    assert.ok(Math.abs(box.width - 94.49) < 1 && Math.abs(box.height - 113.39) < 1, `preview ${box.width} × ${box.height}`);
+    await shot(page, 'prd-codes-dialog');
+    await page.fill('[data-mr-start]', 'MR-000001');
+    assert.match(await page.textContent('[data-mr-run]'), /Enter the first PRD number/);
+    await page.fill('[data-mr-start]', '1');
+    await page.click('[data-mr-pdf]');
+    await page.waitForSelector('[data-mr-done]');
+    const call = (await page.evaluate(() => window.__fake.tags)).at(-1);
+    assert.deepEqual([call.tags, call.first, call.defaultName], [72, 'PRD-000001', 'Production codes PRD-000001 to PRD-000072.pdf']);
+    assert.equal(await page.evaluate(() => window.__fake.count('prdBatches')), 1);
+    assert.equal(await runs(page), 0);
+    await page.keyboard.press('Escape');
+    await me(page, '[data-open-mr-tags]');
+    assert.equal(await page.inputValue('[data-mr-start]'), '1');
+  },
 };

@@ -160,7 +160,7 @@ export const tests = {
     assert.equal(await page.getAttribute('[data-me-menu]', 'aria-expanded'), 'true');
     assert.equal(await page.evaluate(() => document.activeElement.dataset.tab), 'jobs', 'focus on the first item');
     assert.deepEqual(await page.$$eval('[data-menu="me"] [role="menuitem"], [data-menu="me"] [role="menuitemradio"]', (els) => els.map((e) => e.querySelector('.mi-label').textContent.trim())),
-      ['Job library', 'People & reasons', 'Settings', 'Print MR tags…', 'Tag photos…', 'TV screen', 'Team view', 'Switch person…', 'This PC…', 'Lock']);
+      ['Job library', 'People & reasons', 'Settings', 'Print MR tags…', 'Print production QR codes…', 'Tag photos…', 'TV screen', 'Team view', 'Switch person…', 'This PC…', 'Lock']);
     assert.match(await page.textContent('[data-menu="me"] [data-backup]'), /Backup today/);
     await shot(page, 'redesign-me-menu');
     // Arrow keys move; Esc closes and gives the focus back to the button.
