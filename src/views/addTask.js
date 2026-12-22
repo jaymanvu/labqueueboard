@@ -1,7 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { MACHINES, OTHER_REASON, HISTORY_MIN, GENERAL_JOB, OPEN_LABEL, UNASSIGNED } from '../core/constants.js';
 import { fmtMinutes } from '../core/format.js';
-import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText } from '../core/jobs.js';
+import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText, KIND_MACHINES, KIND_LABEL } from '../core/jobs.js';
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats, setupsMinutes } from '../core/estimate.js';
 import { closeIcon, ico } from './icons.js';
@@ -35,12 +35,12 @@ function setupsPicker(pick, d, draw, cardMinutes) {
   const group = (g, label) => {
     const p = pick[g];
     if (!p) return nothing;
-    const where = g === 'cmm' ? html`<strong>CMM</strong>`
-      : html`<select name="atosMachine" aria-label="Atos card on" .value=${p.machine} @change=${(e) => { p.machine = e.target.value; draw(); }}>
-          ${['Atos Q', 'Atos C'].map((m) => html`<option value=${m} ?selected=${p.machine === m}>${m}</option>`)}</select>`;
+    // Its machine, or Decide later (1.8.0): the card waits in Unassigned and can only go to this kind of machine.
+    const where = html`<select name=${`${g}Machine`} aria-label=${`${label} card on`} .value=${p.machine} @change=${(e) => { p.machine = e.target.value; draw(); }}>
+          ${[...KIND_MACHINES[g].map((m) => [m, m]), [UNASSIGNED, 'Decide later']].map(([m, text]) => html`<option value=${m} ?selected=${p.machine === m}>${text}</option>`)}</select>`;
     if (!p.list) {
       return html`<div class="pick-group" data-pick-group=${g}><label class="check pick-head"><input type="checkbox" data-pick-plain=${g} .checked=${p.checked} @change=${(e) => { p.checked = e.target.checked; draw(); }}>
-        Also on the ${label} (one setup${parts ? `, ${fmtMinutes(cardMinutes(g) ?? enteredMinutes(d.existing, p.machine, parts))}` : ''})</label>${p.checked ? html`<span class="status-note">on ${where}</span>` : nothing}</div>`;
+        Also on the ${label} (one setup${parts ? `, ${fmtMinutes(cardMinutes(g) ?? kindMinutes(d.existing, g, p.machine, parts))}` : ''})</label>${p.checked ? html`<span class="status-note">on ${where}</span>` : nothing}</div>`;
     }
     const all = p.on.size === p.list.length;
     return html`<div class="pick-group" data-pick-group=${g}>
@@ -51,11 +51,24 @@ function setupsPicker(pick, d, draw, cardMinutes) {
         Setup ${i + 1}: ${x.name}<span class="status-note">${parts ? ` · ${fmtMinutes(setupsMinutes([x], parts))}` : ` · ${x.minPerPart} min a part`}</span></label>`)}
     </div>`;
   };
+  const groups = ['atos', 'cmm'].filter((g) => pick[g]);
+  const later = groups.every((g) => pick[g].machine === UNASSIGNED);
+  const now = groups.every((g) => pick[g].machine !== UNASSIGNED);
+  const all = (toLater) => { for (const g of groups) pick[g].machine = toLater ? UNASSIGNED : pick[g].machine === UNASSIGNED ? KIND_MACHINES[g][0] : pick[g].machine; draw(); };
   return html`<div class="big-field">Machines &amp; setups
     <div class="setups-pick" data-setups-pick>
+      <div class="seg two" role="group" aria-label="Where it goes">
+        <button type="button" data-pick-now aria-pressed=${now ? 'true' : 'false'} @click=${() => all(false)}>To the machines</button>
+        <button type="button" data-pick-later aria-pressed=${later ? 'true' : 'false'} title="Put it in Unassigned: choose its machines later" @click=${() => all(true)}>Decide later</button></div>
       <span class="status-note">This job has setups. Untick the ones not needed this time; each machine with any ticked gets its own card.</span>
       ${group('atos', 'Atos')}${group('cmm', 'CMM')}
     </div></div>`;
+}
+
+/** Entered minutes on a machine; to decide later, the longest of its kind's machines (as the board counts it). */
+function kindMinutes(job, g, machine, parts) {
+  const all = (machine === UNASSIGNED ? KIND_MACHINES[g] : [machine]).map((m) => enteredMinutes(job, m, parts)).filter((x) => x != null);
+  return all.length ? Math.max(...all) : null;
 }
 
 /** True when a job lists setups for at least one machine (1.6.0). */
@@ -68,7 +81,7 @@ function initPick(job, machine) {
   const pick = { job: job.jobNumber };
   for (const g of ['atos', 'cmm']) {
     const list = job.setups && Array.isArray(job.setups[g]) ? job.setups[g] : [];
-    const where = g === 'cmm' ? 'CMM' : machine === 'Atos C' ? 'Atos C' : 'Atos Q';
+    const where = machine === UNASSIGNED ? UNASSIGNED : g === 'cmm' ? 'CMM' : machine === 'Atos C' ? 'Atos C' : 'Atos Q';
     if (list.length) pick[g] = { machine: where, list, on: new Set(list.map((x) => x.id)) };
     else if (job[g] && Number(job[g].minPerPart) > 0) pick[g] = { machine: where, plain: true, checked: false };
   }
@@ -235,7 +248,7 @@ export function addTaskDialog(ctx) {
     const p = pick && pick[g];
     if (!p) return null;
     if (p.list) { const chosen = p.list.filter((x) => p.on.has(x.id)); return chosen.length ? setupsMinutes(chosen, d.parts || 0) : null; }
-    return p.checked ? enteredMinutes(d.existing, p.machine, d.parts || 0) : null;
+    return p.checked ? kindMinutes(d.existing, g, p.machine, d.parts || 0) : null;
   };
   const chosenGroups = pick ? ['atos', 'cmm'].filter((g) => pick[g] && (pick[g].list ? pick[g].on.size > 0 : pick[g].checked)) : [];
   if (pick && !chosenGroups.length) d.errors.push(['setups', 'Tick at least one setup.']);
@@ -271,7 +284,8 @@ export function addTaskDialog(ctx) {
           assignee: f.assignee || null, dueDate: f.dueDate || null, description: f.description, neededBy: f.neededBy || null, requestedBy: f.requestedBy,
           mr: f.mr || null,
         };
-        const cards = chosenGroups.map((g) => (pick[g].list ? { machine: pick[g].machine, setups: pick[g].list.filter((x) => pick[g].on.has(x.id)).map((x) => x.id) } : { machine: pick[g].machine, plain: true }));
+        const cards = chosenGroups.map((g) => ({ machine: pick[g].machine, ...(pick[g].machine === UNASSIGNED ? { kind: g } : {}),
+          ...(pick[g].list ? { setups: pick[g].list.filter((x) => pick[g].on.has(x.id)).map((x) => x.id) } : { plain: true }) }));
         const ids = await app.addRequest({ ...common, cards });
         if (f.fromMr) await app.markMrAdded(f.fromMr, ids);
         ui.add = null;
@@ -368,7 +382,7 @@ export function addTaskDialog(ctx) {
       ${moreDetails(f, set, draw, neededPreview(state, f, d))}
       ${pick ? setupsPicker(pick, d, draw, cardMinutes) : nothing}
       ${pick ? html`<div class="est-box" data-est-box>
-        ${chosenGroups.map((g) => html`<div class="row" data-card-est=${g}><span class="muted">${pick[g].machine} card${pick[g].list ? ` · ${pick[g].on.size} of ${pick[g].list.length} setups` : ''}</span><span class="big">${fmtMinutes(cardMinutes(g))}</span></div>`)}
+        ${chosenGroups.map((g) => html`<div class="row" data-card-est=${g}><span class="muted">${pick[g].machine === UNASSIGNED ? `${KIND_LABEL[g]} card, decide later` : `${pick[g].machine} card`}${pick[g].list ? ` · ${pick[g].on.size} of ${pick[g].list.length} setups` : ''}</span><span class="big">${fmtMinutes(cardMinutes(g))}</span></div>`)}
         <div class="muted" data-est-math>${chosenGroups.length > 1 ? `One card per machine, linked: ${fmtMinutes(chosenGroups.reduce((sum, g) => sum + (cardMinutes(g) || 0), 0))} in all.` : 'Each setup: its setup time plus the parts at its pace.'}</div>
       </div>` : html`<div class="est-box" data-est-box>
         <div class="row"><span class="muted">Estimate${d.est.source === 'history' ? ' · from past runs' : d.est.source === 'override' ? ' · set by hand' : ''}</span><span class="big" data-est-text>${fmtMinutes(d.est.minutes)}</span></div>
@@ -380,7 +394,7 @@ export function addTaskDialog(ctx) {
       <div class="form-error" role="alert" data-form-error>${f.saveError || (shown ? shown[1] : '')}</div>
       <div class="actions">
         <button class="btn" type="button" data-cancel-add @click=${cancel}>Cancel</button>
-        <button class="btn primary" type="button" data-submit ?disabled=${f.busy} @click=${submit}>${pick ? (chosenGroups.length > 1 ? `Add ${chosenGroups.length} cards` : chosenGroups.length ? `Add to ${pick[chosenGroups[0]].machine} queue` : 'Add') : f.machine === UNASSIGNED ? 'Add to Unassigned' : `Add to ${f.machine} queue`}</button>
+        <button class="btn primary" type="button" data-submit ?disabled=${f.busy} @click=${submit}>${pick ? (chosenGroups.length > 1 ? `Add ${chosenGroups.length} cards` : chosenGroups.length ? `Add to ${pick[chosenGroups[0]].machine}${pick[chosenGroups[0]].machine === UNASSIGNED ? '' : ' queue'}` : 'Add') : f.machine === UNASSIGNED ? 'Add to Unassigned' : `Add to ${f.machine} queue`}</button>
       </div>
     </div></div>`;
 }

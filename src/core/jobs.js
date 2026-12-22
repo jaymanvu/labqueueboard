@@ -1,4 +1,4 @@
-import { GENERAL_JOB } from './constants.js';
+import { GENERAL_JOB, MACHINES, UNASSIGNED } from './constants.js';
 
 /** Job numbers are trimmed strings, kept exactly as typed ("02238" stays "02238"). */
 export function normalizeJobNumber(raw) {
@@ -115,6 +115,23 @@ export function itemJobInfo(jobs, typed, partName = '') {
 
 /** Setups (1.6.0) are kept per kind of machine: 'cmm' for the CMM, 'atos' for both Atos scanners. */
 export const setupsGroup = (machine) => (machine === 'CMM' ? 'cmm' : machine === 'Atos Q' || machine === 'Atos C' ? 'atos' : null);
+
+/** The machines of a kind ('cmm' | 'atos'), and its name on the board. */
+export const KIND_MACHINES = { atos: ['Atos Q', 'Atos C'], cmm: ['CMM'] };
+export const KIND_LABEL = { atos: 'Atos', cmm: 'CMM' };
+
+/**
+ * The kind of machine a task has to go to, or null when any will do. Setups belong to one kind (1.6.0); in Unassigned,
+ * where there is no machine to tell it from, the task carries it as machineKind (1.8.0).
+ */
+export function kindOf(task) {
+  if (!task) return null;
+  if (task.machine === UNASSIGNED) return KIND_MACHINES[task.machineKind] ? task.machineKind : null;
+  return Array.isArray(task.setups) && task.setups.length ? setupsGroup(task.machine) : null;
+}
+
+/** The machines a task may go to. */
+export const machinesFor = (task) => KIND_MACHINES[kindOf(task)] || MACHINES;
 
 /** A job's setups for a machine ([] when it has none): [{id, name, minPerPart, setupMin}]. */
 export function jobSetups(job, machine) {

@@ -71,6 +71,7 @@ const v13 = has(A, 'recordMrBatch');  // 1.3: MR tag print runs
 const v15 = Boolean(consts.UNASSIGNED); // 1.5: tasks with no machine yet (Unassigned)
 const v16 = has(A, 'addRequest');       // 1.6: jobs with several setups; one request, one card per machine
 const v17 = has(A, 'saveTagReading');   // 1.7: requests read from tag photos
+const v18 = v16 && Boolean((await imp('src/core/jobs.js')).kindOf); // 1.8: setups waiting in Unassigned
 // 1.7.2: several tags in one photo (where, close-ups, paired numbers) and a Due date on the tag (Needed by)
 const v172 = v17 && (await imp('src/core/mrRequests.js')).TAG_FIELDS.includes('dueDate');
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
@@ -127,6 +128,7 @@ if (v16) {
   await A.saveJob({ jobNumber: '6100', partName: 'Housing', cavities: 1, setups: { cmm, atos }, cmm: sum(cmm), atos: sum(atos) });
   req = await A.addRequest({ jobNumber: '6100', parts: 4, reason: 'First article', assignee: 'alex', cards: [{ machine: 'Atos Q', setups: ['a1', 'a2'] }, { machine: 'CMM', setups: ['c1', 'c2', 'c3'] }] });
   await A.addRequest({ jobNumber: '6100', parts: 2, reason: 'Re-check', cards: [{ machine: 'CMM', setups: ['c2'] }] });
+  if (v18) await A.addRequest({ jobNumber: '6100', parts: 3, reason: 'Process change', cards: [{ machine: consts.UNASSIGNED, kind: 'atos', setups: ['a1'] }, { machine: consts.UNASSIGNED, kind: 'cmm', setups: ['c1', 'c3'] }] });
   later(3); await A.setStatus(req[1], 'in_progress');
   later(30); await A.setPartsDone(req[1], 1);
 }

@@ -1,8 +1,8 @@
 import { html, nothing } from 'lit-html';
 import { live } from 'lit-html/directives/live.js';
 import { unsafeStatic, html as staticHtml } from 'lit-html/static.js';
-import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, MACHINES, STATUSES, STATUS_LABEL, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
-import { itemJobInfo } from '../core/jobs.js';
+import { TASK_LIST, GENERAL_JOB, OPEN_LABEL, STATUSES, STATUS_LABEL, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
+import { itemJobInfo, kindOf, machinesFor, KIND_LABEL } from '../core/jobs.js';
 import { canEditField, canSetProgress, canRunQueue, canDeleteTask, validDueDate, dueState, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { isDone, orderQueue } from '../core/tasks.js';
 import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
@@ -15,7 +15,7 @@ import { ico } from './icons.js';
 import { canEditLinks } from '../core/links.js';
 import { filesSection } from './links.js';
 import { savedSelect } from './select.js';
-import { panelNotice, requestSiblings } from './shared.js';
+import { panelNotice, requestSiblings, cardPlace } from './shared.js';
 import { menuTrigger, menuList } from './menu.js';
 import { pickMachine } from './board.js';
 import { openTagPhotos } from './tagPhotos.js';
@@ -239,7 +239,7 @@ export function cardDetail(ctx) {
         <span>${statusLabel(t)}${ds === 'overdue' ? html` · <span class="t-late">Overdue</span>` : ds === 'today' ? html` · <span class="t-risk">Due today</span>` : ''}</span></div>`;
     } else {
       line = html`<div class="status-line"><span class="dot hollow" aria-hidden="true"></span><span>${t.machine === UNASSIGNED ? 'Waiting for a machine' : `Waiting · ${whereText(state, t, done).split(' · ').slice(1).join(' · ') || 'in line'}`}</span>
-        <span class="right">${t.machine === UNASSIGNED ? (est(t) == null ? '' : `~${fmtMinutes(est(t))}`) : fmtMinutes(est(t))}</span></div>`;
+        <span class="right">${t.machine === UNASSIGNED ? (est(t) == null ? '' : `${hasSetups(t) ? '' : '~'}${fmtMinutes(est(t))}`) : fmtMinutes(est(t))}</span></div>`;
     }
     // (How time left is worked out is in the time's tooltip; the sentence that was here pushed Comments down, C2B6.)
     const progress = running && !isItem ? html`<div class="panel-progress" data-panel-progress>${progressControls(ctx, t)}</div>` : nothing;
@@ -256,8 +256,8 @@ export function cardDetail(ctx) {
       else if (admin) actions = html`<button class="btn ghost" data-detail-reopen @click=${() => run(app.reopen(t.id))}>${ico('undo')} Reopen</button>`;
     } else if (admin && t.machine === UNASSIGNED) {
       // No machine yet (1.5.0): routing it is the next step, one tap per machine (a missing time is asked for on the board).
-      actions = html`<span class="status-note route-note" data-route-note>No machine yet. Choose one to start it:</span>
-        ${MACHINES.map((m) => html`<button class="btn small" data-route-to=${m} @click=${() => pickMachine(ctx, t, { target: { value: m } })}>${m}</button>`)}`;
+      actions = html`<span class="status-note route-note" data-route-note>${kindOf(t) ? `No machine yet. ${hasSetups(t) ? 'Its setups are' : 'It is'} for the ${KIND_LABEL[kindOf(t)]}:` : 'No machine yet. Choose one to start it:'}</span>
+        ${machinesFor(t).map((m) => html`<button class="btn small" data-route-to=${m} @click=${() => pickMachine(ctx, t, { target: { value: m } })}>${m}</button>`)}`;
     } else if (admin && !isLead && !t.assignee && state.me.userId && ui.card && !c.skipTake && !c.confirmStart) {
       // Unassigned work on a technician's tablet: taking it is the first step (pass 1, #2); Start and the rest follow.
       actions = html`<button class="btn primary" data-take @click=${() => run(app.setAssignee(t.id, state.me.userId))}>${ico('user')} ${isItem ? 'Take this item' : 'Take this job'}</button>
@@ -328,10 +328,10 @@ export function cardDetail(ctx) {
   const machineRow = isItem ? nothing : admin
     ? html`<dt>Machine</dt><dd>${selectField(html`<span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span>`,
       savedSelect({ key: `machine:${t.id}`, stored: t.machine, attrs: 'data-machine', label: `${name}: machine`, onSave: (v, el) => (v === UNASSIGNED ? run(app.setMachine(t.id, UNASSIGNED)) : pickMachine(ctx, t, { target: el })),
-        options: [...MACHINES.map((m) => [m, m]), ...(t.status === 'waiting' && !done.done ? [[UNASSIGNED, 'Unassigned (decide later)']] : [])] }))}</dd>`
+        options: [...machinesFor(t).map((m) => [m, m]), ...(t.status === 'waiting' && !done.done ? [[UNASSIGNED, 'Unassigned (decide later)']] : [])] }))}</dd>`
     : html`<dt>Machine</dt><dd><div class="dd"><span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span></div></dd>`;
   // Parts, reason and estimate of a machine task: shown, with Change… to correct a typo from Add task (pass 1, #6).
-  const workRow = isItem ? nothing : html`<dt>Work</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${reasonText(t)} · ${est(t) == null ? 'no estimate yet' : `est. ${t.machine === UNASSIGNED ? '~' : ''}${fmtMinutes(est(t))}`}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
+  const workRow = isItem ? nothing : html`<dt>Work</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${reasonText(t)} · ${est(t) == null ? 'no estimate yet' : `est. ${t.machine === UNASSIGNED && !hasSetups(t) ? '~' : ''}${fmtMinutes(est(t))}`}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
       ${can('parts') ? html` <button class="link-btn" data-change-work @click=${() => { c.workEdit = { parts: String(t.parts), reason: t.reason, reasonOther: t.reasonOther || '', est: t.estimateOverrideMin == null ? '' : String(t.estimateOverrideMin), error: null }; draw(); }}>Change…</button>` : nothing}</div>`}</dd>`;
   function workEditor() {
     const w = c.workEdit;
@@ -443,7 +443,7 @@ export function cardDetail(ctx) {
         <ol class="setup-list" data-setup-list>${t.setups.map((x, i) => html`<li class=${i < doneN || done.done ? 'done' : i === doneN ? 'next' : ''} data-setup=${x.id}>
           ${i + 1}. ${x.name}<span class="status-note"> · ${fmtMinutes(setupsMinutes([x], Number(t.parts) || 0))}${i === doneN && !done.done ? ' · next' : ''}</span></li>`)}</ol>` : nothing}
       ${sib.length ? html`<div class="request-line" data-request>Same request on ${sib.length + 1} machines · ${machinesDone} of ${sib.length + 1} done:
-        ${sib.map((x) => html` <button class="link-btn" data-open-sibling=${x.id} @click=${() => { ui.card = { id: x.id }; draw(); }}>${x.machine} (${isDone(x, state.completions).done ? 'done' : statusLabel(x)})</button>`)}</div>` : nothing}
+        ${sib.map((x) => html` <button class="link-btn" data-open-sibling=${x.id} @click=${() => { ui.card = { id: x.id }; draw(); }}>${x.machine === UNASSIGNED ? cardPlace(x) : `${x.machine} (${isDone(x, state.completions).done ? 'done' : statusLabel(x)})`}</button>`)}</div>` : nothing}
     </section>`;
   };
   const descBlock = () => (!t.description && !can('description') && !conflicts.length ? nothing : html`
