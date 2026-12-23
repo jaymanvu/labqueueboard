@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Lab Queue Board: task queues for Atos Q, Atos C, CMM and a Task List, shared through a data folder",
   "scripts": {
-    "test:unit": "node --test \"test/unit/*.test.js\"",
+    "test:unit": "node --test --test-timeout=60000 \"test/unit/*.test.js\"",
     "test": "npm run test:unit && npm run build && npm run e2e",
     "build": "node scripts/build.mjs",
     "e2e": "node test/e2e/run.mjs",
