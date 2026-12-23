@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { mkdtempSync, readdirSync, readFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, existsSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createNodeFs } from '../../src/node/nodeFs.js';
@@ -54,16 +54,21 @@ test('only photos: judged by content, up to 25 MB; a refused one leaves nothing 
   const html = await x.post('<script>alert(1)</script>', undefined, { 'Content-Type': 'image/jpeg' });
   assert.deepEqual([html.status, (await html.json()).error], [415, 'not-a-photo']);
   assert.equal((await x.post('')).status, 415);
-  // Too large: refused from its stated length, and when the length isn't stated.
-  const big = await new Promise((resolve) => {
+  // Too large: a phone that sends all of it still gets the answer, not a broken connection.
+  const whole = await x.post(Buffer.alloc(26 * 1024 * 1024, 1));
+  assert.deepEqual([whole.status, (await whole.json()).error], [413, 'too-large']);
+  assert.equal((await x.post(JPG)).status, 200, 'and the next photo goes through');
+  rmSync(path.join(x.root, 'inbox'), { recursive: true });
+  // Refused at once from its stated length, and when the length isn't stated.
+  const big = await new Promise((resolve, reject) => {
     const req = http.request(`${x.url}/p/${KEY}/photo`, { method: 'POST', headers: { 'Content-Length': 26 * 1024 * 1024 } }, (res) => { resolve(res.statusCode); req.destroy(); });
-    req.on('error', () => {});
+    req.on('error', reject);
     req.write(JPG);
   });
   assert.equal(big, 413);
-  const chunked = await new Promise((resolve) => {
+  const chunked = await new Promise((resolve, reject) => {
     const req = http.request(`${x.url}/p/${KEY}/photo`, { method: 'POST' }, (res) => { resolve(res.statusCode); req.destroy(); });
-    req.on('error', () => {});
+    req.on('error', reject);
     const mb = Buffer.alloc(1024 * 1024, 1);
     for (let i = 0; i < 27; i += 1) req.write(mb);
   });
