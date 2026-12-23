@@ -25,15 +25,31 @@ export function peopleView(ctx) {
     p.removing = null;
     run(app.removePerson(x.id, { reassignTo: p.reassignTo || null, itemsTo: p.itemsTo || null }).then(() => { if (self) ctx.whoSwitch(); }));
   };
-  const reasons = state.reasons;
-  const setReasons = (list) => run(app.setReasons(list));
-  const addReason = () => {
-    const r = p.newReason.trim();
-    if (!r || r === OTHER_REASON || reasons.includes(r)) return;
-    p.newReason = '';
-    setReasons([...reasons, r]);
-  };
   const tip = (label, text) => html`<span class="q" tabindex="0" role="note" aria-label=${label}>?<span class="tip" role="tooltip">${text}</span></span>`;
+  /** One saved Reason list: machine tasks, or (1.13.0) Task List items. */
+  const reasonPanel = ({ title, about, reasons, save, draft, cls }) => {
+    const item = cls === 'item';
+    const swap = (i, j) => { const a = [...reasons]; [a[i], a[j]] = [a[j], a[i]]; save(a); };
+    const add = () => {
+      const r = (p[draft] || '').trim();
+      if (!r || r === OTHER_REASON || reasons.includes(r)) return;
+      p[draft] = '';
+      save([...reasons, r]);
+    };
+    return html`<section class="panel" data-reasons=${item ? 'items' : 'machines'}>
+      <div class="panel-head"><div class="cal-title"><h2>${title}</h2>${tip(`About ${title}`, about)}</div>
+        <span class="status-note">${reasons.length + 1} reasons</span></div>
+      <div class="list">${reasons.map((r, i) => html`<div class="list-row" data-reason=${item ? nothing : r} data-item-reason=${item ? r : nothing}>
+        <span class="grow">${r}</span>
+        <button class="icon-btn row-act" data-reason-up aria-label="Move ${r} up" ?disabled=${i === 0} @click=${() => swap(i, i - 1)}>${upIcon}</button>
+        <button class="icon-btn row-act" data-reason-down aria-label="Move ${r} down" ?disabled=${i === reasons.length - 1} @click=${() => swap(i, i + 1)}>${downIcon}</button>
+        <button class="btn small quiet row-act" data-reason-remove aria-label="Remove ${r}" @click=${() => save(reasons.filter((x) => x !== r))}>Remove</button>
+      </div>`)}
+        <div class="list-row" ?data-reason-other=${!item}><span class="grow muted">${OTHER_REASON} (always last)</span></div></div>
+      <div class="add-row"><input name=${draft} aria-label=${item ? 'Add a Task List reason' : 'Add reason'} placeholder="Add a reason" .value=${live(p[draft] || '')} @input=${(e) => { p[draft] = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') add(); }}>
+        <button class="btn" data-add-reason=${item ? 'items' : ''} @click=${add}>Add</button></div>
+    </section>`;
+  };
   return html`<div class="two-panels people-page">
     <section class="panel">
       <div class="panel-head"><div class="cal-title"><h2>People</h2>${tip('About People', 'Names for the Assign lists and the "Who are you?" picker on each PC. Adding a removed name again brings that person back.')}</div>
@@ -61,18 +77,9 @@ export function peopleView(ctx) {
       <div class="add-row"><input name="personName" aria-label="Add a person" placeholder="Add a person: name" .value=${live(p.name)} @input=${(e) => { p.name = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addPerson(); }}>
         <button class="btn" data-add-person @click=${addPerson}>Add</button></div>
     </section>
-    <section class="panel">
-      <div class="panel-head"><div class="cal-title"><h2>Reasons</h2>${tip('About Reasons', 'The Reason list when adding a machine task. "Other" always stays last, with a free-text box.')}</div>
-        <span class="status-note">${reasons.length + 1} reasons</span></div>
-      <div class="list">${reasons.map((r, i) => html`<div class="list-row" data-reason=${r}>
-        <span class="grow">${r}</span>
-        <button class="icon-btn row-act" data-reason-up aria-label="Move ${r} up" ?disabled=${i === 0} @click=${() => { const a = [...reasons]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setReasons(a); }}>${upIcon}</button>
-        <button class="icon-btn row-act" data-reason-down aria-label="Move ${r} down" ?disabled=${i === reasons.length - 1} @click=${() => { const a = [...reasons]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; setReasons(a); }}>${downIcon}</button>
-        <button class="btn small quiet row-act" data-reason-remove aria-label="Remove ${r}" @click=${() => setReasons(reasons.filter((x) => x !== r))}>Remove</button>
-      </div>`)}
-        <div class="list-row" data-reason-other><span class="grow muted">${OTHER_REASON} (always last)</span></div></div>
-      <div class="add-row"><input name="newReason" aria-label="Add reason" placeholder="Add a reason" .value=${live(p.newReason)} @input=${(e) => { p.newReason = e.target.value; }} @keydown=${(e) => { if (e.key === 'Enter') addReason(); }}>
-        <button class="btn" data-add-reason @click=${addReason}>Add</button></div>
-    </section>
+    <div class="reason-panels">
+    ${reasonPanel({ title: 'Machine reasons', about: 'The Reason list when adding a machine task. "Other" always stays last, with a free-text box.', reasons: state.reasons, save: (l) => run(app.setReasons(l)), draft: 'newReason', cls: '' })}
+    ${reasonPanel({ title: 'Task List reasons', about: 'The Reason list for Task List items (optional on each item). "Other" always stays last, with a free-text box.', reasons: state.itemReasons, save: (l) => run(app.setItemReasons(l)), draft: 'newItemReason', cls: 'item' })}
+    </div>
   </div>`;
 }

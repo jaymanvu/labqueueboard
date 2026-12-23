@@ -1,10 +1,11 @@
 import { html, nothing } from 'lit-html';
-import { HISTORY_MIN, GENERAL_JOB, MACHINES } from '../core/constants.js';
-import { cavitiesText, normalizeJobNumber } from '../core/jobs.js';
+import { HISTORY_MIN, GENERAL_JOB, MACHINES, TASK_LIST } from '../core/constants.js';
+import { cavitiesText, normalizeJobNumber, jobDocId } from '../core/jobs.js';
 import { setupsTotals } from '../core/estimate.js';
+import { jobColor, missingColors, PALETTE } from '../core/jobColors.js';
 import { fmtMinutes } from '../core/format.js';
 import { statsFor, historySwitchEffect } from '../app/app.js';
-import { hours, outsideClick } from './shared.js';
+import { hours, outsideClick, titleView } from './shared.js';
 import { closeIcon, ico } from './icons.js';
 
 const GROUPS = [['atos', 'Atos (Q and C)'], ['atosC', 'Atos C (own time)'], ['cmm', 'CMM']];
@@ -139,6 +140,7 @@ function editDialog(ctx) {
     try {
       if (f.isNew) await app.saveJob({ jobNumber: jn, ...patch, estimateFrom: {} });
       else await app.updateJob(f.original.jobNumber, patch);
+      if (f.color && f.color !== jobColor(app.state, jn)) await app.setJobColor(jn, f.color);
       ui.jobEdit = null;
     } catch (e) { f.error = `Couldn't save — ${e.code || e.message}.`; }
     draw();
@@ -167,6 +169,22 @@ function editDialog(ctx) {
         <span class="status-note">Total: ${setupsTotals(rows.map((r) => ({ minPerPart: Number(r.tpp) || 0, setupMin: Number(r.setup) || 0 }))).minPerPart} min a part · ${setupsTotals(rows.map((r) => ({ minPerPart: 0, setupMin: Number(r.setup) || 0 }))).setupMin} min of setups</span></div>
     </div>`;
   };
+  // The job's color (1.13.0): picked by the app as far as possible from the others, or by hand here.
+  const colorRow = () => {
+    const { state } = app;
+    const auto = () => missingColors([...new Set([...state.jobs.keys(), jn || '?'])], { ...Object.fromEntries([...state.jobs.keys()].map((k) => [jobDocId(k), jobColor(state, k)])), [jobDocId(jn || '?')]: null },
+      new Set(state.tasks.filter((t) => t.status !== 'done' && t.machine !== TASK_LIST).map((t) => t.jobNumber))).get(jn || '?');
+    const now = f.color || (f.isNew ? auto() : jobColor(state, jn));
+    const usedBy = new Map();
+    for (const k of state.jobs.keys()) { const c = k === jn ? null : jobColor(state, k); if (c) usedBy.set(c, [...(usedBy.get(c) || []), k]); }
+    const choose = (c) => { f.color = c; f.dirty = true; draw(); };
+    return html`<div class="color-row" data-color-row><div class="color-now"><span class="color-label">Color</span>
+        <span class="jtag" data-color-now style="background:${now}">${jn || 'Job'}</span>
+        <button class="btn small" type="button" data-color-auto @click=${() => choose(auto())}>Pick the most different one</button></div>
+      <div class="swatches" role="group" aria-label="Color for this job">${PALETTE.map((c) => { const by = usedBy.get(c) || []; return html`<button type="button" class="swatch" data-swatch=${c} aria-pressed=${c === now ? 'true' : 'false'}
+        aria-label=${by.length ? `Used by ${by.slice(0, 5).join(', ')}` : 'Not used yet'} title=${by.length ? `Used by ${by.slice(0, 5).join(', ')}${by.length > 5 ? ` and ${by.length - 5} more` : ''}` : 'Not used yet'} style="background:${c}" @click=${() => choose(c)}>${by.length ? html`<span class="used" aria-hidden="true"></span>` : nothing}</button>`; })}</div>
+      <span class="status-note">A dot marks a color another job has.</span></div>`;
+  };
   return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="job-title" data-dialog="job">
       ${f.keepOpenNote ? html`<p class="form-error" role="alert" data-keep-open>Your changes aren't saved yet, so the window stayed open. Save the job, or Cancel to throw them away.</p>` : nothing}
@@ -185,6 +203,7 @@ function editDialog(ctx) {
       </div>
       <button class="btn small" type="button" data-atosc-toggle aria-pressed=${f.ownAtosC ? 'true' : 'false'} @click=${() => { f.ownAtosC = !f.ownAtosC; draw(); }}>
         ${f.ownAtosC ? 'Atos C uses the shared Atos time' : 'Atos C needs its own time'}</button>`}
+      ${builtin ? nothing : colorRow()}
       <div class="form-error" role="alert">${f.error || errors[0] || ''}</div>
       <div class="actions"><button class="btn" type="button" @click=${close}>Cancel</button>
         <button class="btn primary" type="button" data-save-job ?disabled=${errors.length > 0} @click=${save}>${f.isNew ? 'Add job' : 'Save job'}</button></div>
@@ -255,7 +274,7 @@ export function jobsView(ctx) {
         <button class="btn small quiet" data-edit-job @click=${() => openEditor(ctx, builtin)}>Rename</button></div>
     </article>` : nothing}
     ${jobs.map((job) => html`<article class="job" data-job=${job.jobNumber}>
-      <div class="job-head"><strong>${job.jobNumber} · ${job.partName}</strong>
+      <div class="job-head"><strong>${titleView(app.state, job)}</strong>
         <span class="status-note ${cavitiesText(job) === 'cavities not set' ? 'not-set' : ''}" data-cavities>${cavitiesText(job)}</span>
         <button class="btn small quiet" data-edit-job aria-label=${`Edit job ${job.jobNumber}`} @click=${() => openEditor(ctx, job)}>${ico('edit', 14)} Edit</button>
         ${deleteControl(ctx, job)}</div>

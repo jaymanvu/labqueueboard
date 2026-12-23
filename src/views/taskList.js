@@ -1,19 +1,22 @@
 import { html, nothing } from 'lit-html';
 import { repeat } from 'lit-html/directives/repeat.js';
-import { TASK_LIST, GENERAL_JOB, GENERAL_JOB_NAME, OPEN_LABEL } from '../core/constants.js';
+import { TASK_LIST, GENERAL_JOB, GENERAL_JOB_NAME, OPEN_LABEL, OTHER_REASON } from '../core/constants.js';
 import { itemJobInfo } from '../core/jobs.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { dueState, validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { repeatProblem, REPEAT_PROBLEM } from '../core/repeat.js';
-import { nameOf, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice, avatar, clipCount, outsideClick } from './shared.js';
+import { titleView, reasonText, nameOf, todayIso, shortDate, jobLine, activePeople, statusLabel, doneByText, panelNotice, avatar, clipCount, outsideClick } from './shared.js';
+import { linkedIds } from '../core/itemLinks.js';
 import { repeatLabel } from '../core/repeat.js';
 import { closeIcon, ico } from './icons.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
+import { linkPicker, linkedList, refOf, jobsOf, refLink, focusPicker } from './itemLinks.js';
+import { newFinishedFilter, finishedItems, finishedFilters, finishedTable, periodLabel } from './finished.js';
 import { oneFlag, completeWithUndo, undoNote } from './board.js';
 
 export function newItemForm(state, assignee = '') {
   // The job number starts blank (blank = 0000, odd jobs), so typing never makes "00002238".
-  return { title: '', jobNumber: '', newJobPart: '', description: '', dueDate: '', assignee, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
+  return { title: '', jobNumber: '', newJobPart: '', description: '', dueDate: '', assignee, reason: '', reasonOther: '', linked: [], linkPick: null, repeatOn: false, every: '90', unit: 'days', from: 'completion', tried: false };
 }
 
 /**
@@ -65,7 +68,7 @@ export function repeatFromFields(f, dueDate) {
   return { repeat, error: problem ? REPEAT_PROBLEM[problem] : null };
 }
 
-const itemTyped = (f) => Boolean(f && ((f.title || '').trim() || (f.description || '').trim()));
+const itemTyped = (f) => Boolean(f && ((f.linked || []).length || (f.title || '').trim() || (f.description || '').trim()));
 
 /**
  * Close the Add item form without losing what was typed: it is kept for the person using the PC and comes back
@@ -106,6 +109,7 @@ export function addItemDialog(ctx) {
     : askZeros ? `Job ${jn} isn't in the Job library. Use ${j.zeros.jobNumber}, or say ${jn} is a different job.`
     : newJob && !f.newJobPart.trim() ? `Job ${jn} is new: enter its part name.`
     : !validDueDate(f.dueDate || null) ? 'That due date is not a real date: pick it again, or leave it blank.'
+    : f.reason === OTHER_REASON && !f.reasonOther.trim() ? 'Describe the reason.'
     : rep.error;
   // Close (×, Esc) keeps what was typed for this person; Cancel throws it away; a tap beside the form does
   // nothing while something is typed (it is too easy to do by accident on a tablet).
@@ -128,7 +132,7 @@ export function addItemDialog(ctx) {
     // or fails, what was typed is still here to try again.
     run(app.addTaskListItem({
       title: f.title, jobNumber: jn, newJobPart: newJob ? f.newJobPart.trim() : null, description: f.description, dueDate: f.dueDate || null, assignee,
-      repeat: rep.repeat,
+      repeat: rep.repeat, reason: f.reason || null, reasonOther: f.reason === OTHER_REASON ? f.reasonOther : null, linkedJobs: f.linked,
     }).then(() => { if (ui.addItem === f) ui.addItem = null; draw(); }).finally(() => { f.busy = false; }));
   };
   const people = activePeople(state);
@@ -148,6 +152,19 @@ export function addItemDialog(ctx) {
           })}</div>
         ${newJob ? html`<label class="big-field">Part name (new job)<input name="newJobPart" .value=${f.newJobPart} @input=${set('newJobPart')} placeholder="e.g. Cover"></label>` : html`<div></div>`}
       </div>
+      <div class="big-field" data-item-reasons>Reason (optional)<div class="pills" role="group" aria-label="Reason">${[...state.itemReasons, OTHER_REASON].map((r) => html`<button type="button" class="pill" data-pick-reason=${r}
+          aria-pressed=${f.reason === r ? 'true' : 'false'} @click=${() => { f.reason = f.reason === r ? '' : r; draw(); if (f.reason === OTHER_REASON) setTimeout(() => { const el = document.querySelector('input[name="itemReasonOther"]'); if (el) el.focus(); }, 0); }}>${r === OTHER_REASON ? 'Other…' : r}</button>`)}</div>
+        ${f.reason === OTHER_REASON ? html`<input name="itemReasonOther" aria-label="Describe the reason" placeholder="Describe the reason" .value=${f.reasonOther} @input=${set('reasonOther')}>` : nothing}</div>
+      <div class="big-field" data-item-links>Machine jobs (optional)<div class="links-row">${linkedList(ctx, f.linked.map((id) => refOf(state, id)).filter(Boolean), { onRemove: (id) => { f.linked = f.linked.filter((x) => x !== id); draw(); } })}
+          ${f.linkPick ? nothing : html`<button type="button" class="btn small" data-link-job @click=${() => { f.linkPick = { q: '' }; draw(); focusPicker(); }}>${ico('link', 14)} ${f.linked.length ? 'Link another…' : 'Link a machine job…'}</button>`}</div>
+        ${f.linkPick ? linkPicker(ctx, { want: 'jobs', jobNumber: jn, taken: f.linked, pick: f.linkPick, onClose: () => { f.linkPick = null; draw(); },
+          onPick: (id) => {
+            f.linked = [...f.linked, id]; f.linkPick = null;
+            // No job number typed yet: the item takes the linked job's.
+            const ref = refOf(state, id);
+            if (!f.jobNumber.trim() && ref) f.jobNumber = ref.x.jobNumber;
+            draw();
+          } }) : nothing}</div>
       <label class="big-field">Description<textarea name="description" rows="4" .value=${f.description} @input=${set('description')}></textarea></label>
       <div class="grid2">
         <label class="big-field">Due date (optional)<input name="dueDate" type="date" min=${DUE_MIN} max=${DUE_MAX} .value=${f.dueDate} @input=${set('dueDate')}></label>
@@ -229,10 +246,8 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
   const working = !done && (t.status === 'in_progress' || t.status === 'paused');
   const open = isOpen(ui, `item:${t.id}`);
   const dot = (x) => [html`<span class="dotsep" aria-hidden="true"> · </span>`, x];
-  // The built-in 0000 · General / odd jobs is on most items, so it is only said to screen readers; a real job shows.
-  const odd = !t.jobNumber || t.jobNumber === GENERAL_JOB;
+  // The job is the colored tag in the title (its name on hover); screen readers get it in full.
   const bits = [
-    odd ? null : html`<span data-item-job>${jobLine(state, t)}</span>`,
     t.dueDate && !ds ? html`<span data-due>Due ${shortDate(t.dueDate)}</span>` : null,
     t.repeat ? html`<span data-repeat title=${repeatLabel(t.repeat)}>↻ ${repeatLabel(t.repeat)}</span>` : null,
     clipCount(t) !== nothing ? clipCount(t, ctx) : null,
@@ -242,8 +257,8 @@ function itemCard(ctx, t, { canMove: movable, list = [] }) {
       data-urgent=${t.urgent ? 'true' : 'false'} data-drag=${t.id} data-drag-kind="item" data-flip=${t.id} aria-label=${`${t.title}, ${status}`} @keydown=${altMove(ctx, t, movable)}>
     <span class="grip" title="Drag to move or reassign" aria-hidden="true">${ico('grip')}</span>
     <button class="tick" data-item-complete aria-label=${`Mark ${t.title} complete`} title="Mark complete" @click=${() => completeWithUndo(ctx, t)}>${ico('check', 14)}</button>
-    <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${t.title}</button>${app.isUnread(t.id) && !done ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing}</div>
-      <div class="meta tags">${odd ? html`<span class="sr-only" data-item-job>${jobLine(state, t)}${bits.length ? ' · ' : ''}</span>` : nothing}${bits.map((b, i) => (i ? dot(b) : b))}${bits.length || !odd ? nothing : t.description ? html`<span class="desc-preview">${t.description.split('\n')[0]}</span>` : t.dueDate ? nothing : html`<span>No due date</span>`}</div></div>
+    <div class="rmain"><div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${titleView(state, t)}</button>${app.isUnread(t.id) && !done ? html`<span class="new-label" data-unread title="A new comment, or given to you, in the last two days">New</span>` : nothing}</div>
+      <div class="meta tags"><span class="sr-only" data-item-job>${jobLine(state, t)}${bits.length ? ' · ' : ''}</span>${reasonText(t) ? html`<span class="reason-chip" data-item-reason-chip>${reasonText(t)}</span>` : nothing}${jobsOf(state, t).map((r) => html`${refLink(ctx, r)} `)}${bits.map((b, i) => (i ? dot(b) : b))}${bits.length || reasonText(t) || linkedIds(t).length ? nothing : t.description ? html`<span class="desc-preview">${t.description.split('\n')[0]}</span>` : t.dueDate ? nothing : html`<span>No due date</span>`}</div></div>
     <div class="rside">${working ? html`<span class="state-word ${t.status === 'in_progress' ? 'run' : ''}"><span class="dot ${t.status === 'in_progress' ? 'run' : 'hollow'}" aria-hidden="true"></span>${status}</span>` : nothing}
       <span class="chip ${done ? 'done' : t.status} sr-only">${status}</span>${oneFlag(state, t, null)}
       ${menuTrigger(ctx, `item:${t.id}`, { attr: 'data-item-menu', value: t.id, label: `${t.title}: actions`, content: ico('kebab') })}</div>
@@ -266,10 +281,20 @@ export function taskListView(ctx) {
   const order = (list) => (v.byDue
     ? [...list].sort((a, b) => (a.dueDate || '9999') .localeCompare(b.dueDate || '9999'))
     : orderQueue(list, TASK_LIST));
+  const sw = html`<div class="seg two tl-switch" role="group" aria-label="Show">${[['todo', 'To do'], ['finished', 'Finished']].map(([k, label]) => html`<button data-tl-view=${k} aria-pressed=${(v.view === 'finished') === (k === 'finished') ? 'true' : 'false'}
+      @click=${() => { v.view = k; draw(); }}>${label}</button>`)}</div>`;
+  if (v.view === 'finished') {
+    const f = (v.fin ||= newFinishedFilter());
+    const rows = finishedItems(state, f);
+    return html`${undoNote(ctx)}<section class="screen tl-page" data-task-list="finished">
+      <div class="screen-head"><div><h2>Task List</h2><p class="screen-sub" data-finished-sub>${rows.length} finished · ${periodLabel(f)}</p></div>${sw}
+        <div class="filter-bar" role="group" aria-label="Filter finished items">${finishedFilters(ctx, f)}</div></div>
+      ${finishedTable(ctx, rows)}</section>`;
+  }
   const overdueAll = items.filter((t) => dueState(t, todayIso(), state.completions) === 'overdue').length;
   return html`${undoNote(ctx)}<section class="screen tl-page" data-task-list>
     <div class="screen-head"><div><h2>Task List</h2>
-      <p class="screen-sub">${items.length} to do${overdueAll ? html` · <span class="t-late">${overdueAll} overdue</span>` : nothing}${finished.length ? ` · ${finished.length} done, moving to History overnight` : ''}</p></div>
+      <p class="screen-sub">${items.length} to do${overdueAll ? html` · <span class="t-late">${overdueAll} overdue</span>` : nothing}${finished.length ? ` · ${finished.length} done, moving to History overnight` : ''}</p></div>${sw}
       <div class="filter-bar" role="group" aria-label="Show">
         <label class="fb-field"><span>Person</span><select name="tlPerson" .value=${v.person} @change=${(e) => { v.person = e.target.value; draw(); }}>
           <option value="">Everyone</option><option value="open">${OPEN_LABEL}</option>${people.map((p) => html`<option value=${p.id}>${p.label}</option>`)}</select></label>
@@ -289,7 +314,7 @@ export function taskListView(ctx) {
         ${doneHere.length ? html`<div class="done-list" data-done>
           <button class="done-toggle" data-done-toggle=${key} aria-expanded=${showDone ? 'true' : 'false'} @click=${() => { doneOpen[key] = !showDone; draw(); }}>
             <span class="chev ${showDone ? 'open' : ''}" aria-hidden="true">${ico('chev', 12)}</span>Done <span class="count">${doneHere.length}</span></button>
-          ${showDone ? doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${t.title} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
+          ${showDone ? doneHere.map((t) => html`<div class="done-row" data-done-item=${t.id}><span>${titleView(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
             <button class="link-btn" data-reopen aria-label=${`Reopen ${t.title}`} @click=${() => ctx.run(app.reopen(t.id))}>Reopen</button></div>`) : nothing}</div>` : nothing}
       </section>`;
     })}</div>

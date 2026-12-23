@@ -260,6 +260,7 @@ async function startBoard(probe) {
       putAway = null;
       ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
       if (toSave) { draw(); return; }
+      ui.finMine = null;
       ui.teamView = 'mine'; // back to My tasks for the person who just picked their name
       draw(); window.scrollTo(0, 0);
     },
@@ -307,7 +308,7 @@ async function startBoard(probe) {
     const open = Boolean(ui.card || ui.addItem || (role === 'team' && ui.add));
     putAway = open ? { who: before, card: ui.card, addItem: ui.addItem, add: role === 'team' ? ui.add : null } : null;
     if (role === 'team') ui.add = null;
-    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {}; ui.menu = null; ui.teamView = 'mine';
+    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {}; ui.menu = null; ui.teamView = 'mine'; ui.finMine = null;
     if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; }
     ui.toast = open ? 'No one used this PC for 10 minutes, so the name was cleared and what was open was closed. Choose who you are to carry on.' : null;
     window.scrollTo(0, 0);
@@ -655,6 +656,7 @@ async function startBoard(probe) {
     const jobs = async () => {
       if (stopped || ctx.importing || !store.status.ok) return;
       try {
+        await app.fillJobColors();
         await ensureNextRepeats(app);
         await foldFinished(app, store, holder, { finishedBefore: startOfToday() });
         await store.compact();

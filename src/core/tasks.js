@@ -1,5 +1,6 @@
 import { actualMinutes, firstStarted, needsCheck } from './time.js';
 import { linkList } from './links.js';
+import { linkedIds } from './itemLinks.js';
 
 /**
  * Done when the admin set it, or when the task's CURRENT assignee wrote a completion entry.
@@ -39,6 +40,7 @@ export function toHistoryRecord(task, job, doneInfo, estimateMin, comments = [],
     descriptionConflicts: task.descriptionConflicts || [],
     // File links go with the record (only when there are any, so older records keep their shape).
     ...(links.length ? { links } : {}),
+    ...(linkedIds(task).length ? { linkedJobs: Object.fromEntries(linkedIds(task).map((id) => [id, task.linkedJobs[id]])) } : {}),
     comments: [...comments].sort((a, b) => (a.at < b.at ? -1 : 1)).map((c) => ({ id: c.id, by: c.by, at: c.at, text: c.text, editedAt: c.editedAt ?? null })),
     machine: task.machine,
     jobNumber: task.jobNumber ?? (task.machine === 'Task List' ? '0000' : undefined),

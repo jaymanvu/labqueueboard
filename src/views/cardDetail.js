@@ -9,8 +9,9 @@ import { fmtClock, fmtDay, fmtMinutes } from '../core/format.js';
 import { timeLeft, progressOf, hasSetups, setupsMinutes } from '../core/estimate.js';
 import { estimateFn } from '../app/app.js';
 import { repeatLabel, sameRepeat } from '../core/repeat.js';
-import { nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning, outsideClick } from './shared.js';
+import { titleView, nameOf, cardTitle, shortDate, dateLabel, jobLine, activePeople, plural, statusLabel, doneByText, forecastFor, riskChip, progressControls, DUE_HINT, NEEDED_HINT, liveTasks, ordinal, since, leftText, leftWords, STOPPED_WORDS, leftTitle, reasonText, todayIso, avatar, startWarning, outsideClick } from './shared.js';
 import { repeatFields, repeatFromFields, jobHint, newJobConfirm } from './taskList.js';
+import { jobsOf, itemsOf, linkedList, linkPicker, focusPicker } from './itemLinks.js';
 import { ico } from './icons.js';
 import { canEditLinks } from '../core/links.js';
 import { filesSection } from './links.js';
@@ -199,6 +200,7 @@ export function cardDetail(ctx) {
   // panel then doesn't close it (Close or Esc still do, and a comment is kept as a draft).
   const isUnsaved = () => Boolean((drafts[dkey] || '').trim()) || (c.editing && (c.draft || '') !== (t.description || ''))
     || (c.editComment && c.editComment.text !== (comments.find((x) => x.id === c.editComment.id) || {}).text) || (c.renaming && (c.titleDraft || '') !== (t.title || ''))
+    || Boolean(c.reasonEdit && c.reasonEdit.text.trim() && c.reasonEdit.text.trim() !== (t.reasonOther || ''))
     || Boolean(c.linkAdd && ((c.linkAdd.path || '').trim() || (c.linkAdd.label || '').trim()));
   const backdrop = (e) => {
     if (!outsideClick(e)) return;
@@ -330,30 +332,58 @@ export function cardDetail(ctx) {
       savedSelect({ key: `machine:${t.id}`, stored: t.machine, attrs: 'data-machine', label: `${name}: machine`, onSave: (v, el) => (v === UNASSIGNED ? run(app.setMachine(t.id, UNASSIGNED)) : pickMachine(ctx, t, { target: el })),
         options: [...machinesFor(t).map((m) => [m, m]), ...(t.status === 'waiting' && !done.done ? [[UNASSIGNED, 'Unassigned (decide later)']] : [])] }))}</dd>`
     : html`<dt>Machine</dt><dd><div class="dd"><span class="val">${t.machine}</span><span class="dnote">${t.parts} parts</span></div></dd>`;
-  // Parts, reason and estimate of a machine task: shown, with Change… to correct a typo from Add task (pass 1, #6).
-  const workRow = isItem ? nothing : html`<dt>Work</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${reasonText(t)} · ${est(t) == null ? 'no estimate yet' : `est. ${t.machine === UNASSIGNED && !hasSetups(t) ? '~' : ''}${fmtMinutes(est(t))}`}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
-      ${can('parts') ? html` <button class="link-btn" data-change-work @click=${() => { c.workEdit = { parts: String(t.parts), reason: t.reason, reasonOther: t.reasonOther || '', est: t.estimateOverrideMin == null ? '' : String(t.estimateOverrideMin), error: null }; draw(); }}>Change…</button>` : nothing}</div>`}</dd>`;
+  // Reason (1.13.0): its own drop-down, on machine jobs and Task List items (which have their own list, and may have none).
+  const OTHER_TEXT = '__other-words';
+  const editOther = () => {
+    c.reasonEdit = { text: t.reason === OTHER_REASON ? t.reasonOther || '' : '' }; draw();
+    setTimeout(() => { const el = document.querySelector('input[name="cardReasonOther"]'); if (el) el.focus(); }, 0);
+  };
+  const saveOther = () => {
+    const text = c.reasonEdit.text.trim();
+    if (!text) return;
+    c.reasonEdit = null;
+    run(app.updateCard(t.id, { reason: OTHER_REASON, reasonOther: text }));
+  };
+  const reasonOptions = [...(isItem ? [['', 'No reason']] : []), ...[...new Set([...(isItem ? state.itemReasons : state.reasons), ...(t.reason && t.reason !== OTHER_REASON ? [t.reason] : [])])].map((r) => [r, r]),
+    ...(t.reason === OTHER_REASON ? [[OTHER_REASON, reasonText(t)]] : []), [OTHER_TEXT, t.reason === OTHER_REASON ? 'Other: change the words…' : 'Other…']];
+  const reasonRow = html`<dt>Reason</dt><dd>${c.reasonEdit
+    ? html`<div class="controls reason-edit" data-reason-edit><input name="cardReasonOther" aria-label="Describe the reason" placeholder="Describe the reason" .value=${live(c.reasonEdit.text)}
+          @input=${(e) => { c.reasonEdit.text = e.target.value; draw(); }} @keydown=${(e) => { if (e.key === 'Enter') saveOther(); }}>
+        <button class="btn small primary" data-save-reason ?disabled=${!c.reasonEdit.text.trim()} @click=${saveOther}>Save</button>
+        <button class="btn small" data-cancel-reason @click=${() => { c.reasonEdit = null; draw(); }}>Cancel</button></div>`
+    : can('reason')
+      ? selectField(html`<span class=${reasonText(t) ? 'val' : 'ph'} data-reason-text>${reasonText(t) || 'Add a reason'}</span>`,
+        savedSelect({ key: `reason:${t.id}`, stored: t.reason || '', attrs: 'data-card-reason', label: `${name}: reason`, options: reasonOptions,
+          onSave: (v) => { if (v === OTHER_TEXT) editOther(); else run(app.updateCard(t.id, { reason: v })); } }))
+      : html`<div class="dd"><span data-reason-text>${reasonText(t) || '—'}</span></div>`}</dd>`;
+  // Links between Task List items and machine jobs (1.13.0), shown and changed from either side.
+  const refs = isItem ? jobsOf(state, t) : itemsOf(state, t.id);
+  const link = (id) => (isItem ? app.linkJob(t.id, id) : app.linkJob(id, t.id));
+  const unlink = (id) => (isItem ? app.unlinkJob(t.id, id) : app.unlinkJob(id, t.id));
+  const linkRow = !admin && !refs.length ? nothing : html`<dt>${isItem ? 'Machine jobs' : 'Task List'}</dt><dd data-links-row><div class="links-row">
+      ${refs.map((ref) => linkedList(ctx, [ref], { onRemove: admin && (isItem || !ref.record) ? (id) => run(unlink(id)) : null }))}
+      ${admin && !c.linkPick ? html`<button class="link-btn" data-link-card @click=${() => { c.linkPick = { q: '' }; draw(); focusPicker(); }}>${refs.length ? 'Link…' : isItem ? 'Link a machine job…' : 'Link an item…'}</button>` : nothing}</div>
+      ${admin && c.linkPick ? linkPicker(ctx, { want: isItem ? 'jobs' : 'items', jobNumber: t.jobNumber, taken: refs.map((x) => x.id), pick: c.linkPick,
+        onClose: () => { c.linkPick = null; draw(); }, onPick: (id) => { c.linkPick = null; run(link(id)); } }) : nothing}</dd>`;
+  // Parts and estimate of a machine task: shown, with Change… to correct a typo from Add task (pass 1, #6).
+  const workRow = isItem ? nothing : html`<dt>Parts, time</dt><dd>${c.workEdit ? workEditor() : html`<div class="dd wrap"><span data-work-text>${t.parts} parts · ${est(t) == null ? 'no estimate yet' : `est. ${t.machine === UNASSIGNED && !hasSetups(t) ? '~' : ''}${fmtMinutes(est(t))}`}${t.estimateOverrideMin != null ? ' (set by hand)' : ''}</span>
+      ${can('parts') ? html` <button class="link-btn" data-change-work @click=${() => { c.workEdit = { parts: String(t.parts), est: t.estimateOverrideMin == null ? '' : String(t.estimateOverrideMin), error: null }; draw(); }}>Change…</button>` : nothing}</div>`}</dd>`;
   function workEditor() {
     const w = c.workEdit;
     const set = (k) => (e) => { w[k] = e.target.value; w.error = null; draw(); };
     const save = async () => {
       const parts = Number(w.parts);
       if (!Number.isInteger(parts) || parts <= 0) { w.error = 'Enter how many parts, a whole number above 0.'; draw(); return; }
-      if (w.reason === OTHER_REASON && !w.reasonOther.trim()) { w.error = 'Describe the reason.'; draw(); return; }
       const estMin = w.est.trim() === '' ? null : Number(w.est);
       if (estMin !== null && (!Number.isFinite(estMin) || estMin <= 0)) { w.error = 'The estimate is in minutes, above 0 (or blank to work it out from the job).'; draw(); return; }
       c.workEdit = null;
-      const patch = { parts, reason: w.reason, ...(w.reason === OTHER_REASON ? { reasonOther: w.reasonOther } : {}) };
-      run(app.updateCard(t.id, patch).then(() => (estMin === (t.estimateOverrideMin ?? null) ? null : app.setOverride(t.id, estMin))));
+      run(app.updateCard(t.id, { parts }).then(() => (estMin === (t.estimateOverrideMin ?? null) ? null : app.setOverride(t.id, estMin))));
     };
     return html`<div class="work-edit" data-work-edit>
       <div class="controls">
         <label class="field">Parts<input name="workParts" type="number" min="1" step="1" inputmode="numeric" .value=${w.parts} @input=${set('parts')}></label>
-        <label class="field">Reason<select name="workReason" .value=${w.reason} @change=${set('reason')}>
-          ${[...new Set([...state.reasons, t.reason, OTHER_REASON])].map((r) => html`<option value=${r} ?selected=${r === w.reason}>${r}</option>`)}</select></label>
         <label class="field">Estimate, min (blank = from the job)<input name="workEst" type="number" min="1" inputmode="numeric" placeholder=${String(est({ ...t, estimateOverrideMin: null }))} .value=${w.est} @input=${set('est')}></label>
       </div>
-      ${w.reason === OTHER_REASON ? html`<label class="field grow">Describe the reason<input name="workReasonOther" .value=${w.reasonOther} @input=${set('reasonOther')}></label>` : nothing}
       ${w.error ? html`<p class="form-error" role="alert" data-work-error>${w.error}</p>` : nothing}
       <div class="controls"><button class="btn small primary" data-save-work @click=${save}>Save</button>
         <button class="btn small" data-cancel-work @click=${() => { c.workEdit = null; draw(); }}>Cancel</button></div></div>`;
@@ -396,7 +426,9 @@ export function cardDetail(ctx) {
     !isItem && can('neededBy') && !t.neededBy ? 'Needed by' : null,
     !isItem && can('requestedBy') && !t.requestedBy ? 'Requested by' : null,
     can('dueDate') && !t.dueDate ? 'Due' : null,
-    !isItem && can('parts') && !c.workEdit ? 'parts & reason' : null,
+    !isItem && admin && !t.urgent ? 'Urgent' : null, // also in the "⋯" menu
+    !isItem && can('parts') && !c.workEdit ? 'parts & time' : null,
+    !refs.length && !c.linkPick ? (isItem ? 'machine jobs' : 'Task List link') : null,
   ].filter(Boolean) : [];
   const urgentRow = admin ? html`<dt>Urgent</dt><dd><div class="dd"><button class="toggle urgent-btn" role="switch" aria-checked=${t.urgent ? 'true' : 'false'} aria-pressed=${t.urgent ? 'true' : 'false'}
       aria-label=${`Urgent: ${name}`} data-panel-urgent @click=${() => run(app.toggleUrgent(t.id))}></button><span class="dnote">${t.urgent ? 'Goes before the rest of the line' : ''}</span></div></dd>` : nothing;
@@ -533,8 +565,8 @@ export function cardDetail(ctx) {
                 @keydown=${(e) => { if (e.key === 'Enter') saveTitle(); }}>
               <button class="btn small primary" data-save-title @click=${saveTitle}>Save</button>
               <button class="btn small" @click=${() => { c.renaming = false; draw(); }}>Cancel</button></div>`
-          : html`<h2 id="card-title" tabindex="-1" data-autofocus>${name}</h2>`}
-        <div class="dh-sub">${isItem ? jobLine(state, t) : `${t.parts} parts · ${reasonText(t)}`}</div>
+          : html`<h2 id="card-title" tabindex="-1" data-autofocus>${titleView(state, t)}</h2>`}
+        <div class="dh-sub">${isItem ? `${jobLine(state, t)}${reasonText(t) ? ` · ${reasonText(t)}` : ''}` : `${t.parts} parts · ${reasonText(t)}`}</div>
       </div>
       <div class="dbody">
         ${panelNotice(ctx)}
@@ -542,7 +574,7 @@ export function cardDetail(ctx) {
         ${deleteConfirm}
         ${statusBlock()}
         <div class="block"><dl class="facts dl">
-          ${statusRow}${assignRow}${machineRow}${hideEmpty && !c.workEdit ? nothing : workRow}${jobRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${mrRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${urgentRow}${repeatRow}${completedRow}
+          ${statusRow}${assignRow}${machineRow}${jobRow}${reasonRow}${hideEmpty && !c.workEdit ? nothing : workRow}${hideEmpty && !refs.length && !c.linkPick ? nothing : linkRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${mrRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${hideEmpty && !isItem && !t.urgent ? nothing : urgentRow}${repeatRow}${completedRow}
           ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} More: ${hidden.join(', ')}</button></dd>` : nothing}
         </dl></div>
 
@@ -566,13 +598,15 @@ export function historyDetail(ctx) {
   const state = app.state;
   const r = ui.histCard;
   const close = () => { ui.histCard = null; draw(); };
+  const refs = r.machine === TASK_LIST ? jobsOf(state, r) : itemsOf(state, r.taskId);
   return html`<div class="overlay drawer-overlay" @click=${(e) => { if (outsideClick(e)) close(); }}>
     <div class="dialog drawer" role="dialog" aria-modal="true" aria-labelledby="history-title" data-dialog="history-card">
       <div class="dh"><div class="dh-top"><span>History · finished ${shortDate(r.finishedAt)}</span>
           <div class="acts"><button class="ib" aria-label="Close" title="Close (Esc)" @click=${close}>${ico('x', 18)}</button></div></div>
-        <h2 id="history-title" tabindex="-1" data-autofocus>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</h2></div>
+        <h2 id="history-title" tabindex="-1" data-autofocus>${titleView(state, r)}</h2></div>
       <div class="dbody">
-      <div class="block"><dl class="facts dl"><dt>Queue</dt><dd><div class="dd">${r.machine}</div></dd><dt>Assigned</dt><dd><div class="dd">${shortDate(r.createdAt)}</div></dd><dt>Due</dt><dd><div class="dd">${r.dueDate ? shortDate(r.dueDate) : '—'}</div></dd>
+      <div class="block"><dl class="facts dl"><dt>Queue</dt><dd><div class="dd">${r.machine}</div></dd>${reasonText(r) ? html`<dt>Reason</dt><dd><div class="dd" data-history-reason>${reasonText(r)}</div></dd>` : nothing}
+        ${refs.length ? html`<dt>${r.machine === TASK_LIST ? 'Machine jobs' : 'Task List'}</dt><dd data-links-row><div class="links-row">${linkedList(ctx, refs)}</div></dd>` : nothing}<dt>Assigned</dt><dd><div class="dd">${shortDate(r.createdAt)}</div></dd><dt>Due</dt><dd><div class="dd">${r.dueDate ? shortDate(r.dueDate) : '—'}</div></dd>
         <dt>Completed</dt><dd><div class="dd wrap" data-history-done-by>${stamp(r.finishedAt)} · ${r.assignee ? doneByText(state, r, r.doneBy) : `done by ${nameOf(state, r.doneBy)}`}</div></dd></dl></div>
       <section class="block detail-block"><div class="bh"><h3>Description</h3></div><p class="desc">${r.description || html`<span class="muted">No description.</span>`}</p></section>
       ${(r.descriptionConflicts || []).length ? html`<section class="block detail-block" data-history-conflicts><h3>Other versions of the description</h3>

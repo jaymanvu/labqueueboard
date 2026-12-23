@@ -53,6 +53,7 @@ const P = {
   comment: svg`<path d="M5 5h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1h-8l-4 3v-3H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z"></path>`,
   sliders: svg`<path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle>`,
   download: svg`<path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path>`,
+  link: svg`<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"></path>`,
   wait: svg`<circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path>`,
 };
 /** One of the redesign's icons, e.g. ico('kebab'), ico('check', 18). */

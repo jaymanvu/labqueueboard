@@ -280,6 +280,9 @@ tests['tablet: header with Search, Calendar and "<name> ▾"; My tasks / Whole b
     assert.ok(h >= 48, `${sel}: ${h}px (touch)`);
   }
   await shot(page, 'redesign-team-mytasks');
+  // A full-page picture of a page taller than the screen switches touch emulation off again.
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+  await page.waitForFunction(() => matchMedia('(pointer: coarse)').matches);
   // The "Alex ▾" menu: Switch person… and This PC…, 48 px items on touch.
   await page.click('[data-me-menu]');
   assert.deepEqual(await page.$$eval('[data-menu="me"] .mi-label', (els) => els.map((e) => e.textContent.trim())), ['Print MR tags…', 'Print production QR codes…', 'Tag photos…', 'Switch person…', 'This PC…']);

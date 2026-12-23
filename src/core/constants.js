@@ -32,6 +32,8 @@ export const UNASSIGNED = 'Unassigned';
 
 export const DEFAULT_REASONS = ['First article', 'Tool change', 'Process change', 'Customer return', 'Re-check'];
 export const OTHER_REASON = 'Other';
+/** The Task List's own saved reasons (1.13.0), until the lead changes them. */
+export const DEFAULT_ITEM_REASONS = ['Reports', 'Programming', 'Follow-up'];
 
 export const HISTORY_WINDOW = 10;
 export const HISTORY_MIN = 3;

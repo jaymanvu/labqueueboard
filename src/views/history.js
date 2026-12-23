@@ -5,7 +5,7 @@ import { fmtClock, fmtIsoDate, fmtMinutes, fmtDay } from '../core/format.js';
 import { csvForHistory } from '../core/backup.js';
 import { periodRange } from '../core/stats.js';
 import { historyRecords } from '../app/app.js';
-import { nameOf, doneByText } from './shared.js';
+import { nameOf, doneByText, reasonText, titleView } from './shared.js';
 import { ico } from './icons.js';
 
 const when = (iso) => { const d = new Date(iso); return `${fmtDay(d, { weekday: true })} ${fmtClock(d)}`; };
@@ -105,8 +105,8 @@ export function historyView(ctx) {
       <tbody>${rows.map((r) => {
         const d = r.actualMin != null && r.estimatedMin != null ? r.actualMin - r.estimatedMin : null;
         return html`<tr data-hrow=${r.taskId} class=${r.excluded && r.machine !== TASK_LIST ? "excluded" : ""}>
-          <td class="nowrap">${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${r.title || `${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? ''}`}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
-          <td>${r.machine}</td><td class="num">${r.machine === TASK_LIST ? '—' : r.parts}</td><td>${r.machine === TASK_LIST ? '—' : r.reason === 'Other' && r.reasonOther ? r.reasonOther : r.reason}</td>
+          <td class="nowrap">${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${titleView(state, r)}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
+          <td>${r.machine}</td><td class="num">${r.machine === TASK_LIST ? '—' : r.parts}</td><td>${reasonText(r) || '—'}</td>
           <td data-done-by>${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}</td>
           ${r.machine === TASK_LIST
             ? html`<td class="num muted">—</td><td class="num item-done" data-item-done>${itemDoneLines(r)}</td>`

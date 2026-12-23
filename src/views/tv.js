@@ -8,7 +8,7 @@ import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { untilText } from '../core/calendar.js';
 import { connectionBanner, notUpdatingSince } from './banner.js';
-import { liveTasks, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, overNote, leftTitle, STOPPED_WORDS } from './shared.js';
+import { titleView, liveTasks, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, overNote, leftTitle, STOPPED_WORDS } from './shared.js';
 import { progressOf } from '../core/estimate.js';
 import { downSoon, plannedText } from '../core/downtime.js';
 import { dueState } from '../core/cards.js';
@@ -50,7 +50,7 @@ function pausedCard(state, t, est, now) {
   const words = pausedText(left);
   const at = since(t);
   return html`<div class="tv-card paused compact" data-card=${t.id} title=${at ? `Paused since ${pausedSince(new Date(at), now)}` : 'Paused'}>
-    <span class="tv-title" data-tv-title>${titleOf(state, t)}</span>
+    <span class="tv-title" data-tv-title>${titleView(state, t)}</span>
     <span class="tv-paused-words">Paused${words !== 'Paused' ? html` · <span data-left>${words.replace(/^Paused · /, '')}</span>` : nothing}</span>
     <span class="tv-who">${nameOf(state, t.assignee)}</span>
   </div>`;
@@ -71,7 +71,7 @@ function card(state, t, est, today, now, risk) {
   const time = words ? html`<div class="tv-left ${stopped ? 'stopped' : ''} ${over ? 'bigover' : ''}" ?data-stopped=${stopped} ?data-big-over=${over} data-left title=${leftTitle(est(t))}>${shown}${note ? html`<span class="tv-over-note" data-over-note> · ${note}</span>` : nothing}</div>` : nothing;
   return html`<div class="tv-card ${t.status} ${stopped ? 'stopped' : ''}" data-card=${t.id}>
     <div class="tv-card-top"><span class="tv-chips">${stopped ? html`<span class="chip stopped" data-stopped-chip>Stopped</span>` : html`<span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>`}${tvFlag(state, { ...t, urgent: false }, today, risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
-    <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleOf(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
+    <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleView(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
     ${time}
     <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}</div>
     ${tvProgress(t)}
@@ -92,7 +92,7 @@ function row(state, t, i, est, today, risk) {
   return html`<div class="tv-row" data-row=${t.id} data-min=${est(t) || 0} data-name=${`${t.jobNumber} ${(state.jobs.get(t.jobNumber) || {}).partName || ''}`.trim()}>
     <div class="tv-pos">${i + 1}</div>
     <div class="tv-row-main">
-      <div class="tv-row-title"><span class="tv-row-name">${titleOf(state, t)}</span>${tvFlag(state, t, today, risk)}</div>
+      <div class="tv-row-title"><span class="tv-row-name">${titleView(state, t)}</span>${tvFlag(state, t, today, risk)}</div>
       <div class="tv-sub">${t.parts} parts · ${reasonText(t)}</div>
     </div>
     <div class="tv-row-side"><span class="tv-est">${fmtMinutes(est(t))}</span><span class="tv-sub ${t.assignee ? '' : 'tv-open'}">${nameOf(state, t.assignee)}</span></div>
@@ -105,7 +105,7 @@ function row(state, t, i, est, today, risk) {
  */
 function freeCard(state, next) {
   return html`<div class="tv-free" data-free><div class="tv-free-word">Free</div>
-    <div class="tv-sub" data-free-next>${next ? `Next: ${titleOf(state, next)}` : 'Nothing queued'}</div></div>`;
+    <div class="tv-sub" data-free-next>${next ? html`Next: ${titleView(state, next)}` : 'Nothing queued'}</div></div>`;
 }
 
 /** Where a late or overdue machine job is, for the TV header, short enough to read across the lab: "2894 Bracket — Atos Q, 6th". */
