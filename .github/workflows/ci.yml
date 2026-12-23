@@ -20,7 +20,7 @@ jobs:
   # The app runs on Windows, and the installer is only built after the merge: catch what only fails there before it.
   windows:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,3 +29,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run test:unit
+      # Auto-update can only be proven on Windows: install this version, then let it update itself to a newer build.
+      - name: Build two installers
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          ver="$(node -p "require('./package.json').version")"
+          npm run build
+          npx electron-builder --win nsis --x64 --publish never
+          npx electron-builder --win nsis --x64 --publish never -c.extraMetadata.version=99.0.0
+          echo "VER=$ver" >> "$GITHUB_ENV"
+          ls -l release
+      - name: The app updates itself
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: node test/windows/update.mjs "release/LabQueueBoard-Setup-$VER.exe" release/LabQueueBoard-Setup-99.0.0.exe "$VER" 99.0.0

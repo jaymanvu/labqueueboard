@@ -6,6 +6,7 @@ import { dueState } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
+import { updateNote } from './updates.js';
 import { titleView, liveTasks, hours, hoursLeft, leftText, pausedText, reasonText, todayIso, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressBar, downLine, leftTitle, panelOpen, avatar, bigOver, overNote } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
@@ -120,7 +121,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     })}</div>
   </section>`;
 
-  return html`<div class="page team-page">${connectionBanner(state, ui)}
+  return html`<div class="page team-page">${connectionBanner(state, ui)}${preview ? nothing : updateNote(ctx)}
     <header class="hdr thdr top ${preview ? 'preview-head' : 'team-head'}" ?data-team-head=${!preview}><div class="brand">Metrology queue</div>
       ${preview
         ? html`<span class="controls"><label class="field">Previewing the team view as

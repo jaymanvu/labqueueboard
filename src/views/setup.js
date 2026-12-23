@@ -1,4 +1,5 @@
 // First-run and lock screens: data folder, how this PC is used, who you are, admin PIN.
+import { updateRow } from './updates.js';
 import { html, nothing } from 'lit-html';
 import { outsideClick } from './shared.js';
 import { closeIcon } from './icons.js';
@@ -109,7 +110,7 @@ export function tvExitScreen({ error, onSubmit, onCancel }) {
 }
 
 /** "This PC" panel: role, data folder, start with Windows, pop-up notifications, name reset on shared PCs. */
-export function pcPanel({ config, version, needsPin = false, onRole, onFolder, onToggle, onClose, tvWindow = null }) {
+export function pcPanel({ config, version, needsPin = false, onRole, onFolder, onToggle, onClose, tvWindow = null, updates = null }) {
   return html`<div class="overlay" @click=${(e) => { if (outsideClick(e)) onClose(); }}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="pc-title" data-pc-menu>
       <div class="top"><h2 id="pc-title">This PC</h2><button class="icon-btn" aria-label="Close" title="Close (Esc)" @click=${onClose}>${closeIcon}</button></div>
@@ -124,6 +125,7 @@ export function pcPanel({ config, version, needsPin = false, onRole, onFolder, o
           : html`<button class="btn" data-tv-window-open @click=${tvWindow.onOpen}>Open TV window</button>`}
         <p class="status-note">For a TV plugged into this PC: drag the window onto the TV, then double-click it (or press F11) for full screen.
           It reopens there when the app starts.</p></div>` : nothing}
+      ${updates ? updateRow(updates) : nothing}
       <label class="check"><input type="checkbox" data-start-windows .checked=${Boolean(config.startWithWindows)} @change=${(e) => onToggle('startWithWindows', e.target.checked)}> Start with Windows</label>
       ${config.role === 'admin' || config.role === 'team' ? html`<div class="check-row"><label class="check"><input type="checkbox" data-notifications .checked=${Boolean(config.notifications)} @change=${(e) => onToggle('notifications', e.target.checked)}> Show pop-up notifications</label>
         <span class="q" tabindex="0" role="note" aria-label="Which pop-ups" data-notifications-hint>?<span class="tip" role="tooltip">For the person using this PC: work newly given to you, new comments on your cards (and cards you added), urgent work on a machine where you are running a job, ${config.role === 'admin' ? 'and, on this admin PC, any machine marked down and any job that becomes At risk or Late' : 'a machine marked down while it has your jobs, and your jobs becoming At risk or Late'}. Click one to open the card.</span></span></div>` : nothing}
