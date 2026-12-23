@@ -1457,6 +1457,43 @@ h2[tabindex="-1"]:focus,h3[tabindex="-1"]:focus{outline:none}
 .cal .cal-block.sliver.late{background:var(--late-ink)}
 /* 1.8.0: zoomed far out, a day is narrower than its number: only Mondays have one, running over the next days */
 .cal .cal-date.slim{overflow:visible;padding:2px 0 2px 2px;border-left-color:transparent!important}
+/* 1.12.0: machine owners and the Today line */
+.owner-line{margin-top:6px}
+.owner-chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;border:0;border-radius:999px;padding:2px 11px 2px 4px;background:#EEF0F3;color:var(--text);font:inherit;font-size:13px;max-width:100%}
+button.owner-chip{cursor:pointer} button.owner-chip:hover{background:#E2E6EC}
+.owner-chip strong{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.owner-chip span:last-child{white-space:nowrap}
+.owner-chip>span:last-child{color:var(--muted)}
+.owner-chip.none{background:none;color:var(--muted);padding-left:2px;text-decoration:underline;text-decoration-color:var(--hair);text-underline-offset:3px}
+.owners-strip{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 14px;font-size:14px;color:var(--muted)}
+.owners-strip.mine-too [data-my-machines]{color:var(--text)}
+.today-line{position:relative;height:24px;display:flex;align-items:center;margin:0 6px;z-index:2;outline-offset:2px;border-radius:6px;user-select:none;-webkit-user-select:none}
+.today-line.can{cursor:grab;touch-action:none}
+.today-line.dragging{z-index:6;cursor:grabbing}
+.today-line::before{content:'';position:absolute;left:4px;right:4px;top:50%;height:3px;margin-top:-1.5px;border-radius:2px;background:#D92D20}
+.today-line i{position:relative;width:15px;height:15px;border-radius:50%;background:#fff;border:4px solid #D92D20;box-sizing:border-box;flex-shrink:0}
+.today-line b{position:relative;margin-left:auto;background:#D92D20;color:#fff;font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;line-height:16px;white-space:nowrap}
+.today-line.old b{background:#fff;color:#B42318;box-shadow:inset 0 0 0 1.5px #D92D20}
+.today-line.unset::before{background:none;border-top:2px dashed #E3A49E;height:0;margin-top:-1px}
+.today-line.unset i{border-color:#E3A49E}
+.today-line.unset b{background:var(--surface);color:var(--muted);font-weight:500}
+@media (pointer:coarse){.today-line{height:36px}}
+.owners-dialog{max-width:760px}.owners-dialog h3{margin:0}.owners-dialog p{margin:0}
+.owners-scroll{overflow-x:auto}
+.owners-table{width:100%;border-collapse:collapse;font-size:14px}.owners-table th{text-align:left;font-size:12px;font-weight:600;color:var(--muted);padding:6px 8px}
+.owners-table td{padding:6px 8px;border-top:1px solid var(--hair);white-space:nowrap}.owners-table tr.on td{background:#EEF4FF}
+.owner-pick{display:inline-flex;align-items:center;gap:6px}
+.owner-pick select,.turn-add select{min-height:36px;border:1px solid #B9C1CC;border-radius:8px;padding:0 8px;background:var(--surface);color:var(--text);font:inherit;font-size:14px;max-width:150px}
+.owner-pick.swapped select{border-color:#B7791F;background:#FFF8E6}.swap-note{font-size:12px;color:var(--warn)}
+.turns{display:flex;flex-wrap:wrap;gap:8px}
+.turn-pill{display:inline-flex;align-items:center;gap:6px;min-height:36px;border:1px solid #D5DAE2;border-radius:8px;padding:0 4px 0 8px;background:var(--surface);font-size:14px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.turn-pill .icon-x{border:0;background:none;color:var(--muted);font-size:16px;width:28px;height:28px;border-radius:6px;cursor:pointer}.turn-pill .icon-x:hover{background:#EEF0F3;color:var(--text)}
+.turn-pill .grip{display:flex;color:var(--faint-2)}.turn-pill.held{border-color:var(--accent);box-shadow:0 4px 14px rgba(20,24,31,.18);cursor:grabbing}
+.tv-owner{font-size:24px;color:#B3BCC8;flex-shrink:0;margin-top:2px}.tv-owner strong{color:#F2F5F9;font-weight:600}
+.tv-today{position:relative;height:30px;display:flex;align-items:center;flex-shrink:0}.tv-today[hidden]{display:none}
+.tv-today::before{content:'';position:absolute;left:0;right:0;top:13px;height:4px;border-radius:2px;background:#E5483A}
+.tv-today i{position:relative;width:18px;height:18px;border-radius:50%;background:#14181F;border:5px solid #E5483A;box-sizing:border-box}
+.tv-today b{position:relative;margin-left:auto;background:#C9291C;color:#fff;font-size:20px;font-weight:600;border-radius:999px;padding:2px 14px;line-height:26px}
+.tv-more-line{display:block;font-size:22px;font-weight:600;color:#FF9A8F}
 </style>
 </head>
 <body>

@@ -95,6 +95,8 @@ for (const fx of fixtures) {
       assert.deepEqual((s.mrRequests || []).filter((x) => x.kind === 'prd').map((x) => ({ mr: x.mr, status: x.status, fields: x.fields, tasks: s.tasks.filter((t) => (x.taskIds || []).includes(t.id)).map((t) => ({ mr: t.mr, parts: t.parts, reason: t.reason, reasonOther: t.reasonOther ?? null })) })).sort((a, b) => (a.mr < b.mr ? -1 : 1)), fx.shown.production);
       assert.deepEqual(s.prdBatches.map((b) => ({ from: b.from, to: b.to, by: b.by })), fx.shown.prdBatches);
     } else assert.deepEqual(s.prdBatches, [], 'no production codes before 1.10');
+    assert.deepEqual(s.owners, fx.shown.owners || { turns: [], start: null, swaps: {} }, 'machine owners (from 1.12)');
+    assert.deepEqual(s.today, fx.shown.today || {}, 'Today lines (from 1.12)');
     assert.equal(await app.checkAdminPin('1234'), true, 'the old admin PIN still unlocks');
     // What the screens work out from each job doesn't trip on fields the old version never wrote.
     const est = estimateFn(s);

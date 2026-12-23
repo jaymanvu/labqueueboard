@@ -9,6 +9,7 @@ import { connectionBanner } from './banner.js';
 import { mrChip, liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
+import { ownersStrip } from './owners.js';
 import { mrTagsDialog, openMrTags } from './mrTags.js';
 import { tagPhotosDialog, openTagPhotos, tagPhotosBar } from './tagPhotos.js';
 import { repeatLabel } from '../core/repeat.js';
@@ -251,6 +252,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     ${unassigned.length === 1 ? '1 job is' : `${unassigned.length} jobs are`} waiting with nobody assigned.
     <button class="link-btn" data-see-unassigned @click=${() => { ui.teamView = 'board'; draw(); }}>See the whole board</button> and tap one to take it.` : nothing}</p>`;
   const myTasks = html`<h2 class="sr-only">My tasks${me_ ? html`<span class="my-name" data-my-name> — ${me_.label}</span>` : nothing}</h2>
+    ${ownersStrip(state, me, now)}
     ${!me ? html`<p class="empty" data-need-name>Choose who you are to see your tasks.</p>` : mine.length ? nothing : emptyMine}
     ${bySec.now.map((x) => nowCard(x, 'open', 'now'))}
     ${group('attention', 'Needs attention', bySec.attention, bySec.attention.map((x) => row(x, 'open', 'attention')))}

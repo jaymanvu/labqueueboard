@@ -24,6 +24,9 @@ export function buildSnapshot(state, now = new Date()) {
     ...(state.hoursDoc ? { hours: state.hoursDoc } : {}),
     // Machine down time (absent while none was ever entered).
     ...(state.downtimeDoc ? { downtime: state.downtimeDoc } : {}),
+    // Who has each machine, and the Today lines (1.12; absent until first set).
+    ...(state.ownersDoc ? { owners: state.ownersDoc } : {}),
+    ...(state.todayDoc ? { today: state.todayDoc } : {}),
     // MR tag print runs (absent while none was ever printed).
     ...(state.mrBatches && state.mrBatches.length ? { mrBatches: state.mrBatches } : {}),
     ...(state.prdBatches && state.prdBatches.length ? { prdBatches: state.prdBatches } : {}),
@@ -82,6 +85,11 @@ export function parseSnapshot(text) {
       if (!isObj(e) || typeof e.id !== 'string' || !SAFE.test(e.id) || !MACHINES.includes(e.machine) || typeof e.from !== 'string') return { error: 'A down time entry in the backup is invalid.' };
     }
   } else delete snap.downtime;
+  // Nor machine owners or Today lines (before 1.12).
+  for (const [key, what] of [['owners', 'machine owners'], ['today', 'Today lines']]) {
+    if (snap[key] === undefined || snap[key] === null) delete snap[key];
+    else if (!isObj(snap[key])) return { error: `The ${what} in the backup are invalid.` };
+  }
   // Older backups have no MR tag print runs.
   // (mrBatches: MR tags; prdBatches: production codes, 1.10.)
   for (const [key, what, a] of [['mrBatches', 'MR tag', 'An'], ['prdBatches', 'production code', 'A']]) {

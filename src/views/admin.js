@@ -42,6 +42,7 @@ import { cardDetail, historyDetail } from './cardDetail.js';
 import { searchBox } from './search.js';
 import { leaveCalendar, askBeforeLeaving } from './calendar.js';
 import { menuTrigger, menuList } from './menu.js';
+import { ownersDialog, openOwners } from './owners.js';
 import { mrTagsDialog, openMrTags } from './mrTags.js';
 import { tagPhotosDialog, openTagPhotos } from './tagPhotos.js';
 
@@ -84,6 +85,7 @@ function adminMenu(ctx) {
     ctx.backup ? 'sep' : null,
     { heading: 'Lab setup' },
     ...MENU_TABS.map(([k, label, icon]) => ({ label, icon: ico(icon), attr: 'data-tab', value: k, checked: ui.tab === k, onSelect: () => goTab(ctx, k) })),
+    { label: 'Machine owners…', icon: ico('users'), attr: 'data-open-owners', onSelect: () => { openOwners(ui); ctx.draw(); } },
     'sep',
     { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); ctx.draw(); } },
     { label: 'Print production QR codes…', icon: ico('file'), attr: 'data-open-prd-codes', onSelect: () => { openMrTags(ui, state, 'prd'); ctx.draw(); } },
@@ -129,6 +131,7 @@ export function adminView(ctx) {
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && ui.tab !== 'history' ? historyDetail(ctx) : nothing}
+    ${ui.owners ? ownersDialog(ctx) : nothing}
     ${ui.mrTags ? mrTagsDialog(ctx) : nothing}
     ${ui.tagPhotos ? tagPhotosDialog(ctx) : nothing}
   </div>`;

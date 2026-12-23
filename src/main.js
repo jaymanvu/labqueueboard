@@ -375,6 +375,7 @@ async function startBoard(probe) {
     if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
     // The Lab hours & down time drawer over the Calendar View (admin Calendar tab, or the team's Calendar).
     if (ui.cal && ui.cal.setup && !c && ((role === 'admin' && ui.tab === 'calendar') || (role === 'team' && ui.teamCal))) return close(() => closeLabSetup(ui));
+    if (ui.owners) return close(() => { ui.owners = null; });
     if (ui.mrTags) return close(() => { ui.mrTags = null; });
     if (ui.tagPhotos) return close(() => { ui.tagPhotos = null; });
     if (ui.add) return close(() => { putAddAway(ui, app.state.me.userId); });
@@ -538,7 +539,7 @@ async function startBoard(probe) {
   const focusKeeper = role === 'tv' ? null : createFocusKeeper(root);
   // Admin: drag cards to reorder them, to another machine (Board) or to another person (Task List).
   const dnd = role === 'admin' || role === 'team' ? installDragDrop(root, {
-    onDrop: ({ id, kind, from, to, beforeId, rect }) => {
+    onDrop: ({ id, kind, from, to, beforeId, lineSide, rect }) => {
       flip.hint(id, rect);
       if (kind === 'item' && ui.tl && ui.tl.byDue && from === to) { draw(); return; } // sorted by due date: order is fixed
       const target = kind === 'item' && to === 'open' ? null : to;
@@ -550,8 +551,8 @@ async function startBoard(probe) {
         ui.toast = note;
         setTimeout(() => { if (ui.toast === note) { ui.toast = null; draw(); } }, 8000);
       }
-      app.dropTask(id, { to: target, beforeId }).then(() => draw(), (e) => {
-        if (e && e.code === 'time-missing') { ui.moveTime = { id, machine: to, tpp: '', setup: '', beforeId }; draw(); return; }
+      app.dropTask(id, { to: target, beforeId, lineSide }).then(() => draw(), (e) => {
+        if (e && e.code === 'time-missing') { ui.moveTime = { id, machine: to, tpp: '', setup: '', beforeId, lineSide }; draw(); return; }
         ctx.run(Promise.reject(e));
       });
     },

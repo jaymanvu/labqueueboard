@@ -1,3 +1,5 @@
+import { mondayOf, ownersIn, linePlace } from '../core/week.js';
+import { lineWords } from './todayLine.js';
 import { html, nothing } from 'lit-html';
 import { MACHINES, STATUS_LABEL, TASK_LIST } from '../core/constants.js';
 import { fmtClock, fmtMinutes, fmtDay, fmtIsoDate } from '../core/format.js';
@@ -137,6 +139,7 @@ export function tvView(state, { now, timedOut }) {
   let count = 0;
   const late = []; // overdue machine jobs, named in the header: a column may hide them under "+N more"
   const lateNeeded = []; // jobs Late for their Needed by date, named the same way
+  const week = mondayOf(now);
   const cols = MACHINES.map((m) => {
     const q = orderQueue(live, m);
     const mins = queueMinutes(q, est, now, state.downtime, state.hours);
@@ -155,6 +158,10 @@ export function tvView(state, { now, timedOut }) {
     const unknown = Boolean(down && fm.unknown);
     // Planned down time still shows while the machine is down now (under the red line), so it isn't a surprise later.
     const soon = downSoon(state.downtime, m, now);
+    const owner = ownersIn(state.owners, state.people, week)[m].id;
+    const line = (state.today || {})[m];
+    const lineAt = line && waiting.length ? linePlace(line, waiting.map((t) => t.id)) : -1;
+    const lineEl = () => html`<div class="tv-today" data-today-line><i aria-hidden="true"></i><b>${lineWords(line, now)}</b></div>`;
     return html`<section class="tv-col ${down ? 'down' : ''}" data-col=${m} ?data-machine-down=${Boolean(down)}>
       <div class="tv-col-head">
         <h2>${m}</h2>
@@ -162,11 +169,13 @@ export function tvView(state, { now, timedOut }) {
           <div class="tv-count" data-counts>${queueCounts(q)}</div></div>` : nothing}
       </div>
       ${q.length ? html`<div class="tv-until ${fm.beyond && !unknown ? 'bad' : ''}" data-booked-until>${unknown ? `${hours(mins)} of work waiting for it` : keepClock(untilText(fm))}</div>` : nothing}
+      ${owner ? html`<div class="tv-owner" data-owner=${owner}><strong>${nameOf(state, owner)}</strong> this week</div>` : nothing}
       ${downLine(down, now, 'tv-down')}
       ${soon.map((e) => html`<div class="tv-planned" data-planned-down=${e.id}>${plannedText(e, now)}</div>`)}
       ${active.length ? active.map((t) => card(state, t, est, today, now, risks.get(t.id))) : down ? nothing : freeCard(state, waiting[0])}
       ${waiting.length ? html`<div class="tv-label">Up next</div>` : nothing}
-      ${waiting.map((t, i) => row(state, t, i, est, today, risks.get(t.id)))}
+      ${lineAt === 0 ? lineEl() : nothing}
+      ${waiting.map((t, i) => html`${row(state, t, i, est, today, risks.get(t.id))}${i + 1 === lineAt ? lineEl() : nothing}`)}
       <div class="tv-more" data-more hidden></div>
     </section>`;
   });
@@ -224,7 +233,9 @@ export function fitTvColumns(root) {
   for (const col of root.querySelectorAll('.tv-col')) {
     const rows = [...col.querySelectorAll('.tv-row')];
     const more = col.querySelector('[data-more]');
+    const line = col.querySelector('[data-today-line]');
     rows.forEach((r) => { r.hidden = false; });
+    if (line) line.hidden = false;
     col.classList.remove('tight');
     more.hidden = true;
     if (col.scrollHeight <= col.clientHeight) continue;
@@ -241,6 +252,8 @@ export function fitTvColumns(root) {
         if (col.scrollHeight <= col.clientHeight) break;
       }
       rows[i].hidden = true;
+      // The Today line goes with the job it is under; the note below says it is further down.
+      if (line && rows[i].nextElementSibling === line) { line.hidden = true; tags.line = true; }
       hidden += 1;
       mins += Number(rows[i].getAttribute('data-min')) || 0;
       const name = rows[i].getAttribute('data-name') || '';
@@ -269,6 +282,11 @@ function setMore(more, hidden, mins, tags) {
   flag(tags.today, 'due today', 'tv-more-today', 'data-more-today', 'today');
   flag(tags.late, 'late', 'tv-more-overdue', 'data-more-late', 'late');
   flag(tags.risk, 'at risk', 'tv-more-today', 'data-more-risk', 'risk');
+  if (tags.line) {
+    const s = doc.createElement('span');
+    s.className = 'tv-more-line'; s.setAttribute('data-more-line', ''); s.textContent = 'Today’s line is further down';
+    parts.push(s);
+  }
   more.replaceChildren(...parts);
 }
 
