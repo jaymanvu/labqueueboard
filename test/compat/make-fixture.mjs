@@ -81,6 +81,7 @@ const v112 = has(A, 'setTodayLine'); // 1.12: machine owners and the Today line
 const itemWords = (st) => [...st.tasks.map((t) => ({ id: t.id, x: t })), ...st.history.map((r) => ({ id: r.taskId, x: r }))].filter((e) => e.x.machine === 'Task List' && e.x.reason)
   .map(({ id, x }) => ({ id, reason: x.reason, reasonOther: x.reasonOther ?? null, links: Object.keys(x.linkedJobs || {}).filter((k) => x.linkedJobs[k]) })).sort((a, b) => (a.id < b.id ? -1 : 1));
 const v114 = has(A, 'saveBucket'); // 1.14: each person's own buckets and layout
+const v117 = has(A, 'setFolderReason'); // 1.17: job folders on M:, counted files
 const v116 = has(A, 'addOther'); // 1.16: Other tasks with MSC numbers
 const v113 = has(A, 'linkJob'); // 1.13: Task List reasons, links to machine jobs, job colors
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
@@ -215,6 +216,16 @@ if (v116) {
   await A.setStatus(o3, 'in_progress'); later(25); await A.setStatus(o3, 'done');
   await A.setStatus(o1, 'in_progress');
 }
+if (v117) {
+  // As a PC that reaches the drive leaves it: a folder for one task (3 STLs counted), one job waiting for the lead.
+  const { syncJobFolders } = await imp('src/app/jobFolders.js');
+  await A.saveJobFolders({ on: true });
+  await A.updateJob('2238', { cmmCount: '1 pdf + 1 xls' });
+  await A.setFolderReason(atosQ, 'Gate trial');
+  await syncJobFolders({ app: A, store: lead.store, drive: { sync: async (o) => (o.jobNumber === '1513' ? { state: 'none', options: [], make: [] }
+    : { state: 'ok', jobPath: `2026 Jobs 2261 -/${o.jobNumber} - Customer`, make: [], path: `2026 Jobs 2261 -/${o.jobNumber} - Customer/8 - Dimensionals/2. Development Dimensionals/20261202 - ${o.number} (${o.reason})`, reason: o.reason, renamed: false, files: { stl: { stl: 3 }, cmm: {} } }) } });
+  await lead.store.refresh();
+}
 if (v114) {
   await tab.app.saveBucket({ name: 'PPAP week', taskIds: [atosQ, tl1].filter((id) => (tab.app.state.tasks.find((x) => x.id === id) || {}).assignee === tab.app.state.me.userId), pin: true });
   await tab.app.saveBucket({ name: 'Audit prep' });
@@ -274,6 +285,7 @@ const shown = {
   ...(v112 ? { owners: s.owners, today: s.today } : {}),
   ...(v113 ? { itemReasons: s.itemReasons, colors: s.colors, items: itemWords(s) } : {}),
   ...(v114 ? { layouts: s.layouts } : {}),
+  ...(v117 ? { folders: { ...s.jobFolders, tasks: s.tasks.filter((x) => x.folder).map((x) => ({ id: x.id, mr: x.mr, path: x.folder.path, says: x.folderReason ?? null, counted: x.counted ?? null })), job: s.jobs.get('2238').folder, cmmCount: s.jobs.get('2238').cmmCount } } : {}),
   ...(v116 ? { others: s.tasks.filter((x) => x.other).map((x) => ({ id: x.id, title: x.title, mr: x.mr, min: x.estimateOverrideMin, jobNumber: x.jobNumber, machine: x.machine })), numbers: s.numbers } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };

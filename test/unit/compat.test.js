@@ -98,6 +98,10 @@ for (const fx of fixtures) {
     assert.deepEqual(s.owners, fx.shown.owners || { turns: [], start: null, swaps: {} }, 'machine owners (from 1.12)');
     assert.deepEqual(s.today, fx.shown.today || {}, 'Today lines (from 1.12)');
     assert.deepEqual(s.layouts, fx.shown.layouts || {}, 'personal layouts (from 1.14)');
+    if (fx.shown.folders) {
+      const job = s.jobs.get('2238');
+      assert.deepEqual({ ...s.jobFolders, tasks: s.tasks.filter((x) => x.folder).map((x) => ({ id: x.id, mr: x.mr, path: x.folder.path, says: x.folderReason ?? null, counted: x.counted ?? null })), job: job.folder, cmmCount: job.cmmCount }, fx.shown.folders, 'job folders (from 1.17)');
+    } else assert.deepEqual(s.jobFolders, { on: false, issues: [] }, 'job folders stay off until the lead turns them on');
     if (fx.shown.others) {
       assert.deepEqual(s.tasks.filter((x) => x.other).map((x) => ({ id: x.id, title: x.title, mr: x.mr, min: x.estimateOverrideMin, jobNumber: x.jobNumber, machine: x.machine })), fx.shown.others, 'Other tasks (from 1.16)');
       assert.deepEqual(s.numbers, fx.shown.numbers);

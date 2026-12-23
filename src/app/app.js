@@ -15,6 +15,7 @@ import { normalizeLayout, staleEntries, STANDARD_PREFS, GROUPS, SORTS, LAYOUT_CO
 import { missingColors, validColor } from '../core/jobColors.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
+import { countPatch } from './jobFolders.js';
 import { isOther, mscClashes, mscId, mscNumber, nextMsc } from '../core/other.js';
 import { SERIES, kindOfNumber, tagNumber, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
 import { CHECK_TYPES, autoProblems, fieldsOf, cleanReading, countText, isPrd, isoDate, requestDocId, taskFrom } from '../core/mrRequests.js';
@@ -125,6 +126,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
   watchDoc('settings/owners', (data) => ({ owners: normalizeOwners(data), ownersDoc: data || null }));
   watchDoc('settings/today', (data) => ({ today: normalizeToday(data), todayDoc: data || null }));
+  watchDoc('settings/jobFolders', (data) => ({ jobFolders: { on: Boolean(data && data.on), issues: (data && Array.isArray(data.issues) && data.issues) || [] } }));
   watchDoc('settings/numbers', (data) => ({ numbers: data || {} }));
   watchCol('mrBatches', (docs) => ({ mrBatches: normalizeBatches(docs) }));
   watchCol('prdBatches', (docs) => ({ prdBatches: normalizeBatches(docs) }));
@@ -332,6 +334,50 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // Remembered apart from the task, so a deleted task's number is never given out again.
       await saveSettingsDoc('settings/numbers', { msc: n });
       return id;
+    },
+    // ---- job folders on M: (1.17.0; src/app/jobFolders.js) ----
+    /** Turning them on or off is the lead's; the issues are written by whichever PC runs them. */
+    async saveJobFolders(patch) {
+      if ('on' in patch) adminOnly();
+      await saveSettingsDoc('settings/jobFolders', patch);
+    },
+    /** The next MSC number for tasks that came without one (the cards of one request share it). */
+    async giveNumber(ids, mr) {
+      for (const id of ids) await store.updateDoc(`tasks/${id}`, { mr });
+      await saveSettingsDoc('settings/numbers', { msc: mscNumber(mr) });
+    },
+    /** Which folder is this job's. found: the app found it by itself; otherwise the lead chose it. */
+    async setJobFolder(jobNumber, folder, { found = false } = {}) {
+      if (!found) adminOnly();
+      await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, { folder });
+      if (!found) await app.settleFolderIssue(jobNumber);
+    },
+    /** The lead agreed to add the usual dimensionals folders to an older job. */
+    async allowJobFolders(jobNumber) {
+      adminOnly();
+      const issue = state.jobFolders.issues.find((i) => i.jobNumber === jobNumber);
+      await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, { folderOk: true, ...(issue && issue.jobPath ? { folder: issue.jobPath } : {}) });
+      await app.settleFolderIssue(jobNumber);
+    },
+    async settleFolderIssue(jobNumber) {
+      const issues = state.jobFolders.issues.filter((i) => i.jobNumber !== jobNumber);
+      if (issues.length !== state.jobFolders.issues.length) await saveSettingsDoc('settings/jobFolders', { issues });
+    },
+    /** The words in the brackets of the task's folder; blank goes back to following its Reason. One folder, so every card of the request. */
+    async setFolderReason(id, text) {
+      requirePerson();
+      const t = task(id);
+      if (!canEditField('folderReason', t, { role, me: me.userId })) throw err('not-allowed');
+      const words = String(text || '').trim() || null;
+      for (const x of state.tasks) if (x.id === id || (t.mr && x.mr === t.mr && x.jobNumber === t.jobNumber)) await store.updateDoc(`tasks/${x.id}`, { folderReason: words });
+    },
+    /** Take the count from the folder again after it was set by hand. */
+    async countFromFolder(id) {
+      requirePerson();
+      const t = task(id);
+      if (!canSetProgress(t, { role, me: me.userId })) throw err('not-allowed');
+      const patch = countPatch(t, (t.counted && t.counted.units) || 0, { force: true });
+      if (patch) await store.updateDoc(`tasks/${id}`, patch);
     },
     /** Give a new number to a task that took the same one as another PC's at the same moment. Returns how many. */
     async fixMscClashes() {
@@ -1026,7 +1072,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         if (!Number.isInteger(out.parts) || out.parts <= 0) throw err('bad-parts');
         if (out.parts === t.parts) delete out.parts;
         // Fewer parts than are already recorded done: the done count comes down with it.
-        else if ((t.partsDone || 0) > out.parts) out.partsDone = out.parts;
+        else if ((t.partsDone || 0) > out.parts) {
+          if (t.counted && t.counted.n === t.partsDone) out.counted = { n: out.parts }; // still the folder's count
+          out.partsDone = out.parts;
+        }
       }
       if ('reason' in out) {
         out.reason = String(out.reason || '').trim();

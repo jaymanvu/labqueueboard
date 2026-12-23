@@ -12,7 +12,7 @@ import { mkdirSync, rmSync, symlinkSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { build } from 'esbuild';
+import { bundleFake } from '../fakes/bundle.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const require = createRequire(path.join(root, 'package.json'));
@@ -23,7 +23,7 @@ if (!fixture || !revs.length) { console.error('usage: old-apps.mjs <fixture vers
 // The current fake window.lab (it can load any fixture with ?fixture=); older pages use a subset of it.
 const fake = path.join(root, 'test/out/fake-old-apps.js');
 mkdirSync(path.dirname(fake), { recursive: true });
-await build({ entryPoints: [path.join(root, 'test/fakes/fakeLab.entry.js')], bundle: true, format: 'iife', outfile: fake, logLevel: 'silent' });
+await bundleFake(fake);
 
 const browser = await chromium.launch();
 let failed = 0;

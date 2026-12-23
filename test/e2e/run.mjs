@@ -1,6 +1,6 @@
 // End-to-end checks: dist/index.html in headless Chromium with a fake window.claude.
 import { createRequire } from 'node:module';
-import { build } from 'esbuild';
+import { bundleFake } from '../fakes/bundle.mjs';
 import { mkdirSync } from 'node:fs';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -12,11 +12,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 const out = path.join(root, 'test/out');
 mkdirSync(out, { recursive: true });
 const fakePath = path.join(out, 'fake.js');
-await build({ entryPoints: [path.join(root, 'test/fakes/fakeLab.entry.js')], bundle: true, format: 'iife', outfile: fakePath, logLevel: 'silent' });
+await bundleFake(fakePath);
 const pageUrl = pathToFileURL(path.join(root, 'dist/index.html')).href;
 
 const only = process.argv.slice(2);
-const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors', 'cards', 'setup', 'dnd', 'panel', 'calendar', 'jobs', 'features', 'search', 'links', 'notify', 'stats', 'review-n1', 'review-n2', 'review-n3', 'review-n4', 'redesign2', 'clarity-c1', 'clarity-c2', 'mrtags', 'tagphotos', 'compat', 'ux1', 'ux2', 'unassigned', 'setups', 'dialogs', 'zoom', 'phone', 'week', 'itemlinks', 'personal', 'updates', 'other'].filter((s) => !only.length || only.includes(s));
+const specs = ['tv', 'admin-board', 'admin-tabs', 'team', 'backup', 'minors', 'cards', 'setup', 'dnd', 'panel', 'calendar', 'jobs', 'features', 'search', 'links', 'notify', 'stats', 'review-n1', 'review-n2', 'review-n3', 'review-n4', 'redesign2', 'clarity-c1', 'clarity-c2', 'mrtags', 'tagphotos', 'compat', 'ux1', 'ux2', 'unassigned', 'setups', 'dialogs', 'zoom', 'phone', 'week', 'itemlinks', 'personal', 'updates', 'other', 'jobfolders'].filter((s) => !only.length || only.includes(s));
 const browser = await chromium.launch();
 let failed = 0;
 for (const name of specs) {

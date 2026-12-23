@@ -13,6 +13,9 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.17.0: job folders.** Every machine task has its folder on M:, made in the right place of its job, and parts done are counted
+from the files in it. The app can list, create and rename there, never delete (see Job folders on M:).
+
 **1.16.0: "Other" tasks.** Add task's Parts / Other switch: machine work that isn't a parts job has a title and a typed time, an
 optional job number, and a number from the MSC series, given automatically. `src/core/other.js`; `app.addOther`.
 - *Data:* a normal task with `other: true`, `title`, `mr: 'MSC-…'` and its time in `estimateOverrideMin`; `settings/numbers`
@@ -454,6 +457,34 @@ lab sticks a small QR code on that tag.
   checkType ('FO' | 'IP' | 'LO')}`. The API allows at most 16 fields that can be null in one answer format, so the
   production fields use '' for a blank (a unit test counts them).
 
+## Job folders on M:
+
+Every machine task gets a folder in its job on `M:\Engineering`, and its files are counted from there (1.17.0). **What the
+app may do on that drive: list what is in folders, create folders, and rename the brackets of a task's own folder. It must
+never delete, move or overwrite anything there.** All of it is in `src/node/jobFolders.js`, which imports only `readdir`, `mkdir`
+and `rename`; a unit test fails if that changes. The page can only ask for one request's round, a path under the root is
+checked in the main process, and a rename is refused when the new name exists.
+
+- **Turning it on:** the lead gets a line at the top (or **Job folders…** in the "<name> ▾" menu) that lists every folder it
+  would make first. Off: nothing on the drive is touched. Turning it off leaves the folders.
+- **Finding the job:** inside the year folders (a year and the word "Jobs"; loose folders such as "2238 Vari-Roll" don't count),
+  the folder that starts with the job number. None or several: the lead chooses it once and the job keeps it (`jobs/{n}.folder`).
+- **Where:** MR and MSC numbers go in `8 - Dimensionals\2. Development Dimensionals`, PRD numbers in `1. In-process Measurements`.
+  When a job lacks these, the lead sees what would be made and agrees first (`jobs/{n}.folderOk`).
+- **Name:** `20261223 - MR-000001 (Analysis)`: the day the task was created, its number, and the Folder Reason. It is found again
+  by its number, whatever else is in the name. A task without a number gets the next MSC number; Add task has a box for a tag's.
+- **Folder Reason** (on the card) starts as the task's reason. Changing it renames the brackets; renaming the folder in Explorer
+  changes the field. Characters Windows refuses become "-".
+- **Inside:** `Counted STLs` (Atos) or `Counted CMM`; a request on both gets both. Unassigned waits for its machine.
+- **Counting:** one STL is one part. On the CMM the Job library says what one measurement is ("1 pdf + 1 xls + 1 igs"; blank = one
+  .xls, and .xlsx counts as one); whole sets are counted. Files in folders inside count too. With setups each one makes its own
+  files, so a setup is done when there is a file for every part. The count fills in parts done; it never completes a task. A
+  number set by hand stays until **Use the folder's count** is pressed (`counted: {n, units}`: the number is the folder's
+  own while `partsDone` still equals `n`).
+- **Who does it:** any admin or team PC that reaches the drive, one at a time (`locks/job-folders`), every minute and within
+  seconds of a new task. Personal Task List items and job 0000 get no folder.
+- `LQB_JOBS_FOLDER` (or `jobsFolder` in the PC's settings) points it at another folder, for tests.
+
 ## Photos from a phone
 
 **Tag photos → Use a phone…** on the lab lead's PC (any admin PC) turns on a small web page that this PC serves on the
@@ -797,7 +828,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0, 1.13.0 (job colors, item links and reasons) for 1.0.0–1.12.0, 1.14.0 (personal layouts) for 1.0.0–1.13.0. 1.15.0 adds nothing to the data. 1.16.0 (Other tasks) passed it for 1.0.0–1.15.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0, 1.13.0 (job colors, item links and reasons) for 1.0.0–1.12.0, 1.14.0 (personal layouts) for 1.0.0–1.13.0. 1.15.0 adds nothing to the data. 1.16.0 (Other tasks) passed it for 1.0.0–1.15.0, 1.17.0 (job folders) for 1.0.0–1.16.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

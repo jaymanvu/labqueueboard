@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { createNodeFs } from '../src/node/nodeFs.js';
 import { mirrorLatestBackup, listLocalBackups, readLocalBackup } from '../src/node/mirror.js';
 import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
+import { createJobFolders, DEFAULT_JOBS_FOLDER } from '../src/node/jobFolders.js';
 import { createUpdater, afterStart, DEFAULT_UPDATE_FOLDER, RELEASE_API } from '../src/node/updater.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { readTag, testKey, TAG_MODEL } from '../src/node/tagReader.js';
@@ -370,6 +371,28 @@ async function startUpdates() {
   setInterval(() => { updater.check({ github: true }); }, GITHUB_EVERY_MS + Math.random() * 1800000);
   setInterval(() => { installWhenIdle().catch(() => {}); }, Math.min(60000, IDLE_S * 1000));
 }
+// ---- job folders on M: (src/node/jobFolders.js) ----
+const jobsOn = () => Boolean(process.env.LQB_JOBS_FOLDER) || (process.platform === 'win32' && app.isPackaged);
+let jobFolders = null;
+const jobsDrive = () => (jobFolders ||= createJobFolders({ root: process.env.LQB_JOBS_FOLDER || config.jobsFolder || DEFAULT_JOBS_FOLDER }));
+ipcMain.handle('jobs:status', async () => (jobsOn() ? { on: true, root: jobsDrive().root, reachable: await jobsDrive().reachable() } : { on: false, root: DEFAULT_JOBS_FOLDER, reachable: false }));
+ipcMain.handle('jobs:sync', async (e, req) => {
+  if (!fromWin(e) || !jobsOn()) return { ok: false, code: 'not-allowed' };
+  try { return { ok: true, value: await jobsDrive().sync(req || {}) }; } catch (x) { return { ok: false, code: x.code || 'error', message: String(x.message) }; }
+});
+ipcMain.handle('jobs:pick', async (e) => {
+  if (!fromWin(e) || !jobsOn()) return { ok: false, code: 'not-allowed' };
+  const drive = jobsDrive();
+  drive.forget();
+  const r = await dialog.showOpenDialog(win, { title: 'Choose the job’s folder', defaultPath: drive.root, properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return { ok: true, value: null };
+  const rel = path.relative(drive.root, r.filePaths[0]).split(path.sep).join('/');
+  return rel && !path.isAbsolute(rel) && drive.full(rel) ? { ok: true, value: rel } : { ok: false, code: 'outside' };
+});
+ipcMain.handle('jobs:open', async (e, rel) => {
+  const p = fromWin(e) && jobsOn() ? jobsDrive().full(rel) : null;
+  return p ? linkAction('open', p, linkOs) : { ok: false, code: 'not-allowed' };
+});
 const fromWin = (e) => Boolean(win) && e.sender === win.webContents;
 ipcMain.handle('update:status', () => updateStatus());
 ipcMain.handle('update:check', async (e) => { if (fromWin(e) && updater) await updater.check({ github: true }); return updateStatus(); });

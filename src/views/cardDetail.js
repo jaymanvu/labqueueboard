@@ -17,6 +17,8 @@ import { canEditLinks } from '../core/links.js';
 import { filesSection } from './links.js';
 import { savedSelect } from './select.js';
 import { workWords } from './shared.js';
+import { folderReasonOf } from '../app/jobFolders.js';
+import { folderRow } from './jobFolders.js';
 import { isOther } from '../core/other.js';
 import { panelNotice, requestSiblings, cardPlace } from './shared.js';
 import { menuTrigger, menuList } from './menu.js';
@@ -203,6 +205,7 @@ export function cardDetail(ctx) {
   const isUnsaved = () => Boolean((drafts[dkey] || '').trim()) || (c.editing && (c.draft || '') !== (t.description || ''))
     || (c.editComment && c.editComment.text !== (comments.find((x) => x.id === c.editComment.id) || {}).text) || (c.renaming && (c.titleDraft || '') !== (t.title || ''))
     || Boolean(c.reasonEdit && c.reasonEdit.text.trim() && c.reasonEdit.text.trim() !== (t.reasonOther || ''))
+    || Boolean(c.folderEdit && c.folderEdit.text.trim() !== (t.folderReason ?? folderReasonOf(t)))
     || Boolean(c.linkAdd && ((c.linkAdd.path || '').trim() || (c.linkAdd.label || '').trim()));
   const backdrop = (e) => {
     if (!outsideClick(e)) return;
@@ -577,7 +580,7 @@ export function cardDetail(ctx) {
         ${deleteConfirm}
         ${statusBlock()}
         <div class="block"><dl class="facts dl">
-          ${statusRow}${assignRow}${machineRow}${jobRow}${reasonRow}${hideEmpty && !c.workEdit ? nothing : workRow}${hideEmpty && !refs.length && !c.linkPick ? nothing : linkRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${mrRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${hideEmpty && !isItem && !t.urgent ? nothing : urgentRow}${repeatRow}${completedRow}
+          ${statusRow}${assignRow}${machineRow}${jobRow}${reasonRow}${isItem ? nothing : folderRow(ctx, t, c, { can, done: done.done })}${hideEmpty && !c.workEdit ? nothing : workRow}${hideEmpty && !refs.length && !c.linkPick ? nothing : linkRow}${hideEmpty && !t.neededBy ? nothing : neededRow}${hideEmpty && !t.requestedBy ? nothing : requestedRow}${mrRow}${hideEmpty && !t.dueDate ? nothing : dueRow}${hideEmpty && !isItem && !t.urgent ? nothing : urgentRow}${repeatRow}${completedRow}
           ${hidden.length ? html`<dt></dt><dd><button class="link-btn more-fields" data-more-fields @click=${() => { c.moreFields = true; draw(); }}>${ico('plus', 14)} More: ${hidden.join(', ')}</button></dd>` : nothing}
         </dl></div>
 
@@ -608,7 +611,7 @@ export function historyDetail(ctx) {
           <div class="acts"><button class="ib" aria-label="Close" title="Close (Esc)" @click=${close}>${ico('x', 18)}</button></div></div>
         <h2 id="history-title" tabindex="-1" data-autofocus>${titleView(state, r)}</h2></div>
       <div class="dbody">
-      <div class="block"><dl class="facts dl"><dt>Queue</dt><dd><div class="dd">${r.machine}</div></dd>${r.mr ? html`<dt>${r.mr.startsWith('MSC-') ? 'Number' : 'Tag'}</dt><dd><div class="dd" data-history-mr>${r.mr}</div></dd>` : nothing}${reasonText(r) && !r.other ? html`<dt>Reason</dt><dd><div class="dd" data-history-reason>${reasonText(r)}</div></dd>` : nothing}
+      <div class="block"><dl class="facts dl"><dt>Queue</dt><dd><div class="dd">${r.machine}</div></dd>${r.mr ? html`<dt>${r.mr.startsWith('MSC-') ? 'Number' : 'Tag'}</dt><dd><div class="dd" data-history-mr>${r.mr}</div></dd>` : nothing}${r.folder && ctx.jobFolders ? html`<dt>Folder</dt><dd><div class="dd wrap"><button class="link-btn" data-open-folder @click=${() => ctx.jobFolders.drive.open(r.folder)}>${r.folder.split('/').pop()}</button></div></dd>` : nothing}${reasonText(r) && !r.other ? html`<dt>Reason</dt><dd><div class="dd" data-history-reason>${reasonText(r)}</div></dd>` : nothing}
         ${refs.length ? html`<dt>${r.machine === TASK_LIST ? 'Machine jobs' : 'Task List'}</dt><dd data-links-row><div class="links-row">${linkedList(ctx, refs)}</div></dd>` : nothing}<dt>Assigned</dt><dd><div class="dd">${shortDate(r.createdAt)}</div></dd><dt>Due</dt><dd><div class="dd">${r.dueDate ? shortDate(r.dueDate) : '—'}</div></dd>
         <dt>Completed</dt><dd><div class="dd wrap" data-history-done-by>${stamp(r.finishedAt)} · ${r.assignee ? doneByText(state, r, r.doneBy) : `done by ${nameOf(state, r.doneBy)}`}</div></dd></dl></div>
       <section class="block detail-block"><div class="bh"><h3>Description</h3></div><p class="desc">${r.description || html`<span class="muted">No description.</span>`}</p></section>

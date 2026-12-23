@@ -125,6 +125,7 @@ await step('file links: the main process refuses web addresses and relative path
 
 // The separate TV window, for a TV plugged into a machine's PC: opened from This PC, read-only, closed by hand,
 // and reopened where it was when the app starts again.
+let aUserData = null;
 let bUserData = null;
 await step('TV window: This PC opens a second, read-only window with the TV board; closing it by hand keeps it closed', async () => {
   bUserData = await b.app.evaluate(({ app }) => app.getPath('userData'));
@@ -157,7 +158,7 @@ await step('TV window: This PC opens a second, read-only window with the TV boar
 });
 
 await step('Tag photos: the key stays in the main process; the bridge reads a photo; a bad key gets plain words from the real SDK', async () => {
-  const aUserData = await a.app.evaluate(({ app }) => app.getPath('userData'));
+  aUserData = await a.app.evaluate(({ app }) => app.getPath('userData'));
   const st = await a.win.evaluate(() => window.lab.claude.status());
   assert.equal(st.hasKey, false);
   assert.equal(st.model, 'claude-opus-5-6');
@@ -284,6 +285,44 @@ await step('Auto-update: finds a newer version in the update folder, installs it
   await new Promise((r) => setTimeout(r, 800));
   assert.equal((await ran(2)).length, 2);
   assert.deepEqual(readdirSync(folder).sort(), [name, `${name}.json`, 'ran.txt'], 'nothing else is deleted, nothing left behind in the update folder');
+});
+
+await step('Job folders: real folders are made after the lead turns them on, files are counted, and nothing goes away', async () => {
+  const drive = mkdtempSync(path.join(tmpdir(), 'lqb-eng-'));
+  const job = path.join(drive, '2026 Jobs 2261 -', '2265 - Poly Nova - FLVV Seal Carrier');
+  const dev = path.join(job, '8 - Dimensionals', '2. Development Dimensionals');
+  mkdirSync(dev, { recursive: true });
+  mkdirSync(path.join(drive, '2238 Vari-Roll'));
+  writeFileSync(path.join(dev, 'keep me.txt'), 'x');
+  const app = await electron.launch({ executablePath: electronPath, cwd: root, args: ['--no-sandbox', root], env: { ...process.env, LQB_TEST_FOLDER: shared, LQB_USER_DATA: aUserData, LQB_PHONE_PORT: '0', LQB_JOBS_FOLDER: drive } });
+  const win = await app.firstWindow();
+  await win.waitForSelector('[data-ready]');
+  await win.fill('input[name="pin"]', '2468');
+  await win.click('[data-pin-submit]');
+  await win.click('[data-folders-review]');
+  await win.click('[data-folders-turn-on]:not([disabled])');
+  await win.waitForSelector('[data-folders-on]');
+  await win.click('[data-close-folders]');
+  await win.click('[data-tab="board"]');
+  await win.click('[data-add]');
+  await win.click('[data-add-kind="other"]');
+  await win.fill('[data-dialog="add"] input[name="title"]', 'Analysis');
+  await win.fill('[data-dialog="add"] input[name="time"]', '20');
+  await win.click('[data-dialog="add"] [data-pick-machine="Atos Q"]');
+  await win.fill('[data-dialog="add"] input[name="job"]', '2265');
+  await win.fill('[data-dialog="add"] input[name="partName"]', 'Seal Carrier');
+  await win.click('[data-submit]');
+  let made = null;
+  for (let i = 0; i < 150 && !made; i += 1) { made = readdirSync(dev).find((n) => /^\d{8} - MSC-\d{6} \(Analysis\)$/.test(n)) || null; await new Promise((r) => setTimeout(r, 100)); }
+  assert.ok(made, readdirSync(dev).join());
+  for (let i = 0; i < 30 && !existsSync(path.join(dev, made, 'Counted STLs')); i += 1) await new Promise((r) => setTimeout(r, 100));
+  assert.deepEqual(readdirSync(path.join(dev, made)), ['Counted STLs']);
+  // The page can't reach outside the drive's folder, or do anything but these four things.
+  assert.deepEqual(await win.evaluate(() => Object.keys(window.lab.jobs).sort()), ['open', 'pick', 'status', 'sync']);
+  assert.equal((await win.evaluate(() => window.lab.jobs.open('../../etc'))).ok, false);
+  await app.close();
+  assert.equal(readFileSync(path.join(dev, 'keep me.txt'), 'utf8'), 'x');
+  assert.deepEqual([readdirSync(drive).sort(), readdirSync(path.join(drive, '2238 Vari-Roll'))], [['2026 Jobs 2261 -', '2238 Vari-Roll'].sort(), []]);
 });
 console.log(failed ? `# fail ${failed}` : '# all electron checks passed');
 process.exit(failed ? 1 : 0);
