@@ -31,6 +31,7 @@ import { createFlip } from './views/flip.js';
 import { installMenus, closeMenu } from './views/menu.js';
 import { createFocusKeeper } from './views/focus.js';
 import { installDragDrop } from './views/dnd.js';
+import { dropMine } from './views/mySpace.js';
 import { folderScreen, waitingScreen, roleScreen, whoScreen, pinScreen, pcPanel, tvExitScreen } from './views/setup.js';
 
 const LOADING_LIMIT_MS = 10000;
@@ -260,7 +261,7 @@ async function startBoard(probe) {
       putAway = null;
       ui.placed = {}; // finished cards move down to "Done today" now (a natural break, not under a finger)
       if (toSave) { draw(); return; }
-      ui.finMine = null;
+      ui.finMine = null; ui.customize = false; ui.bucketForm = null;
       ui.teamView = 'mine'; // back to My tasks for the person who just picked their name
       draw(); window.scrollTo(0, 0);
     },
@@ -308,7 +309,7 @@ async function startBoard(probe) {
     const open = Boolean(ui.card || ui.addItem || (role === 'team' && ui.add));
     putAway = open ? { who: before, card: ui.card, addItem: ui.addItem, add: role === 'team' ? ui.add : null } : null;
     if (role === 'team') ui.add = null;
-    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {}; ui.menu = null; ui.teamView = 'mine'; ui.finMine = null;
+    ui.card = null; ui.addItem = null; ui.confirmComplete = null; ui.who = false; ui.placed = {}; ui.menu = null; ui.teamView = 'mine'; ui.finMine = null; ui.customize = false; ui.bucketForm = null; ui.bucketGone = null;
     if (ui.teamCal) { leaveCalendar(ui); ui.teamCal = false; }
     ui.toast = open ? 'No one used this PC for 10 minutes, so the name was cleared and what was open was closed. Choose who you are to carry on.' : null;
     window.scrollTo(0, 0);
@@ -376,6 +377,8 @@ async function startBoard(probe) {
     if (ui.jobEdit) return close(() => { ui.jobEdit = null; });
     // The Lab hours & down time drawer over the Calendar View (admin Calendar tab, or the team's Calendar).
     if (ui.cal && ui.cal.setup && !c && ((role === 'admin' && ui.tab === 'calendar') || (role === 'team' && ui.teamCal))) return close(() => closeLabSetup(ui));
+    if (ui.bucketForm) return close(() => { ui.bucketForm = null; });
+    if (ui.customize) return close(() => { ui.customize = false; });
     if (ui.owners) return close(() => { ui.owners = null; });
     if (ui.mrTags) return close(() => { ui.mrTags = null; });
     if (ui.tagPhotos) return close(() => { ui.tagPhotos = null; });
@@ -541,6 +544,7 @@ async function startBoard(probe) {
   // Admin: drag cards to reorder them, to another machine (Board) or to another person (Task List).
   const dnd = role === 'admin' || role === 'team' ? installDragDrop(root, {
     onDrop: ({ id, kind, from, to, beforeId, lineSide, rect }) => {
+      if (kind === 'my') { dropMine({ app, ui }, { id, from, to, beforeId }).then(() => draw(), (e) => ctx.run(Promise.reject(e))); return; }
       flip.hint(id, rect);
       if (kind === 'item' && ui.tl && ui.tl.byDue && from === to) { draw(); return; } // sorted by due date: order is fixed
       const target = kind === 'item' && to === 'open' ? null : to;

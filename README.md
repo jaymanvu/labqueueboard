@@ -13,6 +13,15 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.14.0: my own buckets and layout.** In **My tasks** (technicians) and **Task List → My list** (the lead) each person can
+make their own buckets, name and color them, and drag tasks in. Every task stays in the main bucket too, with a small bucket
+label. Buckets can be moved, or pinned in place; removing one never removes a task. **Customize** sets grouping, sorting,
+what a row shows, row size, a color, and **My day** (picked by hand, empty again the next day). It follows the person to
+every PC and only changes their own page: the board, the shared Task List, the TV and the team preview stay standard.
+- *Data:* `layouts/<person>`: `group`, `sort`, `show`, `compact`, `myDay`, `color`, `hand` (own order), `day` (task → date),
+  `buckets` (id → `name`, `color`, `pin`), `order`, `tasks` (task → bucket). All optional; the rules are in
+  `src/core/layout.js`, the page in `src/views/mySpace.js`. A save clears entries for tasks that are gone.
+
 **1.13.0: job colors, links, reasons, finished items.** Every job number has its own color, shown as a tag in front of
 titles (not on Calendar bars; 0000 has none). A Task List item can be linked to machine jobs, open or finished, and opened
 from either side; finishing one doesn't finish the other. Machine jobs have a **Reason** row on their card, and the Task List
@@ -768,7 +777,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0, and 1.13.0 (job colors, item links and reasons) for 1.0.0–1.12.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0, 1.13.0 (job colors, item links and reasons) for 1.0.0–1.12.0, and 1.14.0 (personal layouts) for 1.0.0–1.13.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

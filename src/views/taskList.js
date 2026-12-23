@@ -11,6 +11,7 @@ import { repeatLabel } from '../core/repeat.js';
 import { closeIcon, ico } from './icons.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
 import { linkPicker, linkedList, refOf, jobsOf, refLink, focusPicker } from './itemLinks.js';
+import { mySpace, spaceDialogs, customizeButton } from './mySpace.js';
 import { newFinishedFilter, finishedItems, finishedFilters, finishedTable, periodLabel } from './finished.js';
 import { oneFlag, completeWithUndo, undoNote } from './board.js';
 
@@ -281,8 +282,16 @@ export function taskListView(ctx) {
   const order = (list) => (v.byDue
     ? [...list].sort((a, b) => (a.dueDate || '9999') .localeCompare(b.dueDate || '9999'))
     : orderQueue(list, TASK_LIST));
-  const sw = html`<div class="seg two tl-switch" role="group" aria-label="Show">${[['todo', 'To do'], ['finished', 'Finished']].map(([k, label]) => html`<button data-tl-view=${k} aria-pressed=${(v.view === 'finished') === (k === 'finished') ? 'true' : 'false'}
+  const sw = html`<div class="seg two tl-switch" role="group" aria-label="Show">${[['todo', 'To do'], ...(state.me.userId ? [['mine', 'My list']] : []), ['finished', 'Finished']].map(([k, label]) => html`<button data-tl-view=${k} aria-pressed=${(v.view || 'todo') === k ? 'true' : 'false'}
       @click=${() => { v.view = k; draw(); }}>${label}</button>`)}</div>`;
+  // The lead's own space (1.14.0): their buckets and layout. The shared Task List below stays standard for everyone.
+  if (v.view === 'mine' && state.me.userId) {
+    const space = mySpace(ctx, { me: state.me.userId, finishedButton: false });
+    return html`${undoNote(ctx)}<section class="screen tl-page my-list" data-task-list="mine">
+      <div class="screen-head"><div><h2>My list</h2><p class="screen-sub">${space.nOpen} to do · machine jobs and Task List items given to you</p></div>${sw}
+        <div class="filter-bar">${customizeButton(ctx)}</div></div>
+      ${space.view}${spaceDialogs(ctx)}</section>`;
+  }
   if (v.view === 'finished') {
     const f = (v.fin ||= newFinishedFilter());
     const rows = finishedItems(state, f);

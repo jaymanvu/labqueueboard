@@ -1528,6 +1528,53 @@ button.owner-chip{cursor:pointer} button.owner-chip:hover{background:#E2E6EC}
 .dl dt:has(+ dd [data-link-picker]){align-self:start;padding-top:14px}
 .link-picker .controls input{border:1px solid var(--line-2);border-radius:8px;padding:0 10px;font:inherit;font-size:14px;background:var(--surface);color:var(--text)}
 [data-my-finished] .filter-bar{margin-bottom:14px}
+/* 1.14.0: each person's own space: buckets, My day, their own grouping and row choices */
+@media (max-width:560px){.team-adds [data-customize]{font-size:0;gap:0;padding:0 13px}}
+.my-split{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start}
+@media (min-width:1080px){.my-split{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}}
+.my-main,.my-buckets{display:flex;flex-direction:column;gap:14px;min-width:0}
+.space-h{font-size:15px;margin:0}.space-h span{font-family:Inter,system-ui,sans-serif;font-weight:400;font-size:13px;color:var(--faint-2);margin-left:6px}
+.space-foot{display:flex;gap:10px;flex-wrap:wrap}.space-foot .fin-open{margin:0}
+.group:has(.menu){overflow:visible}.trow.menu-open,.brow.menu-open{z-index:25}
+.trow.draggable,.brow.draggable{cursor:grab}
+.my-rows > .trow:first-child{border-top-color:var(--hair)}
+.trow .menu-host,.brow .menu-host,.bucket-acts .menu-host{margin:0}
+.bchip{display:inline-flex;align-items:center;gap:5px;margin-left:8px;border:1px solid var(--line-2);border-radius:999px;padding:0 8px;font-size:12px;line-height:18px;font-weight:500;color:var(--muted);flex:0 1 auto;min-width:0;max-width:130px}.bchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bchip i{width:8px;height:8px;border-radius:3px;flex:none}
+.tc-menu{margin-left:auto;position:relative;z-index:2}.tc-menu:empty{display:none}.tc-menu .go{margin:-10px -8px -10px 0}.tcard.menu-open{position:relative;z-index:26;overflow:visible}
+.bdot{display:inline-block;width:12px;height:12px;border-radius:4px;flex:none}.bdot.none{border:1.5px solid var(--line-2);box-sizing:border-box}
+.bucket{background:var(--surface);border:1px solid var(--hair);border-radius:14px;min-width:0;position:relative}
+.bucket:has(.menu){z-index:26}
+.bucket.held{box-shadow:0 14px 34px rgba(20,24,31,.2);z-index:5}
+.bucket-h{display:flex;align-items:center;gap:9px;padding:4px 6px 4px 14px;min-height:52px}
+.bucket-h h4{margin:0;font-size:15px;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bucket-h .count{color:var(--faint-2);font-size:13px}
+.bucket-acts{margin-left:auto;display:flex;align-items:center;flex:none}.bucket-acts .go{width:40px;height:40px}
+.bucket-acts .pin.on{background:var(--accent-soft,#E4ECFB);color:var(--accent)}
+.bgrip{cursor:grab;touch-action:none}
+.brow{position:relative;display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 6px 6px 14px;border-top:1px solid var(--hair);background:var(--surface);min-width:0}
+.brow:last-child{border-radius:0 0 14px 14px}
+.brow .rmain{flex:1;min-width:0}.brow .title{font-size:14px;font-weight:600;min-width:0}
+.brow .card-open{font-weight:600;display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.brow .card-open::after{content:"";position:absolute;inset:0}
+.brow .where{font-size:12.5px;color:var(--faint-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.brow .where .status-note{font-size:12.5px;color:var(--faint-2)}
+.brow .tick{position:relative;z-index:1;flex:none}.brow .tick-gap{width:22px;display:inline-flex;justify-content:center;flex:none}
+.brow .rside{gap:4px}.brow .go{width:40px;height:40px}
+.bucket-empty{margin:4px 12px 12px;padding:14px;border:1.5px dashed var(--line-2);border-radius:10px;text-align:center;color:var(--faint-2);font-size:13px}
+.new-bucket.wide{min-height:48px;border:1.5px dashed var(--line-2);border-radius:14px;background:none;font:inherit;font-weight:600;color:var(--muted);display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}.new-bucket.wide:hover{background:var(--surface);color:var(--text)}
+.my-day{border-left:5px solid var(--mine,var(--accent))}.day-empty{margin:0;padding:6px 18px 16px!important;color:var(--faint-2);font-size:14px}
+.tinted .gh h3,.tinted .space-h{color:var(--mine)}.tinted .space-h span{color:var(--faint-2)}
+.job-head{font-family:'Space Grotesk',Inter,sans-serif;font-size:15px;letter-spacing:0;text-transform:none;color:var(--text)}
+.compact-rows .trow{min-height:50px;padding-top:0;padding-bottom:0}.compact-rows .trow .title{font-size:15px}.compact-rows .complete-row{padding:0;width:48px;border-color:transparent}.compact-rows .cr-words{display:none}
+.compact-rows .brow{min-height:46px;padding-top:2px;padding-bottom:2px}.compact-rows .tcard{padding-top:10px;padding-bottom:12px}
+.my-split .complete-row{padding:0;width:48px}.my-split .cr-words{display:none}
+.lay-dialog{width:640px;max-width:94vw}.lay-dialog .check{display:inline-flex;align-items:center;gap:8px;min-height:36px;font-size:14px;font-weight:500}
+.lay-grid{display:grid;grid-template-columns:120px minmax(0,1fr);gap:14px 12px;align-items:center;margin:16px 0;font-size:14px}.lay-grid > span:not(.lay-colors){color:var(--muted)}
+.seg.two.lay-seg{display:inline-flex;flex-wrap:wrap;justify-self:start;padding:3px;border-radius:10px;gap:2px}.lay-seg button{min-height:36px;padding:0 13px;font-size:14px}
+.lay-checks{display:flex;flex-wrap:wrap;gap:4px 18px}
+.lay-colors{display:inline-flex;gap:9px;flex-wrap:wrap}.swatch.none{background:linear-gradient(135deg,transparent 46%,#B9C1CC 46%,#B9C1CC 54%,transparent 54%);border:1.5px solid var(--line-2)}
+.pick-tasks{border:0;padding:0;margin:0;display:flex;flex-direction:column;max-height:210px;overflow:auto}.pick-tasks legend{padding:0;margin-bottom:4px}
+@media (max-width:560px){.lay-grid{grid-template-columns:minmax(0,1fr);gap:6px}}
+@media (pointer:coarse){.bucket-acts .go,.brow .go,.brow .tick{min-width:48px;min-height:48px}.brow{padding-left:4px}.brow .tick-gap{width:48px}.lay-seg button,.lay-dialog .check{min-height:44px}}
 @media (forced-colors:active){.jtag{border:1px solid CanvasText}}
 </style>
 </head>

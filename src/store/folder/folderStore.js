@@ -61,6 +61,7 @@ export function createFolderStore({
   async function load() {
     await fs.ready();
     for (let attempt = 0; ; attempt += 1) {
+      const had = new Set(cache.keys()); // a save made on this PC while this reads is not in the list yet: it stays
       const before = await fs.stat(SNAPSHOT);
       const snap = await readSnapshot();
       let raced = false;
@@ -94,7 +95,7 @@ export function createFolderStore({
       if (raced && attempt < 4) continue;
       if (raced) throw Object.assign(new Error('The board kept changing while it was read'), { code: 'EBUSY' });
       for (const [name, c] of found) cache.set(name, c);
-      for (const name of [...cache.keys()]) if (snap.folded[name] || !present.has(name)) cache.delete(name);
+      for (const name of [...cache.keys()]) if (snap.folded[name] || (had.has(name) && !present.has(name))) cache.delete(name);
       for (const c of cache.values()) if ((c.formatVersion || 1) > FORMAT_VERSION) readOnly = true;
       strays.clear();
       for (const [n, r] of strayNow) strays.set(n, r);

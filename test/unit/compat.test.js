@@ -97,6 +97,7 @@ for (const fx of fixtures) {
     } else assert.deepEqual(s.prdBatches, [], 'no production codes before 1.10');
     assert.deepEqual(s.owners, fx.shown.owners || { turns: [], start: null, swaps: {} }, 'machine owners (from 1.12)');
     assert.deepEqual(s.today, fx.shown.today || {}, 'Today lines (from 1.12)');
+    assert.deepEqual(s.layouts, fx.shown.layouts || {}, 'personal layouts (from 1.14)');
     assert.deepEqual(s.itemReasons, fx.shown.itemReasons || ['Reports', 'Programming', 'Follow-up'], 'Task List reasons (from 1.13)');
     assert.deepEqual(s.colors, fx.shown.colors || {}, 'job colors (from 1.13)');
     if (fx.shown.items) assert.deepEqual([...s.tasks.map((x) => ({ id: x.id, x })), ...s.history.map((r) => ({ id: r.taskId, x: r }))].filter((e) => e.x.machine === 'Task List' && e.x.reason)

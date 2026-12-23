@@ -30,6 +30,8 @@ export function buildSnapshot(state, now = new Date()) {
     // The Task List's reasons and the job colors (1.13; absent until first saved).
     ...(state.itemReasonsDoc ? { itemReasons: state.itemReasons } : {}),
     ...(state.colorsDoc ? { colors: state.colorsDoc } : {}),
+    // Each person's own layout (1.14; absent until someone changes theirs).
+    ...(state.layouts && Object.keys(state.layouts).length ? { layouts: state.layouts } : {}),
     // MR tag print runs (absent while none was ever printed).
     ...(state.mrBatches && state.mrBatches.length ? { mrBatches: state.mrBatches } : {}),
     ...(state.prdBatches && state.prdBatches.length ? { prdBatches: state.prdBatches } : {}),
@@ -98,6 +100,9 @@ export function parseSnapshot(text) {
   else if (!Array.isArray(snap.itemReasons) || !snap.itemReasons.every((r) => typeof r === 'string')) return { error: 'The Task List reasons in the backup are invalid.' };
   if (snap.colors === undefined || snap.colors === null) delete snap.colors;
   else if (!isObj(snap.colors)) return { error: 'The job colors in the backup are invalid.' };
+  // Nor personal layouts (before 1.14).
+  if (snap.layouts === undefined || snap.layouts === null) delete snap.layouts;
+  else if (!isObj(snap.layouts) || !Object.entries(snap.layouts).every(([uid, l]) => SAFE.test(uid) && isObj(l))) return { error: 'The personal layouts in the backup are invalid.' };
   // Older backups have no MR tag print runs.
   // (mrBatches: MR tags; prdBatches: production codes, 1.10.)
   for (const [key, what, a] of [['mrBatches', 'MR tag', 'An'], ['prdBatches', 'production code', 'A']]) {
