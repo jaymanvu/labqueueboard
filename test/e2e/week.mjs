@@ -119,6 +119,7 @@ export const tests = {
     await page.selectOption('[data-owner-week="2026-11-30"][data-owner-machine="Atos Q"]', 'priya');
     await page.waitForFunction(() => document.querySelectorAll('[data-week="2026-11-30"] .swapped').length === 2);
     assert.equal(await week('2026-11-30'), 'Priya Sam Alex');
+    assert.ok(await page.$eval('.owners-scroll', (e) => e.scrollWidth <= e.clientWidth), 'all three machines fit with two changes in a row');
     assert.equal(await week('2026-12-07'), 'Alex Sam Priya');
     assert.match(await text(page, '[data-col="Atos Q"] [data-owner]'), /Priya this week/);
     await page.selectOption('[data-owner-week="2026-11-30"][data-owner-machine="Atos Q"]', 'sam');
