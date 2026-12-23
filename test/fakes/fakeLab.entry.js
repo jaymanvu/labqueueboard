@@ -22,6 +22,8 @@ const downloads = [];
 const tagCalls = [];
 // Tag photos: ?claudeKey=1 gives this PC a key; __fake.claudeReply(r) sets the next readings (a list, used in order).
 const claude = { hasKey: q.get('claudeKey') === '1', replies: [], calls: [] };
+const phone = { on: false, key: 1, fn: null, wifi: '', poster: null, hosts: ['192.168.1.20', '10.0.0.5', 'LAB-PC'] };
+const phoneStatus = () => ({ on: phone.on, error: null, port: 8377, wifi: phone.wifi, poster: phone.poster && { address: phone.poster.address, works: phone.poster.key === phone.key && phone.hosts.includes(phone.poster.address) }, addresses: phone.on ? phone.hosts.map((address, i) => ({ address, name: ['Wi-Fi', 'Ethernet', 'pc-name'][i], url: `http://${address}:8377/p/key${phone.key}abcdefghij` })) : [] });
 const DEFAULT_READING = { mrNumber: null, jobNumber: '2238', shots: null, parts: '8', requester: 'Priya', dueDate: null, dueDateIso: null, dateRun: '30 Nov', dateDroppedOff: '2 Dec', reason: 'First article for PPAP, full layout', parentMr: null, unsure: [], note: null };
 let tagResult = null;
 // Pop-up notifications: every one the page asks for (shown only while this PC has them on, as in electron/main.mjs).
@@ -222,7 +224,7 @@ window.lab = {
   // MR tags: every call is recorded (window.__fake.tags); __fake.tagsResult sets the next answer.
   tags: {
     output: async (opts) => {
-      tagCalls.push({ mode: opts.mode, defaultName: opts.defaultName, size: opts.html.length, tags: (opts.html.match(/data-mr="/g) || []).length, first: (/data-mr="([^"]+)"/.exec(opts.html) || [])[1] });
+      tagCalls.push({ mode: opts.mode, defaultName: opts.defaultName, size: opts.html.length, tags: (opts.html.match(/data-mr="/g) || []).length, first: (/data-mr="([^"]+)"/.exec(opts.html) || [])[1], html: /poster/.test(opts.html) ? opts.html : undefined });
       const r = tagResult; tagResult = null;
       return r || (opts.mode === 'pdf' ? { ok: true, path: `C:/Users/lab/Documents/${opts.defaultName}` } : { ok: true });
     },
@@ -254,6 +256,12 @@ window.lab = {
       return { ok: true, reading: { tags, note: null } };
     },
   },
+  // Photos from a phone: __fake.phonePhoto(name, b64) puts one in the inbox as the phone server does, and says so.
+  phone: {
+    status: async () => phoneStatus(),
+    set: async ({ on, renew, wifi, poster } = {}) => { if (on !== undefined) phone.on = on; if (renew) phone.key += 1; if (wifi !== undefined) phone.wifi = wifi; if (poster) phone.poster = { address: poster, key: phone.key }; return phoneStatus(); },
+    onPhoto: (fn) => { phone.fn = fn; },
+  },
   setTvMode: async (on) => { tv.on = on; },
   // The separate TV window: the fake only remembers whether it is open and tells the page.
   tvWindow: {
@@ -276,6 +284,8 @@ window.lab = {
 window.__fake = {
   fs, downloads, tv, ready, links, notes, tags: tagCalls, claude,
   claudeReply: (...r) => { claude.replies.push(...r); },
+  phoneHosts: (h) => { phone.hosts = h; },
+  phonePhoto: (name, b64) => { fs._putBase64(`inbox/${name}`, b64); if (phone.fn) phone.fn(); },
   putPhoto: (name, b64) => fs._putBase64(`inbox/${name}`, b64, 0),
   tagsResult: (r) => { tagResult = r; },
   clickNote: (id) => { if (noteClick) noteClick(id); },

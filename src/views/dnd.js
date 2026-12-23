@@ -221,6 +221,8 @@ export function installDragDrop(root, { onDrop, onEnd }) {
   window.addEventListener('blur', () => { if (drag) finish(false); });
   document.addEventListener('touchmove', (e) => { if (drag) e.preventDefault(); }, { passive: false });
   root.addEventListener('contextmenu', (e) => { if (pending || drag) e.preventDefault(); });
+  // Only the click that ends the drag is ignored: a new press is meant, however soon it comes.
+  window.addEventListener('pointerdown', () => { swallowClick = false; }, true);
   window.addEventListener('click', (e) => { if (swallowClick) { e.preventDefault(); e.stopPropagation(); swallowClick = false; } }, true);
   root.addEventListener('dragstart', (e) => { if (e.target.closest && e.target.closest('[data-drag]')) e.preventDefault(); });
 

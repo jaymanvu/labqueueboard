@@ -408,6 +408,33 @@ lab sticks a small QR code on that tag.
   checkType ('FO' | 'IP' | 'LO')}`. The API allows at most 16 fields that can be null in one answer format, so the
   production fields use '' for a blank (a unit test counts them).
 
+## Photos from a phone
+
+**Tag photos → Use a phone…** on the lab lead's PC (any admin PC) turns on a small web page that this PC serves on the
+lab's own network. A phone scans the QR code, takes the photos in its normal browser, checks them (thumbnails with ×) and
+presses **Send**; they land in the data folder's `inbox` and are read at once. Nothing is installed on the phone; the page
+can be added to its home screen.
+
+- **Needs:** the phone on the lab's Wi-Fi (not mobile data or a guest network), that PC on with the app open, and Windows
+  Firewall letting the app receive connections on private networks (port 8377; Windows asks the first time, and on managed
+  PCs IT may have to allow it). If the PC's address changes, scan again. A PC on several networks offers each address.
+- **Poster:** **Print poster…** (or Save as PDF…) makes an A4 page for the drop-off station with the QR code and four
+  steps (`src/core/phonePoster.js`), so nobody has to open the app to scan. Its code holds the PC's address, so it stops
+  working when the address changes or a new code is made; the app remembers what was printed and says when that happens.
+  Choosing **This PC's name** instead of its address avoids the first, on networks where phones can find a PC by name.
+- **Off until turned on**, and only on an admin PC; the choice and the key are in that PC's own settings
+  (`config.phone`), never in the data folder. **New code…** makes a new key: pages opened with the old one are told to
+  scan again.
+- **It can only receive photos** (`src/node/phoneServer.js`): the address holds a random 144-bit key and anything else
+  gets the same 404; there is one page (`src/node/phonePage.js`, no outside files, strict content policy) and one upload
+  address; nothing on the board can be read or changed. An upload must be a JPEG, PNG or WebP by its content, at most
+  25 MB, four at once and 300 an hour; the PC makes up the file name. It is plain http, because phones refuse a PC's own
+  certificate: anyone who can listen in on the lab's Wi-Fi could see the photos and the key.
+- **On the phone** each photo is turned the right way up and made a JPEG (at most 4000 px), so iPhone HEIC photos work. A
+  photo that couldn't be sent stays on the page to send again.
+- The lab lead's PC now keeps reading photos while its screen is locked, and reads photos the app wrote itself
+  (`lqb-…`) at once instead of waiting to see whether they are still being copied.
+
 ## Tag photos (MR requests read from photos)
 
 Photos of filled-in MR tags become requests, and clean ones become tasks in **Unassigned** by themselves.
@@ -724,7 +751,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, and 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, and 1.11.0 (nothing new in the data) for 1.0.0–1.10.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

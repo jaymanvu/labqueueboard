@@ -39,6 +39,13 @@ contextBridge.exposeInMainWorld('lab', {
     test: () => ipcRenderer.invoke('claude:test'),
     readTag: (opts) => ipcRenderer.invoke('claude:readTag', opts),
   },
+  // Photos from a phone: whether this PC receives them, the addresses for the QR code ({on, renew, wifi, poster} changes it), and a
+  // call when one has arrived in the inbox.
+  phone: {
+    status: () => ipcRenderer.invoke('phone:status'),
+    set: (opts) => ipcRenderer.invoke('phone:set', opts),
+    onPhoto: (fn) => { ipcRenderer.on('phone:photo', () => fn()); },
+  },
   setTvMode: (on) => ipcRenderer.invoke('tv:set', on),
   // The separate TV window (This PC → Open TV window): open / close it from the main window, and hear when it opens
   // or closes; inside the TV window, toggle its full screen.

@@ -140,8 +140,11 @@ export const barPointerDown = (ctx) => (e) => {
     ui.calDragging = false;
     // The click that follows a drag doesn't open the card.
     const swallow = (ev) => { ev.preventDefault(); ev.stopPropagation(); };
+    // Only the click that ends the drag is ignored: a new press is meant, however soon it comes.
+    const stop = () => { window.removeEventListener('click', swallow, true); window.removeEventListener('pointerdown', stop, true); };
     window.addEventListener('click', swallow, true);
-    setTimeout(() => window.removeEventListener('click', swallow, true), 80);
+    window.addEventListener('pointerdown', stop, true);
+    setTimeout(stop, 80);
     ctx.draw();
     if (commit && d.beforeId !== undefined) ctx.run(app.moveTo(id, d.beforeId));
   }

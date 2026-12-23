@@ -58,6 +58,27 @@ export const tests = {
     await page.waitForSelector('[data-col="CMM"] [data-task="q4"][data-drag]');
     assert.equal((await doc(page, 'tasks/q4')).machine, 'CMM');
   },
+  'right after a drop the next press still counts: only the click that ends the drag is ignored': async ({ open, assert }) => {
+    const page = await open({ role: 'admin' });
+    // A busy PC: the timer that ends the "ignore the click" moment (80 ms) comes late.
+    await page.evaluate(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 80 ? 20000 : ms, ...a); });
+    const cmm = await ids(page, '[data-col="CMM"] [data-drag]', 'data-drag');
+    await mouseDrag(page, '[data-task="q4"] .card-sub', `[data-task="${cmm[0]}"]`, 'below');
+    await page.waitForSelector('[data-task="q4"] [data-move-time]');
+    await page.fill('[data-task="q4"] [data-move-time] input[name="moveTpp"]', '6');
+    await page.click('[data-task="q4"] [data-confirm-move]');
+    await page.waitForSelector('[data-col="CMM"] [data-task="q4"][data-drag]', { timeout: 5000 });
+    // Letting go over a card's title still doesn't open the card.
+    const [first] = await plain(page, 'Atos Q');
+    const box = await page.locator(`[data-task="${first}"] .card-open`).boundingBox();
+    await page.mouse.move(box.x + 8, box.y + 8);
+    await page.mouse.down();
+    await page.mouse.move(box.x + 24, box.y + 9, { steps: 4 });
+    assert.equal(await page.locator('.drag-ghost').count(), 1, 'it is being dragged');
+    await page.mouse.up();
+    await page.waitForTimeout(300);
+    assert.equal(await page.locator('[data-dialog="card"]').count(), 0, 'the drag did not open a card');
+  },
   'r2 #6: dropped low on the screen, the time prompt is brought into view with the cursor in it': async ({ open, shot, assert }) => {
     // Redesign: the board's one-line rows are short, so a shorter window puts q4 low on the screen.
     const page = await open({ role: 'admin' }, { width: 1440, height: 600 });

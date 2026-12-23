@@ -3,6 +3,9 @@
 // Claude read: correct a field, add it to Unassigned (the Add task form, filled in), mark it an extra bag of another
 // request, or say it isn't a request.
 import { html, nothing } from 'lit-html';
+import { unsafeHTML } from 'lit-html/directives/unsafe-html.js';
+import { qrSvg } from '../core/mrTags.js';
+import { posterHtml } from '../core/phonePoster.js';
 import { closeIcon, ico } from './icons.js';
 import { nameOf, outsideClick, panelNotice, plural, saveErrorWords } from './shared.js';
 import { newAddForm } from './addTask.js';
@@ -16,7 +19,7 @@ const LISTS = [['check', 'To check'], ['added', 'Added'], ['extra', 'Extra bags'
 
 export function openTagPhotos(ui, select = null) {
   ui.menu = null;
-  ui.tagPhotos = { list: 'check', sel: select, edit: null, extraOf: '', mrText: '', busy: false, error: null, img: {}, dragOver: false, dropMsg: null, pending: [] };
+  ui.tagPhotos = { list: 'check', sel: select, edit: null, extraOf: '', mrText: '', busy: false, error: null, img: {}, dragOver: false, dropMsg: null, pending: [], phone: null };
 }
 
 /**
@@ -105,6 +108,69 @@ function inboxLine(ctx) {
     ${(s.failing || []).length ? html`<p class="status-note" data-tag-failing>Not read yet, tried again later: ${s.failing.map((f) => html`<span>${f.name} (${f.message})</span> `)}</p>` : nothing}
     ${(s.others || []).length ? html`<p class="status-note" data-tag-others>The app can’t open ${s.others.join(', ')}. iPhones: Settings → Camera → Formats → Most Compatible saves JPEG.</p>` : nothing}
   </div>`;
+}
+
+/** "Use a phone": this PC receives photos from phones on the lab's network; the QR code opens the page on the phone. */
+function phonePanel(ctx) {
+  const f = ctx.ui.tagPhotos;
+  const p = f.phone;
+  if (!p) return nothing;
+  const st = p.st;
+  const change = async (opts) => {
+    p.busy = true; p.renew = false; p.posterMsg = null; ctx.draw();
+    try { p.st = await ctx.photos.phone.set(opts); } catch (e) { p.st = { on: false, addresses: [], error: String((e && e.message) || e) }; }
+    p.busy = false; ctx.draw();
+  };
+  const at = st && (st.addresses.find((a) => a.address === p.address) || st.addresses[0]);
+  const place = (a) => (a.name === 'pc-name' ? `This PC's name (${a.address})` : `${a.name} (${a.address})`);
+  /** The poster for the drop-off station, with the address chosen now; remembered, so the app can say when it is out of date. */
+  const poster = async (mode) => {
+    p.busy = true; p.posterMsg = null; ctx.draw();
+    try {
+      const wifi = (p.wifi ?? st.wifi ?? '').trim();
+      const r = await ctx.tags.output({ html: posterHtml({ url: at.url, wifi }), mode, defaultName: 'Tag photos poster.pdf' });
+      if (r && r.ok) {
+        p.st = await ctx.photos.phone.set({ wifi, poster: at.address });
+        p.posterMsg = { bad: false, text: `${mode === 'pdf' ? `Saved${r.path ? ` (${r.path})` : ''}` : 'Sent to the printer'}. Scan it with a phone before you laminate it.` };
+      } else if (r && r.code !== 'cancelled') p.posterMsg = { bad: true, text: `Couldn't ${mode === 'pdf' ? 'save' : 'print'} the poster${r.message ? ` (${r.message})` : ''}.` };
+    } catch (e) { p.posterMsg = { bad: true, text: `Couldn't make the poster (${(e && e.message) || e}).` }; }
+    p.busy = false; ctx.draw();
+  };
+  return html`<section class="phone-panel" data-phone-panel aria-label="Photos from a phone">
+    ${!st ? html`<p class="status-note">One moment…</p>` : !st.on ? html`<div class="phone-words"><h3>Take tag photos with a phone</h3>
+        <p>The phone opens a page from this PC, takes the photos and sends them straight here. Nothing to install on the phone; it has to be on the lab's Wi-Fi.</p>
+        <p class="status-note">Windows may ask whether Lab Queue Board can use the network: allow it on <strong>private</strong> networks. The page can only send photos. It can't see or change the board.</p>
+        ${st.error ? html`<p class="form-error" role="alert" data-phone-error>${st.error}</p>` : nothing}
+        <div class="actions tag-actions"><button class="btn primary" data-phone-on ?disabled=${p.busy} @click=${() => change({ on: true })}>Turn on</button></div></div>`
+      : html`${at ? html`<div class="phone-qr" data-phone-qr=${at.url}>${unsafeHTML(qrSvg(at.url))}</div>` : nothing}
+        <div class="phone-words"><h3>${at ? 'Scan this with the phone’s camera' : 'This PC isn’t on a network'}</h3>
+          ${at ? html`<ol><li>Connect the phone to the lab's Wi-Fi.</li><li>Scan the code and open the page.</li><li>Take the photos, check them, press <strong>Send</strong>. They are read at once.</li></ol>
+            <p class="status-note">Add the page to the phone's home screen to open it next time without scanning. This PC has to be on, with Lab Queue Board open.</p>
+            ${st.addresses.length > 1 ? html`<label class="field">Address in the QR code. If the page doesn't open, try another:<select data-phone-address @change=${(e) => { p.address = e.target.value; ctx.draw(); }}>
+              ${st.addresses.map((a) => html`<option value=${a.address} ?selected=${a.address === at.address}>${place(a)}</option>`)}</select></label>` : nothing}
+            <div class="phone-poster" data-phone-poster><h4>Poster for the drop-off station</h4>
+              ${st.poster && !st.poster.works ? html`<p class="form-error" role="alert" data-poster-old>The poster you printed no longer works: ${st.addresses.some((a) => a.address === st.poster.address) ? 'a new code was made since' : `this PC's address was ${st.poster.address} then`}. Print a new one.</p>` : nothing}
+              <p class="status-note">${at.name === 'pc-name' ? "It uses this PC's name, so it keeps working if the address changes. Not every network lets phones find a PC by its name: try it first." : "It uses this PC's address now. If the address changes, the poster stops working: ask IT for a fixed address, or try this PC's name above."}</p>
+              <label class="field">Wi-Fi name to print (optional; blank leaves a line to write on)<input maxlength="60" data-phone-wifi .value=${p.wifi ?? st.wifi ?? ''} @input=${(e) => { p.wifi = e.target.value; }}></label>
+              ${p.posterMsg ? html`<p class=${p.posterMsg.bad ? 'form-error' : 'mr-done'} role="status" data-poster-msg>${p.posterMsg.text}</p>` : nothing}
+              <div class="actions tag-actions"><button class="btn primary" data-poster-print ?disabled=${p.busy || !ctx.tags} @click=${() => poster('print')}>Print poster…</button>
+                <button class="btn" data-poster-pdf ?disabled=${p.busy || !ctx.tags} @click=${() => poster('pdf')}>Save as PDF…</button></div></div>`
+          : html`<p>Connect this PC to the lab's network, then open this again.</p>`}
+          <details><summary>The page doesn't open on the phone</summary><p class="status-note">Check that the phone uses the lab's Wi-Fi, not mobile data or a guest network. Then check that Windows Firewall allows Lab Queue Board on this network (IT may have to). Address: <code data-phone-url>${at ? at.url : 'none'}</code></p></details>
+          <div class="actions tag-actions"><button class="btn" data-phone-off ?disabled=${p.busy} @click=${() => change({ on: false })}>Turn off</button>
+            ${p.renew ? html`<span class="status-note">Phones that have the page now must scan again${st.poster ? ', and the poster has to be printed again' : ''}.</span><button class="btn" data-phone-renew-yes ?disabled=${p.busy} @click=${() => change({ on: true, renew: true })}>Make a new code</button><button class="btn" @click=${() => { p.renew = false; ctx.draw(); }}>Keep this one</button>`
+              : html`<button class="btn" data-phone-renew ?disabled=${p.busy} @click=${() => { p.renew = true; ctx.draw(); }}>New code…</button>`}</div></div>`}
+  </section>`;
+}
+
+/** Open or close "Use a phone" (its state is asked for each time it opens). */
+async function togglePhone(ctx) {
+  const f = ctx.ui.tagPhotos;
+  if (f.phone) { f.phone = null; ctx.draw(); return; }
+  const p = (f.phone = { st: null, busy: false, renew: false, address: null });
+  ctx.draw();
+  try { p.st = await ctx.photos.phone.status(); } catch (e) { p.st = { on: false, addresses: [], error: String((e && e.message) || e) }; }
+  ctx.draw();
 }
 
 export function tagPhotosDialog(ctx) {
@@ -202,9 +268,11 @@ export function tagPhotosDialog(ctx) {
       <div class="top"><h2 id="tag-title">Tag photos</h2>
         ${canAdd ? html`<label class="btn tag-pick" data-tag-add>${ico('plus', 16)} Add photos…<input type="file" multiple accept="image/jpeg,image/png,image/webp,.heic,.heif" class="sr-only" data-tag-file
           @change=${(e) => { const files = [...e.target.files]; e.target.value = ''; if (files.length) takeFiles(ctx, files); }}></label>` : nothing}
+        ${ctx.photos && ctx.photos.phone ? html`<button class="btn" data-tag-phone aria-expanded=${f.phone ? 'true' : 'false'} @click=${() => togglePhone(ctx)}>Use a phone…</button>` : nothing}
         ${ctx.photos && ctx.photos.reader && ctx.photos.hasKey ? html`<button class="btn" data-tag-run ?disabled=${f.busy} @click=${() => act(() => ctx.photos.run({ force: true }))}>Read now</button>` : nothing}
         <button class="icon-btn" aria-label="Close" title="Close (Esc)" @click=${close}>${closeIcon}</button></div>
       ${panelNotice(ctx, { toast: false })}
+      ${phonePanel(ctx)}
       ${inboxLine(ctx)}
       ${canAdd ? html`<div class="tag-drop ${f.dragOver ? 'on' : ''}" data-tag-drop>${f.dragOver ? 'Drop the photos to add them' : html`Drag photos here from another window, or paste one with <kbd>Ctrl</kbd>+<kbd>V</kbd>. You check them before they're read.`}</div>` : nothing}
       ${f.dropMsg ? html`<p class=${f.dropMsg.bad ? 'form-error' : 'mr-done'} role="status" data-tag-drop-msg>${f.dropMsg.text}</p>` : nothing}
@@ -290,7 +358,7 @@ export async function writePhotos(fs, photos) {
   const stamp = Date.now().toString(36);
   let added = 0;
   for (const p of photos) {
-    const name = `${stamp}-${added + 1}-${p.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`;
+    const name = `lqb-${stamp}-${added + 1}-${p.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-60)}`;
     await fs.mkdirp('inbox');
     await fs.writeBase64(`inbox/${name}.part`, p.b64);
     await fs.rename(`inbox/${name}.part`, `inbox/${name}`);
