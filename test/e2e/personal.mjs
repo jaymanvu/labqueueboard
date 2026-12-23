@@ -15,9 +15,12 @@ const newBucket = async (page, name, n = 0) => {
 const customize = async (page, ...sels) => { await page.click('[data-customize]'); for (const s of sels) { await page.click(s); await page.waitForTimeout(80); } await page.click('[data-lay-done]'); };
 const drag = async (page, from, to, { dy = 0.5 } = {}) => {
   await page.locator(from).scrollIntoViewIfNeeded();
+  // A card that just moved is first held at its old place, then slides: measure once nothing is on its way any more.
+  await page.waitForFunction(() => ![...document.querySelectorAll('[data-flip]')].some((e) => e.style.transform || e.classList.contains('flipping')));
   const a = await page.locator(from).boundingBox(); const b = await page.locator(to).boundingBox();
   await page.mouse.move(a.x + Math.min(200, a.width / 2), a.y + a.height / 2); await page.mouse.down();
   await page.mouse.move(a.x + 210, a.y + a.height / 2 + 12, { steps: 4 });
+  if (!(await page.evaluate(() => document.body.classList.contains('is-dragging')))) throw new Error(`the drag of ${from} did not start`);
   await page.mouse.move(b.x + b.width / 2, b.y + b.height * dy, { steps: 10 }); await page.waitForTimeout(80); await page.mouse.up();
 };
 
