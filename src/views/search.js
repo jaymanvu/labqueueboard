@@ -7,7 +7,7 @@ import { orderQueue } from '../core/tasks.js';
 import { itemJob } from '../core/cards.js';
 import { quickSearch, boardTie } from '../core/search.js';
 import { historyRecords } from '../app/app.js';
-import { liveTasks, nameOf, reasonText, titleOf, ordinal, shortDate, dateLabel, statusLabel, doneByText, forecastFor, riskChip } from './shared.js';
+import { titleView, liveTasks, nameOf, reasonText, titleOf, ordinal, shortDate, dateLabel, statusLabel, doneByText, forecastFor, riskChip } from './shared.js';
 import { searchIcon } from './icons.js';
 
 /** Results shown per group; the rest are counted ("and 4 more"). */
@@ -49,15 +49,15 @@ export function searchGroups(state, query) {
         job: t.jobNumber, texts: [partName(state, t.jobNumber), reasonText(t), t.requestedBy, t.assignee ? nameOf(state, t.assignee) : null, t.machine, riskWords(risks.get(t.id))],
       }), boardTie(placeOf)),
       item: (t) => ({
-        kind: 'task', id: t.id, task: t, title: titleOf(state, t), status: STATUS_LABEL[t.status], statusKey: t.status, risk: risks.get(t.id) || null,
+        kind: 'task', id: t.id, task: t, title: titleView(state, t), status: STATUS_LABEL[t.status], statusKey: t.status, risk: risks.get(t.id) || null,
         where: `${whereOnBoard(t)} · ${t.assignee ? nameOf(state, t.assignee) : OPEN_LABEL}`,
       }),
     },
     {
       key: 'tasklist', title: 'Task List',
-      found: quickSearch(query, items, (t) => ({ job: itemJob(t), texts: [t.title, t.description] })),
+      found: quickSearch(query, items, (t) => ({ job: itemJob(t), texts: [t.title, t.description, reasonText(t)] })),
       item: (t) => ({
-        kind: 'task', id: t.id, task: t, title: t.title, status: statusLabel(t), statusKey: t.status,
+        kind: 'task', id: t.id, task: t, title: titleView(state, t), status: statusLabel(t), statusKey: t.status,
         where: `Task List · ${nameOf(state, t.assignee)} · ${itemJob(t)} ${partName(state, itemJob(t))}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}`,
       }),
     },
@@ -67,7 +67,7 @@ export function searchGroups(state, query) {
         job: r.jobNumber, texts: [partName(state, r.jobNumber), r.title, r.machine, r.assignee ? nameOf(state, r.assignee) : null, r.doneBy ? nameOf(state, r.doneBy) : null],
       })),
       item: (r) => ({
-        kind: 'history', id: r.taskId, record: r, title: r.title || `${r.jobNumber} · ${partName(state, r.jobNumber)}`, status: 'Done', statusKey: 'done',
+        kind: 'history', id: r.taskId, record: r, title: titleView(state, r), status: 'Done', statusKey: 'done',
         where: `Finished ${shortDate(r.finishedAt)} · ${r.machine} · ${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}`,
       }),
     },

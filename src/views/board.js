@@ -9,7 +9,7 @@ import { estimateFor, timeLeft, queueMinutes, progressOf, progressWords, hasSetu
 import { dueState, canDeleteTask, canRunQueue } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { mrChip, requestWords, liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
+import { titleView, jobTag, mrChip, requestWords, liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar, showMachine, openLabSetup } from './calendar.js';
 import { ico } from './icons.js';
@@ -74,7 +74,7 @@ function pendingCard(ctx, t) {
   return html`<article class="card pending" data-task=${t.id} data-pending data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}>
     <div class="card-main">
       <div class="card-top">
-        <div class="card-title"><strong>${titleOf(state, t)}</strong>
+        <div class="card-title"><strong>${titleView(state, t)}</strong>
           <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>
           ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
         <span class="tag">Not moved yet</span>
@@ -266,7 +266,7 @@ function nowCard(ctx, t, est, q, now, risk) {
   };
   return html`<article class="now-card ${running ? 'running' : 'paused'} ${stopped ? 'stopped' : ''} draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
-    <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${name}</button>${unreadDot(app, t)}
+    <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${titleView(state, t)}</button>${unreadDot(app, t)}
       <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
     <div class="sub-line"><div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div>
     ${runState({ running, stopped, left, words, est: fmtMinutes(est(t)), estMin: est(t), label: stateWords, big: over, note: overNote(left, est(t)), since: pausedAt ? `since ${pausedLabel(pausedAt, now)}` : '' })}
@@ -301,10 +301,7 @@ export function runState({ running, stopped, left, words, est, estMin = null, la
 }
 
 /** "2238 · Gear" with the job number never cut: only the part name shortens on a narrow column (pass 2, #8). */
-const splitTitle = (name) => {
-  const i = name.indexOf(' · ');
-  return i < 0 ? name : html`<span class="t-jn">${name.slice(0, i)}</span><span class="t-part">${name.slice(i)}</span>`;
-};
+const splitTitle = (state, t) => html`<span class="t-jn">${jobTag(state, t.jobNumber)}</span><span class="t-part"><span class="sr-only"> · </span>${titleOf(state, t).slice(t.jobNumber.length + 3)}</span>`;
 
 /**
  * Unassigned (1.5.0): tasks with no machine yet, in a strip above the machines, waiting to be routed. Each row has its
@@ -341,7 +338,7 @@ function row(ctx, t, est, q, pos, risk) {
   return html`<article class="row draggable ${isOpen(ui, `card:${t.id}`) ? 'menu-open' : ''} ${mineOnBoard(app, t) ? 'mine' : ''}" ?data-mine=${mineOnBoard(app, t)} data-task=${t.id} data-status=${t.status} data-urgent=${t.urgent ? 'true' : 'false'}
       data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
-    <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(name)}</button>${unreadDot(app, t)}</div>
+    <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(state, t)}</button>${unreadDot(app, t)}</div>
       <div class="sub-line"><div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.machine === UNASSIGNED && kindOf(t) ? html`<span class="kind-tag" data-kind=${kindOf(t)} title=${`Can only go to ${machinesFor(t).join(' or ')}`}>${KIND_LABEL[kindOf(t)]}</span>` : nothing}${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div></div>
     <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED ? (hasSetups(t) ? 'Its setups added up' : 'The longest of its machine times: it has no machine yet') : nothing}>${t.machine === UNASSIGNED && !hasSetups(t) && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
@@ -507,7 +504,7 @@ export function boardView(ctx) {
       ${repeat(listed, (x) => (x.line ? 'today-line' : x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.line ? todayLine(ctx, x.line, now) : x.pending ? pendingCard(ctx, x.t) : row(ctx, x.t, est, q, waitPos.get(x.t.id), risks.get(x.t.id))))}
       ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       ${done.length ? html`<div class="done-list" data-done><div class="sec">Done today</div>
-        ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
+        ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleView(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>
           <button class="link-btn" data-reopen @click=${() => run(app.reopen(t.id))}>Reopen</button></div>`)}</div>` : nothing}
     </section>`;
   })}</div>`;

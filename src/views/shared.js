@@ -1,6 +1,8 @@
 import { OPEN_LABEL, STATUS_LABEL, TASK_LIST, UNASSIGNED } from '../core/constants.js';
 import { kindOf, KIND_LABEL } from '../core/jobs.js';
 import { isDone } from '../core/tasks.js';
+import { jobColor } from '../core/jobColors.js';
+import { titleWithoutJob } from '../core/itemLinks.js';
 
 /** Display name for a user id from the People list; "Unassigned" for no one. */
 export function nameOf(state, userId) {
@@ -84,6 +86,21 @@ export function leftTitle(estimate) {
 export function titleOf(state, task) {
   const job = state.jobs.get(task.jobNumber);
   return `${task.jobNumber} · ${job ? job.partName : 'Unknown job'}`;
+}
+
+/** The job number on its own color (1.13.0); nothing for odd jobs (0000). */
+export function jobTag(state, jobNumber) {
+  if (!jobNumber || jobNumber === '0000') return _nothing;
+  const job = state.jobs.get(jobNumber);
+  return _html`<span class="jtag" data-job-tag=${jobNumber} title=${job ? `${jobNumber} · ${job.partName}` : jobNumber} style="background:${jobColor(state, jobNumber) || '#5B6472'}">${jobNumber}</span>`;
+}
+/** A Task List item's title without its job number in front (the tag says it). */
+export const itemTitle = (t) => titleWithoutJob(t.title, t.jobNumber);
+/** The title as drawn: a colored job number, then the part (machine job) or the title (Task List item). Reads as titleOf(). */
+export function titleView(state, t) {
+  if (t.machine === TASK_LIST) return _html`${jobTag(state, t.jobNumber)}${t.jobNumber && t.jobNumber !== '0000' ? _html`<span class="sr-only"> </span>` : ''}${itemTitle(t)}`;
+  const job = state.jobs.get(t.jobNumber);
+  return _html`${jobTag(state, t.jobNumber)}<span class="sr-only"> · </span>${job ? job.partName : 'Unknown job'}`;
 }
 
 export function reasonText(task) {

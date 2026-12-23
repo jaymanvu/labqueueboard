@@ -77,6 +77,10 @@ const v172 = v17 && (await imp('src/core/mrRequests.js')).TAG_FIELDS.includes('d
 const v19 = v18 && has(A, 'setSetups'); // 1.9: a clean tag of a job with setups makes its linked cards
 const v110 = v19 && Boolean((await imp('src/core/mrTags.js')).SERIES); // 1.10: production codes (PRD) and their tags
 const v112 = has(A, 'setTodayLine'); // 1.12: machine owners and the Today line
+/** Reasons and links of the Task List items, open and in History. */
+const itemWords = (st) => [...st.tasks.map((t) => ({ id: t.id, x: t })), ...st.history.map((r) => ({ id: r.taskId, x: r }))].filter((e) => e.x.machine === 'Task List' && e.x.reason)
+  .map(({ id, x }) => ({ id, reason: x.reason, reasonOther: x.reasonOther ?? null, links: Object.keys(x.linkedJobs || {}).filter((k) => x.linkedJobs[k]) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+const v113 = has(A, 'linkJob'); // 1.13: Task List reasons, links to machine jobs, job colors
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
 const cmm1 = await A.addTask({ machine: 'CMM', jobNumber: '2238', parts: 8, reason: 'First article', assignee: 'alex', ...extra({ description: 'Full layout, report to Q.' }, { neededBy: '2026-12-18', requestedBy: 'Quality' }) });
@@ -193,6 +197,15 @@ if (v112) {
   await tab.app.setTodayLine('Atos Q', 0);
   await lead.store.refresh();
 }
+if (v113) {
+  await A.setItemReasons(['Reports', 'Programming', 'Training']);
+  await A.updateCard(tl1, { reason: 'Reports' }); // finished below: the reason and the link go into History
+  await A.linkJob(tl1, cmm1);
+  await A.updateCard(tl3, { reason: 'Other', reasonOther: 'Customer call' });
+  await A.linkJob(tl3, atosQ);
+  await A.setJobColor('2238', '#AA1177');
+  await tab.store.refresh();
+}
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
 await tab.app.addComment(atosC, 'Started the second half.');
@@ -243,6 +256,7 @@ const shown = {
   ...(v172 ? { mrPhotos: (s.mrRequests || []).filter((x) => x.photos && x.photos.some((p) => p.tags)).map((x) => ({ mr: x.mr, status: x.status, mrFrom: x.mrFrom, where: x.photos[0].where || null, tags: x.photos[0].tags || 1, crop: Boolean(x.photos[0].crop), dueDate: x.fields.dueDate || '', neededBy: x.fields.neededBy || '', taskNeededBy: ((s.tasks.find((t) => (x.taskIds || []).includes(t.id)) || {}).neededBy) || null })).sort((a, b) => (a.mr < b.mr ? -1 : 1)) } : {}),
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
   ...(v112 ? { owners: s.owners, today: s.today } : {}),
+  ...(v113 ? { itemReasons: s.itemReasons, colors: s.colors, items: itemWords(s) } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };
 const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };

@@ -97,6 +97,10 @@ for (const fx of fixtures) {
     } else assert.deepEqual(s.prdBatches, [], 'no production codes before 1.10');
     assert.deepEqual(s.owners, fx.shown.owners || { turns: [], start: null, swaps: {} }, 'machine owners (from 1.12)');
     assert.deepEqual(s.today, fx.shown.today || {}, 'Today lines (from 1.12)');
+    assert.deepEqual(s.itemReasons, fx.shown.itemReasons || ['Reports', 'Programming', 'Follow-up'], 'Task List reasons (from 1.13)');
+    assert.deepEqual(s.colors, fx.shown.colors || {}, 'job colors (from 1.13)');
+    if (fx.shown.items) assert.deepEqual([...s.tasks.map((x) => ({ id: x.id, x })), ...s.history.map((r) => ({ id: r.taskId, x: r }))].filter((e) => e.x.machine === 'Task List' && e.x.reason)
+      .map(({ id, x }) => ({ id, reason: x.reason, reasonOther: x.reasonOther ?? null, links: Object.keys(x.linkedJobs || {}).filter((k) => x.linkedJobs[k]) })).sort((a, b) => (a.id < b.id ? -1 : 1)), fx.shown.items, 'reasons and links of Task List items');
     assert.equal(await app.checkAdminPin('1234'), true, 'the old admin PIN still unlocks');
     // What the screens work out from each job doesn't trip on fields the old version never wrote.
     const est = estimateFn(s);

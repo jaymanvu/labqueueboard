@@ -70,6 +70,8 @@ async function seed() {
   if (q.get('stats') === '1') seedStats(docs);
   if (q.get('unassigned') === '1') seedUnassigned(docs);
   if (q.get('setups') === '1') seedSetups(docs);
+  // ?links=1 (1.13.0): Task List items with job numbers, reasons and links to machine jobs, and finished ones in History.
+  if (q.get('links') === '1') seedLinks(docs);
   // ?week=1 (1.12.0): machine owners from this week (Mon 30 Nov), and a Today line set at 8:12 (on the CMM: yesterday).
   if (q.get('week') === '1') {
     docs['settings/owners'] = { turns: ['sam', 'priya', 'alex'], start: '2026-11-30', swaps: { '2026-12-14': { 'Atos C': 'jordan' } } };
@@ -81,6 +83,24 @@ async function seed() {
   if (q.get('pin') !== 'none') docs['settings/app'] = { adminPin: await hashPin('1234'), lastDailyBackupAt: '2026-12-02T07:00:00Z' };
   if (q.get('backup') === '1') fs._files.set('backups/board-2026-12-01.json', { text: JSON.stringify(backupSnapshot()), mtimeMs: 1 });
   fs._files.set('board.json', { text: JSON.stringify({ formatVersion: FORMAT_VERSION, savedAt: null, docs, folded: {} }), mtimeMs: 1 });
+}
+function seedLinks(docs) {
+  const at = '2026-12-01T09:00:00Z';
+  const link = (...ids) => ({ linkedJobs: Object.fromEntries(ids.map((id) => [id, { at, by: 'lead' }])) });
+  const item = (id, title, jobNumber, assignee, o = {}) => { docs[`tasks/${id}`] = { machine: 'Task List', title, jobNumber, assignee, description: '', dueDate: null, dueLog: [], repeat: null, seriesId: null, occurrence: 1,
+    urgent: false, status: 'waiting', rank: 30, statusLog: [], createdAt: at, createdBy: 'lead', assignedAt: at, doneAt: null, doneBy: null, excludeFromHistory: true, ...o }; };
+  item('k1', '2238 - PPAP reports', '2238', 'alex', { reason: 'Reports', ...link('q1') });
+  item('k2', 'Capability report', '3071', 'alex', { rank: 31, reason: 'Reports', dueDate: '2026-12-02', ...link('q3') });
+  item('k3', 'Send results to customer', '2894', 'jordan', { reason: 'Follow-up' });
+  item('k4', 'Write new CMM program', '4410', 'priya', { reason: 'Other', reasonOther: 'Fixture design' });
+  const done = (id, day, title, jobNumber, who, reason, dueDate, links = []) => { const w = isoWeekId(new Date(`${day}T15:00:00Z`)); const doc = (docs[`history/${w}`] ||= { records: {} });
+    doc.records[id] = { taskId: id, title, description: '', machine: 'Task List', jobNumber, assignee: who, doneBy: who, reason, reasonOther: null, dueDate, createdAt: '2026-11-20T09:00:00Z', createdBy: 'lead', finishedAt: `${day}T15:00:00Z`, comments: [], dueLog: [], estimatedMin: null, actualMin: null, excluded: true, ...(links.length ? link(...links) : {}) }; };
+  const w = isoWeekId(new Date('2026-11-27T15:00:00Z'));
+  (docs[`history/${w}`] ||= { records: {} }).records.hm1 = { taskId: 'hm1', machine: 'CMM', jobNumber: '2238', parts: 4, reason: 'First article', reasonOther: null, assignee: 'sam', doneBy: 'sam', createdAt: '2026-11-25T09:00:00Z', startedAt: '2026-11-27T13:00:00Z', finishedAt: '2026-11-27T15:00:00Z', estimatedMin: 60, actualMin: 70, excluded: false, comments: [] };
+  done('d1', '2026-12-01', 'PPAP reports', '2238', 'alex', 'Reports', '2026-12-04', ['hm1']);
+  done('d2', '2026-11-30', 'Capability report', '3071', 'priya', 'Reports', '2026-11-28');
+  done('d3', '2026-11-26', 'Calibrate height gauge', '0000', 'alex', null, null);
+  done('d4', '2026-09-15', 'Write CMM program', '1513', 'sam', 'Programming', '2026-09-15');
 }
 /** ?setups=1 (1.6.0): job 6100 with three CMM and three Atos setups, added once: an Atos Q card and a running CMM card. */
 function seedSetups(docs) {

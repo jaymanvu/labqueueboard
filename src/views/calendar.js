@@ -8,7 +8,7 @@ import {
   fmtWhen, fmtDay, fmtRange, machinesLabel, changeHoursLabel, dayHoursLabel, changeProblem, weekProblem, sameWeek,
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
-import { nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts, outsideClick } from './shared.js';
+import { titleView, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts, outsideClick } from './shared.js';
 import { progressOf, progressWords } from '../core/estimate.js';
 import { ico } from './icons.js';
 import { barPointerDown, canDragBar, nearestBar } from './calDrag.js';
@@ -631,7 +631,7 @@ function machineTable(ctx, f, m, { me, onlyMine, risks }) {
       const running = leftText(b) || (b.paused ? pausedText(b) : null);
       return html`<tr data-cal-row=${t.id} class=${isMine(t) ? 'mine' : ''} ?data-mine=${isMine(t)}>
         <td>${i + 1}</td>
-        <td><button class="card-open" @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleOf(state, t)}</strong></button>
+        <td><button class="card-open" @click=${() => { ui.card = { id: t.id }; draw(); }}><strong>${titleView(state, t)}</strong></button>
           ${t.status !== 'waiting' ? html` <span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>` : t.urgent ? html` <span class="chip urgent">Urgent</span>` : nothing}
           ${risks.get(t.id) ? html` ${riskChip(risks.get(t.id))}` : nothing}
           ${t.neededBy ? html`<div class="status-note" data-needed-cell>Needed by ${fmtDay(t.neededBy)}${t.requestedBy ? ` · for ${t.requestedBy}` : ''}</div>` : nothing}</td>

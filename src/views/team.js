@@ -6,7 +6,7 @@ import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
-import { mrChip, liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
+import { titleView, mrChip, liveTasks, nameOf, hours, hoursLeft, leftText, leftWords, pausedText, reasonText, todayIso, cardTitle, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressControls, progressBar, downLine, leftTitle, panelOpen, avatar, clipCount, bigOver, overNote, BIG_OVER } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { ownersStrip } from './owners.js';
@@ -14,6 +14,8 @@ import { mrTagsDialog, openMrTags } from './mrTags.js';
 import { tagPhotosDialog, openTagPhotos, tagPhotosBar } from './tagPhotos.js';
 import { repeatLabel } from '../core/repeat.js';
 import { addItemDialog, openItemForm } from './taskList.js';
+import { newFinishedFilter, finishedItems, finishedFilters, finishedTable, periodLabel } from './finished.js';
+import { jobsOf, refLink } from './itemLinks.js';
 import { cardDetail, historyDetail } from './cardDetail.js';
 import { boardView } from './board.js';
 import { addTaskDialog, openAddForm } from './addTask.js';
@@ -159,7 +161,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     return html`<article class="tcard ${done.done ? 'finished' : running ? (stopped ? 'stopped' : 'run') : 'paused'}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
       <div class="tc-where"><span class="dot ${done.done ? 'done' : stopped ? 'late' : running ? 'run' : 'hollow'}" aria-hidden="true"></span><span class="status-note"><strong class=${stopped ? 't-late' : ''} data-my-head>${head}</strong></span>
         <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span>${done.done ? nothing : riskChip(risks.get(t.id))}${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
-      <div class="t1"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${name}</button>
+      <div class="t1"><button class="card-open my-title" data-open-card @click=${() => open(t)}>${titleView(state, t)}</button>
         ${words ? html`<span class="left run-left ${stopped ? 'stopped' : ''} ${running ? '' : 'muted-left'}" ?data-stopped=${Boolean(stopped)} data-left title=${leftTitle(est(t))}>${words}</span>` : nothing}</div>
       <div class="sub card-sub">${subParts}${clipCount(t, ctx)} ${mrChip(state, t)}</div>
       ${note ? html`<div class="over-quiet" data-over-note>${note}</div>` : nothing}
@@ -176,14 +178,14 @@ export function teamView(ctx, { previewAs = null } = {}) {
     const item = t.machine === TASK_LIST;
     const risk = done.done ? null : risks.get(t.id);
     const extra = item
-      ? [t.repeat ? `repeats ${repeatLabel(t.repeat)}` : null].filter(Boolean)
+      ? [reasonText(t), t.repeat ? `repeats ${repeatLabel(t.repeat)}` : null].filter(Boolean)
       : [`${t.parts} parts`, reasonText(t), t.neededBy ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean);
     // One tap completes Task List items (and anything not waiting in a machine's line); a waiting machine job is
     // completed from its panel, which asks first.
     const oneTap = item || t.status !== 'waiting';
     return html`<article class="trow ${done.done ? 'finished' : ''}" data-my=${t.id} data-flip=${'my-' + t.id} aria-label=${`${name}, ${where}`}>
-      <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${name}</button>${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
-        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${clipCount(t, ctx)} ${mrChip(state, t)}</div>
+      <div class="rmain"><div class="title"><button class="card-open" data-open-card @click=${() => open(t)}>${titleView(state, t)}</button>${newDot(!preview && app.isUnread(t.id) && !done.done, t)}</div>
+        <div class="where card-top"><span class="status-note">${where}</span>${extra.length ? html`<span class="where-more"> · ${extra.join(' · ')}</span>` : nothing}${item ? jobsOf(state, t).map((r) => html` ${refLink(ctx, r)}`) : nothing}${clipCount(t, ctx)} ${mrChip(state, t)}</div>
         <span class="chip sr-only">${done.done ? 'Done' : statusLabel(t)}</span></div>
       <div class="rside">${done.done ? nothing : myFlag(state, t, risk, today)}
         ${!item && !done.done ? html`<span class="muted">${fmtMinutes(est(t))}</span>` : nothing}
@@ -261,7 +263,16 @@ export function teamView(ctx, { previewAs = null } = {}) {
         ? html`<button class="trow show-all" data-next-all aria-expanded=${showAll ? 'true' : 'false'} @click=${() => { ui.nextAll = !showAll; draw(); }}>${showAll ? 'Show fewer' : `Show all ${bySec.next.length}`} ${ico('chev', 16)}</button>` : nothing)}
     ${me && mine.length && !groups.open.length ? html`<p class="empty" data-all-done>Nothing left to do right now.</p>` : nothing}
     ${groups.done.length ? html`<section class="group done-group"><div class="gh"><h3 class="done-head" data-done-head>Done today (${groups.done.length})</h3></div>
-      <div class="my-rows" data-done-group>${groups.done.map((x) => row(x, 'done', 'done'))}</div></section>` : nothing}`;
+      <div class="my-rows" data-done-group>${groups.done.map((x) => row(x, 'done', 'done'))}</div></section>` : nothing}
+    ${me ? html`<button class="tb fin-open" data-open-finished-list @click=${() => { ui.finMine = newFinishedFilter(); draw(); window.scrollTo(0, 0); }}>${ico('check', 16)} Finished Task List items</button>` : nothing}`;
+  // My finished items, searched and filtered (1.13.0); back to My tasks with the button on top.
+  const finMine = () => {
+    const rows = finishedItems(state, ui.finMine, { only: me });
+    return html`<section class="tl-page" data-my-finished><div class="screen-head"><div><h2>Finished items</h2><p class="screen-sub" data-finished-sub>${rows.length} finished · ${periodLabel(ui.finMine)}</p></div>
+        <button class="tb" data-close-finished @click=${() => { ui.finMine = null; draw(); }}>Back to my tasks</button>
+        <div class="filter-bar" role="group" aria-label="Filter finished items">${finishedFilters(ctx, ui.finMine, { only: me })}</div></div>
+      ${finishedTable(ctx, rows, { only: me })}</section>`;
+  };
 
   // ---- the whole board, read-only: the admin board's quiet rows (B2) ----
   const isMineRow = (t) => Boolean(me) && t.assignee === me;
@@ -286,21 +297,21 @@ export function teamView(ctx, { previewAs = null } = {}) {
       const big = bigOver(left, est(t));
       const note = overNote(left, est(t));
       return html`<div class="mini-row nrow ${running ? (stopped ? 'stopped' : 'running') : 'paused'} ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
-        <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
+        <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${titleView(state, t)}</strong></button>
           <div class="meta"><span class="sr-only">${STATUS_LABEL[t.status]} · </span><span class="${stopped ? 't-late' : ''} ${big ? 'bigover' : ''}" ?data-big-over=${big} data-left title=${leftTitle(est(t))}>${words}${note ? html`<span class="over-note" data-over-note> · ${note}</span>` : nothing}</span></div>
           ${running ? progressBar(t, { words: false }) : nothing}</div>
         <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
     };
     const waitRow = (t, i) => html`<div class="mini-row wrow ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
         <span class="pos" aria-hidden="true">${i + 1}</span>
-        <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
+        <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${titleView(state, t)}</strong></button>
           <div class="meta">${t.parts} parts · ${reasonText(t)}<span class="sr-only"> · Waiting · ${ordinal(i + 1)} in line</span></div></div>
         <div class="rside">${boardFlag(t)}<span class="est">${fmtMinutes(est(t))}</span>${whoMark(t)}</div></div>`;
     return html`${active.length ? html`<div class="sec">Now</div>${active.map(nowRow)}` : nothing}
       ${waiting.length ? html`<div class="sec">Waiting</div>${waiting.map(waitRow)}` : nothing}`;
   };
   const boardItemRow = (t) => html`<div class="mini-row wrow item ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
-      <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${cardTitle(state, t)}</strong></button>
+      <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${titleView(state, t)}</strong></button>
         <div class="meta">${statusLabel(t)}${t.dueDate ? ` · due ${dateLabel(t.dueDate)}` : ''}</div></div>
       <div class="rside">${boardFlag(t)}${whoMark(t)}</div></div>`;
 
@@ -338,12 +349,12 @@ export function teamView(ctx, { previewAs = null } = {}) {
     ${ui.toast && !panelOpen(ui) ? html`<div class="toast" role="alert" data-toast>${ui.toast}</div>` : nothing}
     ${ui.teamCal ? html`<div class="wrap">${calendarView(ctx, { me })}</div>` : html`<div class="wrap">
       <div class="bar2"><div class="seg two team-switch" role="group" aria-label="Show">
-          <button data-team-view="mine" aria-pressed=${view === 'mine' ? 'true' : 'false'} @click=${() => { ui.teamView = 'mine'; draw(); }}>My tasks${me ? ` · ${nOpen}` : ''}</button>
+          <button data-team-view="mine" aria-pressed=${view === 'mine' ? 'true' : 'false'} @click=${() => { ui.teamView = 'mine'; ui.finMine = null; draw(); }}>My tasks${me ? ` · ${nOpen}` : ''}</button>
           <button data-team-view="board" aria-pressed=${view === 'board' ? 'true' : 'false'} @click=${() => { ui.teamView = 'board'; draw(); }}>Whole board</button></div>
         ${!preview && me ? html`<span class="team-adds">
           <button class="tb" data-add-own @click=${() => { ui.addItem = openItemForm(ui, state, me); draw(); }}>${ico('plus', 18)} Add to my list</button>
           <button class="btn primary" data-add @click=${() => { ui.add = openAddForm(ui, state); draw(); }}>${ico('plus', 18)} Add task</button></span>` : nothing}</div>
-      ${view === 'board' ? wholeBoard : html`${me && !preview ? tagPhotosBar(ctx) : nothing}<div class="mine" data-my-tasks>${myTasks}</div>`}
+      ${view === 'board' ? wholeBoard : html`${me && !preview ? tagPhotosBar(ctx) : nothing}<div class="mine" data-my-tasks>${ui.finMine && me ? finMine() : myTasks}</div>`}
     </div>`}
     ${ui.addItem ? addItemDialog(ctx) : nothing}
     ${ui.add && !preview ? addTaskDialog(ctx) : nothing}

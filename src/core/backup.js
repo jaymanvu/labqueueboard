@@ -27,6 +27,9 @@ export function buildSnapshot(state, now = new Date()) {
     // Who has each machine, and the Today lines (1.12; absent until first set).
     ...(state.ownersDoc ? { owners: state.ownersDoc } : {}),
     ...(state.todayDoc ? { today: state.todayDoc } : {}),
+    // The Task List's reasons and the job colors (1.13; absent until first saved).
+    ...(state.itemReasonsDoc ? { itemReasons: state.itemReasons } : {}),
+    ...(state.colorsDoc ? { colors: state.colorsDoc } : {}),
     // MR tag print runs (absent while none was ever printed).
     ...(state.mrBatches && state.mrBatches.length ? { mrBatches: state.mrBatches } : {}),
     ...(state.prdBatches && state.prdBatches.length ? { prdBatches: state.prdBatches } : {}),
@@ -90,6 +93,11 @@ export function parseSnapshot(text) {
     if (snap[key] === undefined || snap[key] === null) delete snap[key];
     else if (!isObj(snap[key])) return { error: `The ${what} in the backup are invalid.` };
   }
+  // Nor Task List reasons or job colors (before 1.13).
+  if (snap.itemReasons === undefined || snap.itemReasons === null) delete snap.itemReasons;
+  else if (!Array.isArray(snap.itemReasons) || !snap.itemReasons.every((r) => typeof r === 'string')) return { error: 'The Task List reasons in the backup are invalid.' };
+  if (snap.colors === undefined || snap.colors === null) delete snap.colors;
+  else if (!isObj(snap.colors)) return { error: 'The job colors in the backup are invalid.' };
   // Older backups have no MR tag print runs.
   // (mrBatches: MR tags; prdBatches: production codes, 1.10.)
   for (const [key, what, a] of [['mrBatches', 'MR tag', 'An'], ['prdBatches', 'production code', 'A']]) {
@@ -181,7 +189,7 @@ export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
     jobs.get(r.jobNumber)?.partName ?? '',
     r.machine,
     r.machine === TASK_LIST ? '' : r.parts,
-    r.machine === TASK_LIST ? '' : r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason,
+    r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason || '',
     doneByCell(r, nameOf),
     r.estimatedMin,
     r.actualMin,

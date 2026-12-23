@@ -1,4 +1,4 @@
-import { DEFAULT_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
+import { DEFAULT_REASONS, DEFAULT_ITEM_REASONS, TASK_LIST, MACHINES, GENERAL_JOB, GENERAL_JOB_NAME, OTHER_REASON, UNASSIGNED } from '../core/constants.js';
 import { canEditField, canSetProgress, canDeleteTask, isTaskList, validDueDate } from '../core/cards.js';
 import { nextOccurrence, repeatProblem } from '../core/repeat.js';
 import { hashPin, verifyPin, validPin } from '../core/pin.js';
@@ -10,6 +10,8 @@ import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core
 import { workingDayFor } from '../core/hours.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
 import { normalizeOwners, normalizeToday, mondayOf, turnsFrom, swapPatch, lineAfterMove } from '../core/week.js';
+import { linkedIds } from '../core/itemLinks.js';
+import { missingColors, validColor } from '../core/jobColors.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 import { SERIES, kindOfNumber, tagNumber, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
@@ -46,6 +48,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     people: [],
     reasons: [],
     reasonsLoaded: false,
+    itemReasons: DEFAULT_ITEM_REASONS,
+    itemReasonsDoc: null,
+    colors: {},
+    colorsDoc: null,
     settings: {},
     hours: normalizeHours(null),
     hoursDoc: null,
@@ -108,6 +114,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchCol('comments', (docs) => ({ comments: docs.map((d) => ({ ...d.data, id: d.id })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)) }));
   watchCol('seen', (docs) => ({ seen: Object.fromEntries(docs.map((d) => [d.id, d.data.tasks || {}])) }));
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
+  watchDoc('settings/itemReasons', (data) => ({ itemReasons: data && Array.isArray(data.list) ? data.list : DEFAULT_ITEM_REASONS, itemReasonsDoc: data || null }));
+  watchDoc('settings/colors', (data) => ({ colors: data || {}, colorsDoc: data || null }));
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
   watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
@@ -144,6 +152,14 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const saveSettingsDoc = async (path, patch) => {
     if (await store.getDoc(path)) await store.updateDoc(path, patch);
     else await store.setDoc(path, patch);
+  };
+  /** Save a color for each job that has none (jobs with work on the board choose first). A color that can't be saved is no error: it is tried again. */
+  const saveMissingColors = async (extra = []) => {
+    const onBoard = new Set(state.tasks.filter((t) => !isTaskList(t) && !isDone(t, state.completions).done).map((t) => t.jobNumber));
+    const saved = (await store.getDoc('settings/colors')) || {};
+    const add = missingColors([...new Set([...state.jobs.keys(), ...extra])], saved, onBoard);
+    if (add.size) await saveSettingsDoc('settings/colors', Object.fromEntries([...add].map(([jn, c]) => [jobDocId(jn), c]))).catch(() => {});
+    return add.size;
   };
   const waitingIds = (machine) => orderQueue(state.tasks.filter((t) => !isDone(t, state.completions).done), machine).filter((t) => t.status === 'waiting').map((t) => t.id);
   /** After a job was moved by hand: keep it on the side of the Today line it was put on. */
@@ -184,6 +200,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     const name = jn === GENERAL_JOB ? GENERAL_JOB_NAME : (partName || '').trim();
     if (!name) throw err('job-missing');
     await store.setDoc(`jobs/${jobDocId(jn)}`, { jobNumber: jn, partName: name, cavities: null, partsPerShot: null, estimateFrom: {} });
+    await saveMissingColors([jn]);
     return jn;
   }
   async function upsert(path, patch) {
@@ -241,6 +258,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         estimateFrom: job.estimateFrom || {},
       };
       await store.setDoc(`jobs/${jobDocId(jobNumber)}`, doc);
+      await saveMissingColors([jobNumber]);
       return jobNumber;
     },
     async addTask({ machine, jobNumber, parts, reason, reasonOther = null, assignee = null, estimateOverrideMin = null, urgent = false, job: savedJob = null, dueDate = null, description = '', neededBy = null, requestedBy = '', setups = null, requestId = null, mr = null, machineKind = null }) {
@@ -516,6 +534,34 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     async setReasons(list) {
       await store.setDoc('settings/reasons', { list });
     },
+    /** The Task List's own reasons (1.13.0). */
+    async setItemReasons(list) {
+      await store.setDoc('settings/itemReasons', { list });
+    },
+    /** A job's color (1.13.0): '#RRGGBB'. */
+    async setJobColor(jobNumber, color) {
+      runsQueue();
+      if (!validColor(color)) throw err('bad-color');
+      await saveSettingsDoc('settings/colors', { [jobDocId(jobNumber)]: color.toUpperCase() });
+    },
+    /** Housekeeping: every job gets a color, once. Waits until everything is loaded, so a saved color is never replaced. */
+    async fillJobColors() { return state.connection.confirmed ? saveMissingColors() : 0; },
+    /** Link a Task List item to a machine job (on the board or in History). Changes neither one's status. */
+    async linkJob(itemId, jobTaskId) {
+      runsQueue();
+      requirePerson();
+      if (!isTaskList(task(itemId))) throw err('not-allowed');
+      const job = state.tasks.find((t) => t.id === jobTaskId) || state.history.find((r) => r.taskId === jobTaskId);
+      if (!job) throw err('task-missing');
+      if (isTaskList(job)) throw err('not-allowed');
+      if (linkedIds(task(itemId)).includes(jobTaskId)) return;
+      await store.updateDoc(`tasks/${itemId}`, { linkedJobs: { [jobTaskId]: { at: iso(), by: me.userId } } });
+    },
+    async unlinkJob(itemId, jobTaskId) {
+      runsQueue();
+      requirePerson();
+      if (linkedIds(task(itemId)).includes(jobTaskId)) await store.updateDoc(`tasks/${itemId}`, { linkedJobs: { [jobTaskId]: null } });
+    },
 
     // ---- lab hours (Calendar View) ----
     /** Normal weekly hours: {0..6: {start:'HH:MM', end:'HH:MM'} | null} by weekday (0 = Sunday); null = off. */
@@ -774,6 +820,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const keepComments = new Set((snap.comments || []).map((c) => c.id));
       for (const { id, ...c } of snap.comments || []) await store.setDoc(`comments/${id}`, c);
       await store.setDoc('settings/reasons', { list: snap.reasons });
+      if (snap.itemReasons) await store.setDoc('settings/itemReasons', { list: snap.itemReasons });
+      if (snap.colors) await store.setDoc('settings/colors', snap.colors);
       // Backups from before the Calendar View have no lab hours: keep the current ones.
       if (snap.hours) await store.setDoc('settings/hours', snap.hours);
       // Backups from before machine down time have none: keep the current down time.
@@ -823,13 +871,16 @@ export function createApp({ store, me, role, now = () => new Date() }) {
 
     // ---- Task List and cards ----
     /** jobNumber defaults to 0000 (odd jobs); a new number needs newJobPart (the part name) to add it to the Job library. */
-    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false, jobNumber = GENERAL_JOB, newJobPart = null }) {
+    async addTaskListItem({ title, description = '', dueDate = null, assignee = null, repeat = null, urgent = false, jobNumber = GENERAL_JOB, newJobPart = null, reason = null, reasonOther = null, linkedJobs = [] }) {
       requirePerson();
       if (!isAdmin() && assignee !== me.userId) throw err('not-yours');
       if (!title || !String(title).trim()) throw err('bad-title');
       if (!validDueDate(dueDate)) throw err('bad-date');
       const badRepeat = repeatProblem(repeat, dueDate);
       if (badRepeat) throw err(badRepeat);
+      const why = String(reason || '').trim() || null;
+      const whyOther = why === OTHER_REASON ? String(reasonOther || '').trim() : null;
+      if (why === OTHER_REASON && !whyOther) throw err('bad-reason');
       const jn = await ensureJobForItems(jobNumber, newJobPart);
       const id = store.newId('tasks');
       const mine = state.tasks.filter((x) => isTaskList(x) && x.assignee === (assignee || null));
@@ -838,7 +889,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         dueDate: dueDate || null, dueLog: [], repeat: withAnchor(repeat, dueDate) || null, seriesId: repeat ? id : null, occurrence: 1,
         assignee: assignee || null, urgent: Boolean(urgent), status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, urgent),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, assignedAt: iso(), assignedBy: me.userId, doneAt: null, doneBy: null,
-        excludeFromHistory: true,
+        excludeFromHistory: true, reason: why, reasonOther: whyOther,
+        ...(linkedJobs.length ? { linkedJobs: Object.fromEntries(linkedJobs.map((x) => [x, { at: iso(), by: me.userId }])) } : {}),
       });
       return id;
     },
@@ -864,7 +916,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       }
       if ('reason' in out) {
         out.reason = String(out.reason || '').trim();
-        if (!out.reason) throw err('bad-reason');
+        if (!out.reason && isTaskList(t)) out.reason = null;
+        else if (!out.reason) throw err('bad-reason');
         if (out.reason !== OTHER_REASON) out.reasonOther = null;
         else if (!String(out.reasonOther ?? t.reasonOther ?? '').trim()) throw err('bad-reason');
       }
@@ -934,7 +987,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         dueDate: due, ...(due !== slot ? { scheduledDue: slot } : {}), dueLog: [], repeat: t.repeat, seriesId, occurrence,
         assignee: t.assignee, urgent: false, status: 'waiting', rank: rankAtEnd(mine, TASK_LIST, false),
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,
-        excludeFromHistory: true,
+        excludeFromHistory: true, reason: t.reason ?? null, reasonOther: t.reasonOther ?? null,
       });
       return nextId;
     },
