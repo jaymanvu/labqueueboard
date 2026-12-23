@@ -5,10 +5,11 @@ import { hashPin, verifyPin, validPin } from '../core/pin.js';
 import { fmtIsoDate } from '../core/format.js';
 import { normalizeJobNumber, jobDocId, jobNeeds, groupFor, timesFor, jobSetups, KIND_MACHINES, kindOf, machinesFor, setupCards, setupChoices } from '../core/jobs.js';
 import { estimateFor, historyStats, historyWindow, estimateAccuracy, enteredMinutes, timeLeft, hasSetups, progressCount } from '../core/estimate.js';
-import { rankAtEnd, rankForMove, rankBefore, rankAt, isDone, toHistoryRecord } from '../core/tasks.js';
+import { rankAtEnd, rankForMove, rankBefore, rankAt, orderQueue, isDone, toHistoryRecord } from '../core/tasks.js';
 import { normalizeHours, changeProblem, weekProblem, allMachines } from '../core/calendar.js';
 import { workingDayFor } from '../core/hours.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
+import { normalizeOwners, normalizeToday, mondayOf, turnsFrom, swapPatch, lineAfterMove } from '../core/week.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
 import { SERIES, kindOfNumber, tagNumber, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
@@ -50,6 +51,10 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     hoursDoc: null,
     downtime: [],
     downtimeDoc: null,
+    owners: normalizeOwners(null),
+    ownersDoc: null,
+    today: {},
+    todayDoc: null,
     mrBatches: [],
     prdBatches: [],
     mrRequests: [],
@@ -106,6 +111,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/app', (data) => ({ settings: data || {} }));
   watchDoc('settings/hours', (data) => ({ hours: normalizeHours(data), hoursDoc: data || null }));
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
+  watchDoc('settings/owners', (data) => ({ owners: normalizeOwners(data), ownersDoc: data || null }));
+  watchDoc('settings/today', (data) => ({ today: normalizeToday(data), todayDoc: data || null }));
   watchCol('mrBatches', (docs) => ({ mrBatches: normalizeBatches(docs) }));
   watchCol('prdBatches', (docs) => ({ prdBatches: normalizeBatches(docs) }));
   watchCol('mrRequests', (docs) => ({ mrRequests: docs.map((d) => ({ ...d.data, id: d.id })) }));
@@ -134,6 +141,19 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     : (t.partsDoneWas == null ? {} : { partsDone: t.partsDoneWas === 'none' ? null : t.partsDoneWas, partsDoneWas: null }));
   const adminOnly = () => { if (!isAdmin()) throw err('not-allowed'); };
   /** Running the queue (1.4.0): the admin, or a team member under their own name. */
+  const saveSettingsDoc = async (path, patch) => {
+    if (await store.getDoc(path)) await store.updateDoc(path, patch);
+    else await store.setDoc(path, patch);
+  };
+  const waitingIds = (machine) => orderQueue(state.tasks.filter((t) => !isDone(t, state.completions).done), machine).filter((t) => t.status === 'waiting').map((t) => t.id);
+  /** After a job was moved by hand: keep it on the side of the Today line it was put on. */
+  const keepLine = async (id, side = null) => {
+    const t = task(id);
+    const line = state.today[t.machine];
+    const next = line ? lineAfterMove(line, waitingIds(t.machine), id, side) : null;
+    // Only a mark for the team: the move itself is saved, so a line that can't be saved is no error.
+    if (next) await store.updateDoc('settings/today', { [t.machine]: next }).catch(() => {});
+  };
   const runsQueue = () => {
     if (isAdmin()) return;
     if (role !== 'team') throw err('not-allowed');
@@ -306,7 +326,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`jobs/${jobDocId(jobNumber)}`, patch);
     },
     /** Move a task to another machine. If its job has no time there, `times` must supply it. */
-    async setMachine(id, machine, { times = null, beforeId } = {}) {
+    async setMachine(id, machine, { times = null, beforeId, lineSide = null } = {}) {
       runsQueue();
       const t = task(id);
       if (isTaskList(t) || machine === TASK_LIST) throw err('not-allowed');
@@ -328,6 +348,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // Who moved it and when: the person running the new machine is told if urgent work arrives there.
       const kind = machine === UNASSIGNED ? kindOf(t) : null;
       await store.updateDoc(`tasks/${id}`, { machine, rank, movedAt: iso(), movedBy: me.userId, ...(kind || t.machineKind ? { machineKind: kind } : {}) });
+      if (t.status === 'waiting') await keepLine(id, lineSide);
     },
     /** Change which of its job's setups a waiting card has (1.9.0): at least one, and only before any is done. */
     async setSetups(id, ids) {
@@ -341,21 +362,23 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       await store.updateDoc(`tasks/${id}`, { setups });
     },
     /** Put a waiting task just above beforeId in its own queue (null = the end). False when nothing changes. */
-    async moveTo(id, beforeId) {
+    async moveTo(id, beforeId, lineSide = null) {
       runsQueue();
       const t = task(id);
       if (t.status !== 'waiting') return false;
       const rank = rankAt(queueTasks(t), t.machine, id, beforeId);
-      if (rank === null || rank === t.rank) return false;
+      if (rank === null || rank === t.rank) { if (lineSide) await keepLine(id, lineSide); return false; }
       await store.updateDoc(`tasks/${id}`, { rank });
+      await keepLine(id, lineSide);
       return true;
     },
     /**
      * A card dropped by drag and drop. Board: `to` is a machine. Task List: `to` is a person id, or null
      * for Open. beforeId is the card it was dropped above (null = the end). A job with no time on the new
-     * machine throws 'time-missing' unless `times` is given, as with setMachine.
+     * machine throws 'time-missing' unless `times` is given, as with setMachine. lineSide: 'above' | 'below' when
+     * it was dropped right at the machine's Today line.
      */
-    async dropTask(id, { to, beforeId = null, times = null }) {
+    async dropTask(id, { to, beforeId = null, times = null, lineSide = null }) {
       runsQueue();
       const t = task(id);
       if (isDone(t, state.completions).done) return false;
@@ -365,8 +388,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         return app.moveTo(id, beforeId);
       }
       if (!MACHINES.includes(to) && to !== UNASSIGNED) throw err('not-allowed');
-      if (to !== t.machine) { await app.setMachine(id, to, { times, beforeId }); return true; }
-      return app.moveTo(id, beforeId);
+      if (to !== t.machine) { await app.setMachine(id, to, { times, beforeId, lineSide }); return true; }
+      return app.moveTo(id, beforeId, lineSide);
     },
     async toggleUrgent(id) {
       runsQueue();
@@ -384,6 +407,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const rank = rankForMove(queueTasks(t), t.machine, id, dir);
       if (rank === null) return false;
       await store.updateDoc(`tasks/${id}`, { rank });
+      await keepLine(id);
       return true;
     },
     async moveBefore(id, targetId) {
@@ -394,6 +418,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       const rank = rankBefore(queueTasks(t), t.machine, id, targetId);
       if (rank === null) return false;
       await store.updateDoc(`tasks/${id}`, { rank });
+      await keepLine(id);
       return true;
     },
     async reopen(id) {
@@ -458,7 +483,35 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       for (const t of state.tasks.filter((x) => x.assignee === userId && !isDone(x, state.completions).done)) {
         await app.setAssignee(t.id, isTaskList(t) && itemsTo !== undefined ? itemsTo : reassignTo);
       }
+      // Out of the weekly turns too; the others keep the machines they have this week where they can.
+      const week = mondayOf(now());
+      if (state.owners.turns.includes(userId)) await app.setOwnerTurns(turnsFrom(state.owners, state.people, week).filter((id) => id !== userId));
       await store.updateDoc(`people/${userId}`, { active: false });
+    },
+
+    // ---- who has each machine this week, and the Today line (1.12.0); they only inform, nothing else follows them ----
+    /** Who takes turns, in order: from this week the first has the first machine, the second the second, and so on. */
+    async setOwnerTurns(ids) {
+      adminOnly();
+      await saveSettingsDoc('settings/owners', { turns: [...new Set(ids)], start: mondayOf(now()) });
+    },
+    /** One week's change: give a machine to someone (null = no one) that week only. Past weeks' changes are dropped. */
+    async setOwner(week, machine, personId) {
+      adminOnly();
+      if (!MACHINES.includes(machine)) throw err('bad-machine');
+      const old = Object.keys(state.owners.swaps).filter((w) => w < mondayOf(now()));
+      await saveSettingsDoc('settings/owners', { swaps: { ...Object.fromEntries(old.map((w) => [w, null])), [week]: swapPatch(state.owners, state.people, week, machine, personId) } });
+    },
+    /** Put a machine's Today line under its first n waiting jobs. */
+    async setTodayLine(machine, n) {
+      runsQueue();
+      if (!MACHINES.includes(machine)) throw err('bad-machine');
+      const ids = waitingIds(machine);
+      await saveSettingsDoc('settings/today', { [machine]: { above: ids.slice(0, n), below: ids.slice(n), at: iso(), by: me.userId } });
+    },
+    async clearTodayLine(machine) {
+      runsQueue();
+      if (state.today[machine]) await store.updateDoc('settings/today', { [machine]: null });
     },
     async setReasons(list) {
       await store.setDoc('settings/reasons', { list });
@@ -725,6 +778,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (snap.hours) await store.setDoc('settings/hours', snap.hours);
       // Backups from before machine down time have none: keep the current down time.
       if (snap.downtime) await store.setDoc('settings/downtime', snap.downtime);
+      // Likewise the machine owners and the Today lines (from 1.12.0).
+      if (snap.owners) await store.setDoc('settings/owners', snap.owners);
+      if (snap.today) await store.setDoc('settings/today', snap.today);
       // MR tag print runs are added back but never removed: a run printed after the backup is still on tags in the lab,
       // so its numbers must not be handed out again.
       for (const { id, ...b } of snap.mrBatches || []) if (!s.mrBatches.some((x) => x.id === id)) await store.setDoc(`mrBatches/${id}`, b);

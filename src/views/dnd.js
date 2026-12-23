@@ -48,7 +48,7 @@ export function installDragDrop(root, { onDrop, onEnd }) {
   const kidsOf = (zone, sy) => [...zone.children].map((el) => {
     const r = el.getBoundingClientRect();
     const id = el.hasAttribute('data-drag') ? el.getAttribute('data-drag') : null;
-    return { el, top: r.top + sy, mid: r.top + sy + r.height / 2, id, order: id ? orderOf(el) : null };
+    return { el, top: r.top + sy, mid: r.top + sy + r.height / 2, id, order: id ? orderOf(el) : null, line: el.hasAttribute('data-today-line') };
   });
 
   function begin(x, y) {
@@ -127,6 +127,7 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     const zi = over && !over.blocked ? over : null;
     let insertAt = -1;
     let beforeId = null;
+    let lineSide = null;
     if (zi) {
       const cards = zi.kids.filter((k) => k.id && k.el !== d.card);
       const before = landingBefore(d, zi === d.homeInfo, cards, py);
@@ -135,8 +136,17 @@ export function installDragDrop(root, { onDrop, onEnd }) {
       // After the last card: everything that follows it (Done list, "Nothing here") moves down.
       // No cards: everything after the column heading (its first child) moves down.
       else insertAt = cards.length ? zi.kids.indexOf(cards[cards.length - 1]) + 1 : 1;
+      // Right at the machine's Today line (1.12.0): it lands on the side of the line the pointer is on.
+      const line = d.waiting ? zi.kids.findIndex((k) => k.line) : -1;
+      if (line >= 0) {
+        const between = zi.kids.slice(Math.min(line + 1, insertAt), Math.max(line, insertAt));
+        if (between.every((k) => k.el === d.card)) {
+          lineSide = py < zi.kids[line].mid ? 'above' : 'below';
+          insertAt = lineSide === 'above' ? line : line + 1;
+        }
+      }
     }
-    d.target = zi ? { key: zi.key, beforeId } : null;
+    d.target = zi ? { key: zi.key, beforeId, lineSide } : null;
     const src = d.homeInfo.kids.findIndex((k) => k.el === d.card);
     for (const z of d.info) {
       const isTarget = z === zi;
@@ -145,8 +155,8 @@ export function installDragDrop(root, { onDrop, onEnd }) {
         if (k.el === d.card) return;
         let shift = 0;
         if (isTarget && isHome) {
-          if (k.id && i < src && i >= insertAt) shift = d.gap;
-          else if (k.id && i > src && i < insertAt) shift = -d.gap;
+          if ((k.id || k.line) && i < src && i >= insertAt) shift = d.gap;
+          else if ((k.id || k.line) && i > src && i < insertAt) shift = -d.gap;
         } else if (isTarget) {
           if (i >= insertAt) shift = d.gap;
         } else if (isHome && i > src) shift = -d.gap;
@@ -187,8 +197,10 @@ export function installDragDrop(root, { onDrop, onEnd }) {
     swallowClick = true;
     setTimeout(() => { swallowClick = false; }, 80);
     const t = d.target;
-    const moved = t && (t.key !== d.from || (t.beforeId !== d.nextId && t.beforeId !== d.id));
-    if (commit && moved) onDrop({ id: d.id, kind: d.kind, from: d.from, to: t.key, beforeId: t.beforeId, rect });
+    const lineAt = d.homeInfo.kids.findIndex((k) => k.line);
+    const wasSide = d.homeInfo.kids.findIndex((k) => k.el === d.card) < lineAt ? 'above' : 'below';
+    const moved = t && (t.key !== d.from || (t.beforeId !== d.nextId && t.beforeId !== d.id) || (t.lineSide && t.lineSide !== wasSide));
+    if (commit && moved) onDrop({ id: d.id, kind: d.kind, from: d.from, to: t.key, beforeId: t.beforeId, lineSide: t.lineSide, rect });
     else onEnd({ id: d.id, rect });
   }
 

@@ -13,6 +13,15 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.12.0: machine owners and the Today line.** Each machine shows who looks after it this week (board, My tasks, TV).
+The lead sets who takes turns in **Machine owners…** (name menu, a column's ⋯, or the name itself); the turns move on every
+Monday, and any one week can be changed (someone who already has a machine that week trades places). Each machine's Waiting
+list has a red **Today** line that the lead or a technician drags to where the team expects to get today. Neither changes
+estimates, the Calendar, the order or who a job is given to.
+- *Data:* `settings/owners` (`turns`, `start` = a Monday, `swaps` by week) and `settings/today` (per machine `above` and
+  `below` = task ids, `at`, `by`). The rules are in `src/core/week.js`: the line remembers which jobs were on each side, so it
+  stays under the ones that are left. Older versions ignore both; jobs they move keep the line where it fits best.
+
 **1.9.0: a tag photo of a job with setups makes its setup cards.** A clean reading makes one card per kind of machine
 that lists setups (Atos, CMM) in Unassigned, linked as one request, with every setup on it, as Add task's Decide later
 does. The setups not needed are unticked on the card: **Setups → Change**, by the lead or a technician, while it is
@@ -751,7 +760,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, and 1.11.0 (nothing new in the data) for 1.0.0–1.10.0.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, and 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

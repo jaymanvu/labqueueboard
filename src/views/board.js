@@ -6,13 +6,16 @@ import { fmtMinutes, fmtClock, fmtDay } from '../core/format.js';
 import { orderQueue, isDone, canMove } from '../core/tasks.js';
 import { groupFor, jobNeeds, kindOf, machinesFor, KIND_LABEL } from '../core/jobs.js';
 import { estimateFor, timeLeft, queueMinutes, progressOf, progressWords, hasSetups } from '../core/estimate.js';
-import { dueState, canDeleteTask } from '../core/cards.js';
+import { dueState, canDeleteTask, canRunQueue } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
 import { mrChip, requestWords, liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar, showMachine, openLabSetup } from './calendar.js';
 import { ico } from './icons.js';
+import { ownerChip, openOwners } from './owners.js';
+import { todayLine } from './todayLine.js';
+import { linePlace } from '../core/week.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
 
 function sourceOf(state, t) {
@@ -46,7 +49,7 @@ function moveTimePrompt(ctx, t) {
   const confirm = () => {
     const times = { minPerPart: Number(m.tpp), ...(m.setup.trim() !== '' ? { setupMin: Number(m.setup) } : {}) };
     ui.moveTime = null;
-    run(app.setMachine(t.id, m.machine, { times, ...(m.beforeId !== undefined ? { beforeId: m.beforeId } : {}) }));
+    run(app.setMachine(t.id, m.machine, { times, ...(m.beforeId !== undefined ? { beforeId: m.beforeId, lineSide: m.lineSide } : {}) }));
   };
   return html`<div class="note missing" data-move-time>
     <strong>Job ${t.jobNumber} (${job ? job.partName : ''}) has no ${label} time yet</strong>
@@ -364,6 +367,8 @@ function columnMenu(ctx, m, { down, flagged, only }) {
       down ? null : { label: 'Mark down now…', icon: ico('wrench'), attr: 'data-mark-down', value: m, aria: `Mark ${m} down…`, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true })) },
       lead ? { label: 'Plan down time…', icon: ico('cal'), attr: 'data-plan-down', value: m, onSelect: () => toCal(() => openDownForm(ui, m, { fromBoard: true, kind: 'planned' })) } : null,
       { label: 'Open in Calendar', icon: ico('cal'), attr: 'data-open-cal', value: m, onSelect: () => toCal(() => showMachine(ui, m)) },
+      lead ? { label: 'Machine owners…', icon: ico('users'), attr: 'data-col-owners', value: m, onSelect: () => { openOwners(ui); draw(); } } : null,
+      app.state.today[m] ? { label: 'Remove the Today line', icon: ico('x'), attr: 'data-clear-today', value: m, onSelect: () => ctx.run(app.clearTodayLine(m)) } : null,
       'sep',
       { label: 'Show only late / at risk', icon: ico('filter'), attr: 'data-risk-menu', value: m, checked: only, disabled: !flagged, onSelect: () => { ui.riskOnly = only ? null : m; draw(); } },
     ], { cls: 'col-menu', label: `${m} queue` })}`;
@@ -463,6 +468,16 @@ export function boardView(ctx) {
     const nowCards = shownHere.filter((x) => !x.pending && x.t.status !== 'waiting');
     const waitingCards = shownHere.filter((x) => x.pending || x.t.status === 'waiting');
     const waitPos = new Map(q.filter((t) => t.status === 'waiting').map((t, i) => [t.id, i + 1]));
+    // The Today line (1.12.0) sits among the waiting cards; until it is first set, at the top, saying how to use it.
+    const waitingIds = q.filter((t) => t.status === 'waiting').map((t) => t.id);
+    const line = state.today[m] || null;
+    const canLine = canRunQueue({ role: app.role, me: state.me.userId });
+    const listed = [...waitingCards];
+    if (waitingIds.length && !only && (line || canLine)) {
+      const n = line ? linePlace(line, waitingIds) : 0;
+      const last = n ? listed.findIndex((x) => !x.pending && x.t.id === waitingIds[n - 1]) : -1;
+      listed.splice(last + 1, 0, { line: { machine: m, line, n, ids: waitingIds, can: canLine } });
+    }
     return html`<section class="col bcol ${down ? 'is-down' : ''}" data-col=${m} data-drop=${m} data-drop-kind="machine" ?data-machine-down=${Boolean(down)} aria-label=${`${m} queue`}>
       <div class="col-head">
         <div class="col-title"><h2>${m}</h2>${down && f.machines[m].unknown
@@ -474,6 +489,7 @@ export function boardView(ctx) {
             title=${only ? 'Show every card in this column again' : 'Show only the jobs that are Late or At risk for their Needed by date'}
             @click=${() => { ctx.ui.riskOnly = only ? null : m; draw(); }}>${[nLate ? html`<span class="t-late">${nLate} late</span>` : '', nLate && nRisk ? ' · ' : '', nRisk ? html`<span class="t-risk">${nRisk} at risk</span>` : '']}</button>` : nothing}
           <span class="col-menu-host">${columnMenu(ctx, m, { down, flagged: flagged.length > 0, only })}</span></div>
+        ${ownerChip(ctx, m, now)}
         ${down ? html`<div class="down-strip" data-down=${m}><span class="dot late" aria-hidden="true"></span>${downLine(down, now, 'down-word')}
             ${ctx.ui.confirmEndDown === down.id
               // Ending down time someone else entered can't be put back from a tablet (pass 2, #6): it asks first.
@@ -488,7 +504,7 @@ export function boardView(ctx) {
       ${nowCards.length ? html`<div class="sec">Now</div>` : nothing}
       ${repeat(nowCards, (x) => x.t.id, (x) => nowCard(ctx, x.t, est, q, now, risks.get(x.t.id)))}
       ${waitingCards.length ? html`<div class="sec">Waiting</div>` : nothing}
-      ${repeat(waitingCards, (x) => (x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.pending ? pendingCard(ctx, x.t) : row(ctx, x.t, est, q, waitPos.get(x.t.id), risks.get(x.t.id))))}
+      ${repeat(listed, (x) => (x.line ? 'today-line' : x.pending ? `pending-${x.t.id}` : x.t.id), (x) => (x.line ? todayLine(ctx, x.line, now) : x.pending ? pendingCard(ctx, x.t) : row(ctx, x.t, est, q, waitPos.get(x.t.id), risks.get(x.t.id))))}
       ${q.length ? nothing : html`<div class="empty">Nothing queued.</div>`}
       ${done.length ? html`<div class="done-list" data-done><div class="sec">Done today</div>
         ${done.map((t) => html`<div class="done-row" data-done-task=${t.id}><span>${titleOf(state, t)} · ${doneByText(state, t, isDone(t, state.completions).by)}</span>

@@ -70,6 +70,14 @@ async function seed() {
   if (q.get('stats') === '1') seedStats(docs);
   if (q.get('unassigned') === '1') seedUnassigned(docs);
   if (q.get('setups') === '1') seedSetups(docs);
+  // ?week=1 (1.12.0): machine owners from this week (Mon 30 Nov), and a Today line set at 8:12 (on the CMM: yesterday).
+  if (q.get('week') === '1') {
+    docs['settings/owners'] = { turns: ['sam', 'priya', 'alex'], start: '2026-11-30', swaps: { '2026-12-14': { 'Atos C': 'jordan' } } };
+    const wait = (m) => Object.entries(docs).filter(([p, d]) => p.startsWith('tasks/') && d.machine === m && d.status === 'waiting')
+      .sort(([, a], [, b]) => Number(b.urgent) - Number(a.urgent) || a.rank - b.rank).map(([p]) => p.slice(6));
+    const line = (m, n, at) => ({ above: wait(m).slice(0, n), below: wait(m).slice(n), at, by: 'lead' });
+    docs['settings/today'] = { 'Atos Q': line('Atos Q', 2, new Date(2026, 11, 2, 8, 12).toISOString()), 'Atos C': line('Atos C', 1, new Date(2026, 11, 2, 8, 12).toISOString()), CMM: line('CMM', 2, new Date(2026, 11, 1, 8, 5).toISOString()) };
+  }
   if (q.get('pin') !== 'none') docs['settings/app'] = { adminPin: await hashPin('1234'), lastDailyBackupAt: '2026-12-02T07:00:00Z' };
   if (q.get('backup') === '1') fs._files.set('backups/board-2026-12-01.json', { text: JSON.stringify(backupSnapshot()), mtimeMs: 1 });
   fs._files.set('board.json', { text: JSON.stringify({ formatVersion: FORMAT_VERSION, savedAt: null, docs, folded: {} }), mtimeMs: 1 });
