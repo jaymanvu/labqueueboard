@@ -48,6 +48,7 @@ const nameIn = (snap, id) => {
 export function taskLabel(snap, t) {
   if (!t) return 'a card';
   if (t.machine === TASK_LIST) return t.title || 'a Task List item';
+  if (t.other) return t.jobNumber && t.jobNumber !== '0000' ? `${t.jobNumber} · ${t.title}` : t.title;
   const job = snap.jobs.get(t.jobNumber);
   return `${t.jobNumber} · ${job ? job.partName : 'Unknown job'}`;
 }

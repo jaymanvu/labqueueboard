@@ -46,7 +46,7 @@ export function searchGroups(state, query) {
       key: 'board', title: 'On the board',
       found: quickSearch(query, board, (t) => ({
         // "at risk" and "late" find the jobs flagged At risk / Late for their Needed by date.
-        job: t.jobNumber, texts: [partName(state, t.jobNumber), reasonText(t), t.requestedBy, t.assignee ? nameOf(state, t.assignee) : null, t.machine, riskWords(risks.get(t.id))],
+        job: t.jobNumber, texts: [partName(state, t.jobNumber), t.title, t.mr, reasonText(t), t.requestedBy, t.assignee ? nameOf(state, t.assignee) : null, t.machine, riskWords(risks.get(t.id))],
       }), boardTie(placeOf)),
       item: (t) => ({
         kind: 'task', id: t.id, task: t, title: titleView(state, t), status: STATUS_LABEL[t.status], statusKey: t.status, risk: risks.get(t.id) || null,
@@ -64,7 +64,7 @@ export function searchGroups(state, query) {
     {
       key: 'history', title: 'History',
       found: quickSearch(query, history, (r) => ({
-        job: r.jobNumber, texts: [partName(state, r.jobNumber), r.title, r.machine, r.assignee ? nameOf(state, r.assignee) : null, r.doneBy ? nameOf(state, r.doneBy) : null],
+        job: r.jobNumber, texts: [partName(state, r.jobNumber), r.title, r.mr, r.machine, r.assignee ? nameOf(state, r.assignee) : null, r.doneBy ? nameOf(state, r.doneBy) : null],
       })),
       item: (r) => ({
         kind: 'history', id: r.taskId, record: r, title: titleView(state, r), status: 'Done', statusKey: 'done',

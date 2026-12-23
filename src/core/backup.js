@@ -193,12 +193,12 @@ export function csvForHistory(records, jobs, nameOf = (id) => id ?? '') {
     r.jobNumber,
     jobs.get(r.jobNumber)?.partName ?? '',
     r.machine,
-    r.machine === TASK_LIST ? '' : r.parts,
-    r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason || '',
+    r.machine === TASK_LIST || r.other ? '' : r.parts,
+    r.other ? 'Other task' : r.reason === 'Other' && r.reasonOther ? `Other: ${r.reasonOther}` : r.reason || '',
     doneByCell(r, nameOf),
     r.estimatedMin,
     r.actualMin,
-    r.machine === TASK_LIST ? '' : r.flagged && r.excluded ? 'no (check: over 3× estimate)' : r.excluded ? 'no' : 'yes',
+    r.machine === TASK_LIST || r.other ? '' : r.flagged && r.excluded ? 'no (check: over 3× estimate)' : r.excluded ? 'no' : 'yes',
   ]);
   return [head, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }

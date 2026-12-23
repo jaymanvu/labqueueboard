@@ -9,6 +9,7 @@ import { orderQueue, isDone } from '../core/tasks.js';
 import { dueState, dueFirst, splitDone } from '../core/cards.js';
 import { estimateFn } from '../app/app.js';
 import { timeLeft } from '../core/estimate.js';
+import { isOther } from '../core/other.js';
 import { titleView, mrChip, leftText, leftWords, pausedText, reasonText, cardTitle, dateLabel, statusLabel, ordinal, riskChip, progressControls, progressBar, leftTitle, clipCount, bigOver, BIG_OVER, saveErrorWords, liveTasks, todayIso, forecastFor, nameOf } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList, isOpen } from './menu.js';
@@ -182,7 +183,7 @@ export function mySpace(ctx, { me, preview = false, finishedButton = true } = {}
     // time is only the time (C2B4: it used to say "Running now", "Stopped — machine down" and the down line).
     const words = done.done ? null : running ? (stopped ? (left.minutes === null ? '' : leftWords(left)) : leftText(left)) : pausedText(left);
     const head = done.done ? where : stopped ? `Stopped on ${t.machine}` : running ? `Running now on ${t.machine}` : `Paused on ${t.machine}`;
-    const subParts = [`${t.parts} parts`, layout.show.reason ? reasonText(t) : null, t.neededBy && layout.show.due ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean).join(' · ');
+    const subParts = [isOther(t) ? 'Other' : `${t.parts} parts`, layout.show.reason && !isOther(t) ? reasonText(t) : null, t.neededBy && layout.show.due ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean).join(' · ');
     const big = !done.done && bigOver(left, est(t));
     // The quiet over note: whenever the board shows this job as over (amber), My tasks says so too (C2B2).
     const note = big ? `More than ${BIG_OVER}× its ${fmtMinutes(est(t))} estimate` : '';
@@ -207,7 +208,7 @@ export function mySpace(ctx, { me, preview = false, finishedButton = true } = {}
     const risk = done.done ? null : risks.get(t.id);
     const extra = item
       ? [layout.show.reason ? reasonText(t) : null, t.repeat ? `repeats ${repeatLabel(t.repeat)}` : null].filter(Boolean)
-      : [`${t.parts} parts`, layout.show.reason ? reasonText(t) : null, t.neededBy && layout.show.due ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean);
+      : [isOther(t) ? 'Other' : `${t.parts} parts`, layout.show.reason && !isOther(t) ? reasonText(t) : null, t.neededBy && layout.show.due ? `needed by ${dateLabel(t.neededBy)}` : null].filter(Boolean);
     if (layout.show.notes && t.description) extra.push(t.description.split('\n')[0]);
     // One tap completes Task List items (and anything not waiting in a machine's line); a waiting machine job is
     // completed from its panel, which asks first.

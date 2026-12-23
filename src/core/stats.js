@@ -125,7 +125,7 @@ export function machineRow(records, downHours = 0, downLabHours = null) {
   const flows = [];
   let excluded = 0;
   for (const r of records) {
-    parts += Number(r.parts) || 0;
+    if (!r.other) parts += Number(r.parts) || 0;
     if (r.actualMin != null && !(r.flagged && r.excluded)) minutes += Number(r.actualMin) || 0;
     const added = timeOf(r.createdAt);
     const started = timeOf(r.startedAt);

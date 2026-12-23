@@ -13,6 +13,14 @@ data lives only in the data folder and its backups — never in git.
 
 ## What each PC can be
 
+**1.16.0: "Other" tasks.** Add task's Parts / Other switch: machine work that isn't a parts job has a title and a typed time, an
+optional job number, and a number from the MSC series, given automatically. `src/core/other.js`; `app.addOther`.
+- *Data:* a normal task with `other: true`, `title`, `mr: 'MSC-…'` and its time in `estimateOverrideMin`; `settings/numbers`
+  remembers the highest number given. `parts: 1`, the reason Other and `excludeFromHistory` are there for versions before
+  1.16.0, which then show it sensibly and leave it out of estimates.
+- *Two PCs at once* can take the same number: the task added first keeps it, and any PC gives the other a new one (`mscClashes`).
+- *Tests:* `test/unit/other.test.js`, `test/e2e/other.mjs`.
+
 **1.15.0: the app updates itself.** Each PC asks GitHub for the newest release (4-hourly); one that can download it and write to
 the update folder puts the installer there. Every PC looks in that folder (every 10 minutes), copies a newer installer to itself,
 checks it, and installs it quietly after 15 idle minutes, on closing the app, or on **Update now**.
@@ -789,7 +797,7 @@ different times, and the folder holds years of history, so a new version must op
 - A release that adds a new kind of document or value also checks the older apps themselves on its data:
   `node test/compat/old-apps.mjs <version> v1.0.0=1.0.0 3849275^=1.1.0 v1.2.0=1.2.0 v1.3.0=1.3.0 v1.4.0=1.4.0 …` builds each
   release's own page from git and uses it as the lead, a technician and the TV on the new fixture, failing on any page
-  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0, 1.13.0 (job colors, item links and reasons) for 1.0.0–1.12.0, 1.14.0 (personal layouts) for 1.0.0–1.13.0. 1.15.0 adds nothing to the data.
+  error (needs the git tags, so it is run by hand, not in CI). 1.5.0 (Unassigned tasks) passed it for 1.0.0–1.4.0, 1.6.0 (setups, linked cards) for 1.0.0–1.5.0, 1.7.0 (tag photo requests, tasks with an MR tag) for 1.0.0–1.6.0, 1.7.2 (bulk tag photos, close-ups, due dates) for 1.0.0–1.7.1, 1.10.0 (production codes, `kind: 'prd'` requests; the check now opens the Tag photos window too) for 1.0.0–1.9.0, 1.11.0 (nothing new in the data) for 1.0.0–1.10.0, 1.12.0 (machine owners, Today lines) for 1.0.0–1.11.0, 1.13.0 (job colors, item links and reasons) for 1.0.0–1.12.0, 1.14.0 (personal layouts) for 1.0.0–1.13.0. 1.15.0 adds nothing to the data. 1.16.0 (Other tasks) passed it for 1.0.0–1.15.0.
 - When you bump the version, add its fixture from the code being released: `test/compat/make-all.sh HEAD=<version>`
   (after committing the bump), and commit it. If the new version adds something worth keeping in old-data tests,
   extend `test/compat/make-fixture.mjs` first (guard it with a check that the function exists, as for down time).

@@ -7,7 +7,7 @@ import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { connectionBanner } from './banner.js';
 import { updateNote } from './updates.js';
-import { titleView, liveTasks, hours, hoursLeft, leftText, pausedText, reasonText, todayIso, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressBar, downLine, leftTitle, panelOpen, avatar, bigOver, overNote } from './shared.js';
+import { titleView, liveTasks, hours, hoursLeft, leftText, pausedText, workWords, todayIso, dateLabel, statusLabel, ordinal, forecastFor, riskChip, progressBar, downLine, leftTitle, panelOpen, avatar, bigOver, overNote } from './shared.js';
 import { ico } from './icons.js';
 import { menuTrigger, menuList } from './menu.js';
 import { mySpace, spaceDialogs, customizeButton, watchSeen } from './mySpace.js';
@@ -92,7 +92,7 @@ export function teamView(ctx, { previewAs = null } = {}) {
     const waitRow = (t, i) => html`<div class="mini-row wrow ${isMineRow(t) ? 'mine' : ''}" data-row=${t.id} ?data-mine=${isMineRow(t)}>
         <span class="pos" aria-hidden="true">${i + 1}</span>
         <div class="rmain"><button class="card-open" @click=${() => open(t)}><strong>${titleView(state, t)}</strong></button>
-          <div class="meta">${t.parts} parts · ${reasonText(t)}<span class="sr-only"> · Waiting · ${ordinal(i + 1)} in line</span></div></div>
+          <div class="meta">${workWords(t)}<span class="sr-only"> · Waiting · ${ordinal(i + 1)} in line</span></div></div>
         <div class="rside">${boardFlag(t)}<span class="est">${fmtMinutes(est(t))}</span>${whoMark(t)}</div></div>`;
     return html`${active.length ? html`<div class="sec">Now</div>${active.map(nowRow)}` : nothing}
       ${waiting.length ? html`<div class="sec">Waiting</div>${waiting.map(waitRow)}` : nothing}`;

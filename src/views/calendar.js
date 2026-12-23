@@ -9,6 +9,7 @@ import {
   untilText, WEEK_ORDER, DAY_NAMES, MONTH_NAMES, addDays, parseDate,
 } from '../core/calendar.js';
 import { titleView, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, todayIso, forecastFor, riskChip, downLine, queueCounts, outsideClick } from './shared.js';
+import { isOther, shownJob } from '../core/other.js';
 import { progressOf, progressWords } from '../core/estimate.js';
 import { ico } from './icons.js';
 import { barPointerDown, canDragBar, nearestBar } from './calDrag.js';
@@ -493,16 +494,16 @@ function timeline(ctx, f, machines, W, now, { me, onlyMine, risks }) {
       const label = w >= LABEL_MIN_W || (onlyMine && w >= 12);
       const vlabel = label && w < LABEL_MIN_W;
       if (expanded && !label && k === 0 && lane.callouts) {
-        const part = job ? job.partName : '';
+        const part = isOther(t) ? t.title : job ? job.partName : '';
         lane.callouts.push({ id: b.id, cx: left + w / 2, cls, mine, risk: risk ? risk.state : '', tip,
           // Short, so they sit right under their bars: the job and its time (the part name is in the tooltip and the panel).
-          text: `${t.jobNumber} · ${time}`, part });
+          text: `${shownJob(t) || 'Other'} · ${time}`, part });
       }
       return html`<button class="cal-block ${cls}${grab}${b.over ? ' overrun' : ''}${mine ? ' mine' : ''}${b.beyond ? ' beyond' : ''}${vlabel ? ' vlabel' : ''}${w < 14 ? ' thin' : ''}${w < 4 ? ' sliver' : ''}${riskCls}" data-block=${b.id} data-machine=${m}
           ?data-mine=${mine} ?data-over=${b.over > 0} ?data-label=${label} data-risk=${risk ? risk.state : ''} title=${tip}
           style="left:${left}px;width:${w}px;top:6px;height:${laneH - 12}px" @click=${() => open(b.id)}>
         ${prog && k === 0 ? html`<span class="cal-progress" data-block-progress style="width:${Math.round((prog.done / prog.of) * 100)}%"></span>` : nothing}
-        ${label ? html`<span class="cal-job">${t.jobNumber}${big && w >= 110 && job ? html` · ${job.partName}` : nothing}</span>${big && w >= 64 ? html`<span class="cal-who">${running && w >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
+        ${label ? html`<span class="cal-job">${shownJob(t) || 'Other'}${big && w >= 110 && (job || isOther(t)) ? html` · ${isOther(t) ? t.title : job.partName}` : nothing}</span>${big && w >= 64 ? html`<span class="cal-who">${running && w >= 110 ? running : nameOf(state, t.assignee)}</span>` : nothing}` : nothing}
       </button>`;
     });
   };

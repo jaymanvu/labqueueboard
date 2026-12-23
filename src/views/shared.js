@@ -84,6 +84,7 @@ export function leftTitle(estimate) {
 }
 
 export function titleOf(state, task) {
+  if (_isOther(task)) return _shownJob(task) ? `${task.jobNumber} · ${task.title}` : task.title;
   const job = state.jobs.get(task.jobNumber);
   return `${task.jobNumber} · ${job ? job.partName : 'Unknown job'}`;
 }
@@ -98,12 +99,16 @@ export function jobTag(state, jobNumber) {
 export const itemTitle = (t) => titleWithoutJob(t.title, t.jobNumber);
 /** The title as drawn: a colored job number, then the part (machine job) or the title (Task List item). Reads as titleOf(). */
 export function titleView(state, t) {
+  if (_isOther(t)) return _html`${jobTag(state, t.jobNumber)}${_shownJob(t) ? _html`<span class="sr-only"> · </span>` : ''}${t.title}`;
   if (t.machine === TASK_LIST) return _html`${jobTag(state, t.jobNumber)}${t.jobNumber && t.jobNumber !== '0000' ? _html`<span class="sr-only"> </span>` : ''}${itemTitle(t)}`;
   const job = state.jobs.get(t.jobNumber);
   return _html`${jobTag(state, t.jobNumber)}<span class="sr-only"> · </span>${job ? job.partName : 'Unknown job'}`;
 }
 
+/** What a machine card says under its title: "8 parts · First article", or "Other" for a task with no parts (1.16.0). */
+export const workWords = (t) => (_isOther(t) ? 'Other' : `${t.parts} parts · ${reasonText(t)}`);
 export function reasonText(task) {
+  if (_isOther(task)) return 'Other';
   return task.reason === 'Other' && task.reasonOther ? task.reasonOther : task.reason;
 }
 
@@ -207,6 +212,7 @@ export function doneByText(state, t, by) {
 // ---- forecast, Needed by risk, parts done and down time: shared by the board, team view, TV and calendar ----
 import { forecast as _forecast } from '../core/calendar.js';
 import { risksIn as _risksIn, riskLabel as _riskLabel, riskText as _riskText } from '../core/risk.js';
+import { isOther as _isOther, shownJob as _shownJob } from '../core/other.js';
 import { progressOf as _progressOf, progressCount as _progressCount, progressWords as _progressWords, hasSetups } from '../core/estimate.js';
 import { canSetProgress as _canSetProgress } from '../core/cards.js';
 import { downText as _downText } from '../core/downtime.js';
@@ -251,7 +257,7 @@ export function progressBar(t, { words = true } = {}) {
 export function progressControls(ctx, t, { onComplete = null } = {}) {
   const { app, run } = ctx;
   const state = app.state;
-  if (t.status !== 'in_progress' || t.machine === TASK_LIST) return progressBar(t);
+  if (t.status !== 'in_progress' || t.machine === TASK_LIST || _isOther(t)) return progressBar(t);
   if (!_canSetProgress(t, { role: app.role, me: state.me.userId })) return progressBar(t);
   // Parts, or setups for a job with several (1.6.0): the same counter.
   const pc = _progressCount(t) || { done: 0, of: 0 };
@@ -428,6 +434,6 @@ export function mrLabels(state, t) {
 export function mrChip(state, t) {
   const l = mrLabels(state, t);
   if (!l) return _nothing;
-  const words = `${l.mr.startsWith('PRD-') ? 'Production' : 'MR'} tag ${l.mr}${l.extras.length ? `, extra ${l.extras.length === 1 ? 'bag' : 'bags'}: ${l.extras.join(', ')}` : ''}`;
+  const words = l.mr.startsWith('MSC-') ? `Number ${l.mr}` : `${l.mr.startsWith('PRD-') ? 'Production' : 'MR'} tag ${l.mr}${l.extras.length ? `, extra ${l.extras.length === 1 ? 'bag' : 'bags'}: ${l.extras.join(', ')}` : ''}`;
   return _html`<span class="mr-chip" data-mr-chip=${l.mr} title=${words}><span aria-hidden="true">${l.mr}${l.extras.length ? ` +${l.extras.length}` : ''}</span><span class="sr-only">${words}</span></span>`;
 }
