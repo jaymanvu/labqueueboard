@@ -1,6 +1,6 @@
 {
   "name": "lab-queue-board",
-  "version": "1.10.0",
+  "version": "1.11.0",
   "private": true,
   "type": "module",
   "description": "Lab Queue Board: task queues for Atos Q, Atos C, CMM and a Task List, shared through a data folder",
