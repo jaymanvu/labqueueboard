@@ -2,7 +2,8 @@
 //  1. Ask GitHub for the newest release. A PC that can download it and write to the update folder puts the installer
 //     there. One that can't does nothing.
 //  2. Watch the update folder. A complete installer newer than this app is copied to this PC, checked, and offered.
-// In the update folder this only creates, writes and renames: it never deletes anything there.
+// The only things it may ever delete in the update folder are this app's own installers (and their notes and unfinished
+// copies) of versions older than one this PC has fully checked. Nothing else, there or anywhere on the shared drive.
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, promises as fsp } from 'node:fs';
@@ -12,6 +13,8 @@ import { pipeline } from 'node:stream/promises';
 export const DEFAULT_UPDATE_FOLDER = 'M:\\Engineering\\Metrology\\TASKROUTING\\autoupdate';
 export const RELEASE_API = 'https://api.github.com/repos/jaymanvu/labqueueboard/releases/latest';
 const NAME = /^LabQueueBoard-Setup-(\d+\.\d+\.\d+)\.exe$/;
+// An installer, its note, or an unfinished copy of either. Anything named differently is never touched.
+const OURS = /^LabQueueBoard-Setup-(\d+\.\d+\.\d+)\.exe(\.json)?(\.[A-Za-z0-9-]+\.part)?$/;
 const HEX = /^[0-9a-f]{64}$/;
 export const MAX_TRIES = 2;
 
@@ -118,6 +121,16 @@ export function createUpdater({ version, folder, localDir, pcId, fetch, now = ()
       } catch { /* try the one before it, and this one again next time */ }
     }
     set({ folderOk: true });
+    if (status.state === 'ready') await removeOld(names, status.next);
+  }
+
+  /** Old installers go once a newer one is there and checked. In use on another PC: it stays until next time. */
+  async function removeOld(names, newest) {
+    if (!(await complete(newest))) return;
+    for (const n of names) {
+      const m = OURS.exec(n);
+      if (m && compareVersions(m[1], newest) < 0) await fsp.unlink(path.join(folder, n)).catch(() => {});
+    }
   }
 
   return {

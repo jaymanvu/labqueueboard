@@ -283,7 +283,7 @@ await step('Auto-update: finds a newer version in the update folder, installs it
   await e.app.close();
   await new Promise((r) => setTimeout(r, 800));
   assert.equal((await ran(2)).length, 2);
-  assert.deepEqual(readdirSync(folder).sort(), [name, `${name}.json`, 'ran.txt'], 'nothing is deleted or left behind in the update folder');
+  assert.deepEqual(readdirSync(folder).sort(), [name, `${name}.json`, 'ran.txt'], 'nothing else is deleted, nothing left behind in the update folder');
 });
 console.log(failed ? `# fail ${failed}` : '# all electron checks passed');
 process.exit(failed ? 1 : 0);

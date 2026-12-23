@@ -18,7 +18,8 @@ the update folder puts the installer there. Every PC looks in that folder (every
 checks it, and installs it quietly after 15 idle minutes, on closing the app, or on **Update now**.
 - *Code:* `src/node/updater.js` (find, publish, check) and `electron/main.mjs` (install). The folder is
   `DEFAULT_UPDATE_FOLDER`; `updateFolder` in a PC's own `config.json` overrides it. The app makes the last folder of the path if
-  only that is missing, never deletes anything there, and does nothing when it can't be reached.
+  only that is missing, and does nothing when it can't be reached. It may delete only its own older installers there (exact
+  file names, and only after this PC has checked a newer one), nothing else.
 - *A finished file* has a note beside it (`….exe.json`: size, SHA-256), written last. A PC that reaches GitHub also compares it
   with GitHub's checksum; one that can't trusts the folder, so who may write there matters.
 - *Tests:* `test/unit/updater.test.js`, `test/electron/smoke.mjs` (a stand-in installer) and, on Windows in CI for each pull

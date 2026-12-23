@@ -75,13 +75,29 @@ test('the copy is checked once more before it runs', async () => {
   assert.equal(await a.installer(), null); assert.equal(a.status.state, 'current');
   await a.check(); assert.ok(await a.installer());
 });
-test('nothing in the shared folder is ever deleted; only this PC\'s own old copies are', async () => {
+test('old installers go once a newer one is checked; nothing else in the folder is ever deleted', async () => {
   const src = readFileSync(new URL('../../src/node/updater.js', import.meta.url), 'utf8');
-  assert.deepEqual(src.match(/fsp\.(rm|unlink|rmdir)\([^)]*\)/g), ['fsp.rm(path.join(localDir, n)']);
-  const folder = tmp(); mkdirSync(path.join(folder, 'old')); writeFileSync(path.join(folder, installerName('1.0.0')), 'old');
+  assert.deepEqual(src.match(/fsp\.(rm|unlink|rmdir)\([^)]*\)/g), ['fsp.unlink(path.join(folder, n)', 'fsp.rm(path.join(localDir, n)']);
+  const folder = tmp();
+  const keep = ['notes.txt', 'LabQueueBoard-Setup-1.0.0.exe.bak', 'Other-Setup-1.0.0.exe', 'LabQueueBoard-Setup-1.0.0 copy.exe', 'LabQueueBoard-1.0.0-win-x64.zip', `${installerName('1.17.0')}.pc9.part`];
+  const old = [installerName('1.0.0'), `${installerName('1.0.0')}.json`, installerName('1.15.0'), `${installerName('1.14.0')}.pc7.part`, `${installerName('1.14.0')}.json.pc7.part`];
+  for (const n of [...keep, ...old]) writeFileSync(path.join(folder, n), 'x');
+  mkdirSync(path.join(folder, installerName('1.2.0'))); // a folder with such a name is not a file of ours
+  const all = readdirSync(folder).sort();
+  await pc(folder, net(null)).check({ github: true });
+  assert.deepEqual(readdirSync(folder).sort(), all, 'no newer one yet: all stay');
+  writeFileSync(path.join(folder, installerName('1.16.0')), Buffer.alloc(BODY.length, 'x'));
+  writeFileSync(path.join(folder, `${installerName('1.16.0')}.json`), JSON.stringify({ size: BODY.length, sha256: hash(BODY) }));
+  await pc(folder, net(null)).check();
+  assert.equal(readdirSync(folder).length, all.length + 2, 'a newer one that is not good: all stay');
+  writeFileSync(path.join(folder, installerName('1.16.0')), BODY);
+  const a = pc(folder, net(null)); await a.check();
+  assert.equal(a.status.state, 'ready');
+  assert.deepEqual(readdirSync(folder).sort(), [...keep, installerName('1.2.0'), installerName('1.16.0'), `${installerName('1.16.0')}.json`].sort());
+});
+test('this PC\'s own copies: only versions it already has, and unfinished ones, go', async () => {
   const localDir = tmp(); for (const n of [installerName('1.15.0'), `${installerName('1.16.0')}.download`, 'keep.txt', installerName('1.17.0')]) writeFileSync(path.join(localDir, n), 'x');
-  const a = pc(folder, net(null), { localDir }); await a.check({ github: true }); await a.tidyLocal();
-  assert.deepEqual(readdirSync(folder).sort(), [installerName('1.0.0'), 'old']);
+  await pc(tmp(), net(null), { localDir }).tidyLocal();
   assert.deepEqual(readdirSync(localDir).sort(), [installerName('1.17.0'), 'keep.txt']);
 });
 test('GitHub answers: only a full, published installer with a checksum counts', () => {
