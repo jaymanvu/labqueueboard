@@ -75,7 +75,7 @@ export function createPhoneServer({ getFs, onPhoto = () => {}, now = () => Date.
       let size = 0;
       req.on('data', (c) => {
         size += c.length;
-        if (size > MAX_BYTES) { reject(Object.assign(new Error('too large'), { status: 413 })); req.pause(); return; }
+        if (size > MAX_BYTES) { chunks.length = 0; reject(Object.assign(new Error('too large'), { status: 413 })); return; }
         chunks.push(c);
       });
       req.on('end', () => resolve(Buffer.concat(chunks)));
@@ -84,8 +84,20 @@ export function createPhoneServer({ getFs, onPhoto = () => {}, now = () => Date.
     });
   }
 
+  // After a refusal, let the rest of the photo arrive and throw it away. Closing while it is still coming in makes
+  // Windows drop the answer too, and the phone would only see a broken connection. Up to 50 MB or 20 seconds.
+  function discard(req) {
+    if (req.complete || req.destroyed) return;
+    let left = 2 * MAX_BYTES;
+    const timer = setTimeout(() => req.destroy(), 20000);
+    timer.unref();
+    req.on('data', (c) => { left -= c.length; if (left < 0) req.destroy(); });
+    req.on('close', () => clearTimeout(timer));
+    req.resume();
+  }
+
   async function upload(req, res) {
-    const refuse = (status, error) => { send(res, status, { ok: false, error }, { Connection: 'close' }); };
+    const refuse = (status, error) => { send(res, status, { ok: false, error }); discard(req); };
     if (Number(req.headers['content-length']) > MAX_BYTES) return refuse(413, 'too-large');
     recent = recent.filter((t) => t > now() - 3600000);
     if (busy >= MAX_AT_ONCE) return refuse(503, 'busy');
