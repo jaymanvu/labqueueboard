@@ -16,10 +16,14 @@ export function compareChanges(a, b) {
   const d = changeTime(a) - changeTime(b);
   if (d) return d;
   // Same time (shares often store file times to a second or two): fall back to the writer's clock,
-  // then that PC's own save counter, so one PC's saves always apply in the order it made them.
+  // then that PC's own save counter, so one PC's saves always apply in the order it made them. The PC is compared
+  // before the counter: with only the id between PCs, saves in the same millisecond on two PCs could go in a circle
+  // (8 before 9, 9 before another PC's, that one before 8) and a save be lost.
   const w = Date.parse(a.at) - Date.parse(b.at);
   if (w) return w;
-  if (a.pc === b.pc && a.seq != null && b.seq != null && a.seq !== b.seq) return a.seq - b.seq;
+  if (a.pc !== b.pc) return String(a.pc) < String(b.pc) ? -1 : 1;
+  const q = (a.seq ?? -1) - (b.seq ?? -1);
+  if (q) return q;
   return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
 }
 

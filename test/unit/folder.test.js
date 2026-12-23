@@ -356,3 +356,25 @@ test('fold reads the folder again under its lease, so a reopen made on another P
   await sa.refresh();
   assert.ok(await sa.getDoc(`tasks/${id}`), 'the reopened task is still live');
 });
+
+test('saves from two PCs in the same millisecond keep each PC\'s own order, whatever their ids', () => {
+  const at = '2026-12-08T09:00:00.000Z';
+  const c = (pcName, seq, id, ops) => ({ id, at, serverAt: 5, pc: pcName, seq, ops });
+  // By id alone: 8 (z) after the other PC's (m), 9 (a) before it: a circle.
+  const all = [c('A', 8, 'z', [{ op: 'set', path: 'x/1', data: { b: { one: 1 } } }]), c('A', 9, 'a', [{ op: 'update', path: 'x/1', data: { b: { two: 2 } } }]), c('B', 3, 'm', [{ op: 'set', path: 'x/2', data: {} }]), c('A', 10, 'k', [{ op: 'update', path: 'x/1', data: { g: 1 } }])];
+  const orders = (l) => (l.length < 2 ? [l] : l.flatMap((x, i) => orders([...l.slice(0, i), ...l.slice(i + 1)]).map((r) => [x, ...r])));
+  for (const list of orders(all)) assert.deepEqual(applyChanges({}, list)['x/1'], { b: { one: 1, two: 2 }, g: 1 });
+});
+
+test('a save made while the folder is being read again stays on the screen', async () => {
+  const root = tmp();
+  const real = createNodeFs(root);
+  let during = null;
+  const fs = { ...real, async list(rel) { const l = await real.list(rel); if (during && rel.startsWith('changes/')) { const f = during; during = null; await f(); } return l; } };
+  const store = createFolderStore({ fs, pc: 'A', by: () => 'a', now: clockAt('2026-12-08T09:00:00Z'), pollMs: 0 });
+  await store.start();
+  await store.setDoc('tasks/t1', { title: 'First' });
+  during = () => store.setDoc('tasks/t2', { title: 'Second' });
+  await store.refresh();
+  assert.deepEqual(await store.getDoc('tasks/t2'), { title: 'Second' });
+});
