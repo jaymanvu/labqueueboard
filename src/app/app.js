@@ -11,6 +11,7 @@ import { workingDayFor } from '../core/hours.js';
 import { normalizeDowntime, downProblem } from '../core/downtime.js';
 import { normalizeOwners, normalizeToday, mondayOf, turnsFrom, swapPatch, lineAfterMove } from '../core/week.js';
 import { linkedIds } from '../core/itemLinks.js';
+import { normalizeLayout, staleEntries, STANDARD_PREFS, GROUPS, SORTS, LAYOUT_COLORS, MAX_BUCKETS, NAME_MAX, moveBucket } from '../core/layout.js';
 import { missingColors, validColor } from '../core/jobColors.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
@@ -68,6 +69,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     historyWeeks: [],
     comments: [],
     seen: {},
+    layouts: {},
     connection: { ok: true, lastUpdate: null, error: null, confirmed: false, offline: false },
   };
   const emit = () => { for (const l of listeners) l(state); };
@@ -113,6 +115,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchCol('history', (docs) => ({ history: flattenHistory(docs), historyWeeks: docs.map((d) => d.id).sort() }));
   watchCol('comments', (docs) => ({ comments: docs.map((d) => ({ ...d.data, id: d.id })).sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)) }));
   watchCol('seen', (docs) => ({ seen: Object.fromEntries(docs.map((d) => [d.id, d.data.tasks || {}])) }));
+  watchCol('layouts', (docs) => ({ layouts: Object.fromEntries(docs.map((d) => [d.id, d.data])) }));
   watchDoc('settings/reasons', (data) => ({ reasons: (data && data.list) || [], reasonsLoaded: true }));
   watchDoc('settings/itemReasons', (data) => ({ itemReasons: data && Array.isArray(data.list) ? data.list : DEFAULT_ITEM_REASONS, itemReasonsDoc: data || null }));
   watchDoc('settings/colors', (data) => ({ colors: data || {}, colorsDoc: data || null }));
@@ -152,6 +155,13 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const saveSettingsDoc = async (path, patch) => {
     if (await store.getDoc(path)) await store.updateDoc(path, patch);
     else await store.setDoc(path, patch);
+  };
+  const mineOnly = (id) => { if (task(id).assignee !== me.userId) throw err('not-yours'); };
+  /** Save part of my own layout, clearing away what is out of date. */
+  const saveLayout = async (patch) => {
+    const live = new Set(state.tasks.map((t) => t.id));
+    const old = state.connection.confirmed ? staleEntries(state.layouts[me.userId], live, fmtIsoDate(now())) : {};
+    await saveSettingsDoc(`layouts/${me.userId}`, { ...patch, ...Object.fromEntries(['tasks', 'day'].filter((k) => old[k] || patch[k]).map((k) => [k, { ...old[k], ...patch[k] }])) });
   };
   /** Save a color for each job that has none (jobs with work on the board choose first). A color that can't be saved is no error: it is tried again. */
   const saveMissingColors = async (extra = []) => {
@@ -563,6 +573,73 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if (linkedIds(task(itemId)).includes(jobTaskId)) await store.updateDoc(`tasks/${itemId}`, { linkedJobs: { [jobTaskId]: null } });
     },
 
+    // ---- each person's own layout (1.14.0): only their own space follows it ----
+    /** The layout of the person using this PC. */
+    myLayout() { return normalizeLayout(state.layouts[me.userId]); },
+    /** Grouping, sorting, what a row shows, row size, My day and color: any of them. */
+    async setLayout(patch) {
+      requirePerson();
+      const out = {};
+      if ('group' in patch) { if (!GROUPS.some(([k]) => k === patch.group)) throw err('bad-layout'); out.group = patch.group; }
+      if ('sort' in patch) { if (!SORTS.some(([k]) => k === patch.sort)) throw err('bad-layout'); out.sort = patch.sort; }
+      if ('color' in patch) { if (patch.color !== null && !LAYOUT_COLORS.includes(patch.color)) throw err('bad-color'); out.color = patch.color; }
+      if ('show' in patch) out.show = Object.fromEntries(Object.entries(patch.show).map(([k, v]) => [k, Boolean(v)]));
+      for (const k of ['compact', 'myDay']) if (k in patch) out[k] = Boolean(patch[k]);
+      await saveLayout(out);
+    },
+    /** Back to the standard layout. Buckets and what is in them stay. */
+    async resetLayout() { requirePerson(); await saveLayout(STANDARD_PREFS); },
+    /** Make a bucket (no id) or change one. taskIds: tasks of mine to put in it. Returns its id. */
+    async saveBucket({ id = null, name, color = LAYOUT_COLORS[0], pin, taskIds = [] }) {
+      requirePerson();
+      const l = app.myLayout();
+      const label = String(name || '').trim().slice(0, NAME_MAX);
+      if (!label) throw err('bad-bucket');
+      if (l.buckets.some((b) => b.id !== id && b.name.toLowerCase() === label.toLowerCase())) throw err('bucket-exists');
+      if (!LAYOUT_COLORS.includes(color)) throw err('bad-color');
+      const old = id ? l.buckets.find((b) => b.id === id) : null;
+      if (id && !old) throw err('bucket-missing');
+      if (!id && l.buckets.length >= MAX_BUCKETS) throw err('too-many-buckets');
+      const key = id || store.newId();
+      for (const t of taskIds) mineOnly(t);
+      await saveLayout({ buckets: { [key]: { name: label, color, pin: pin === undefined ? Boolean(old && old.pin) : Boolean(pin) } },
+        ...(id ? {} : { order: [...l.buckets.map((b) => b.id), key] }), ...(taskIds.length ? { tasks: Object.fromEntries(taskIds.map((t) => [t, key])) } : {}) });
+      return key;
+    },
+    async pinBucket(id, pin) {
+      requirePerson();
+      const l = app.myLayout();
+      if (!l.buckets.some((b) => b.id === id)) throw err('bucket-missing');
+      await saveLayout({ buckets: { [id]: { pin: Boolean(pin) } }, order: l.buckets.map((b) => b.id) });
+    },
+    /** Put a bucket at a place (0 = first). Pinned ones stay where they are. */
+    async placeBucket(id, to) {
+      requirePerson();
+      await saveLayout({ order: moveBucket(app.myLayout().buckets, id, to) });
+    },
+    /** Take a bucket away. Its tasks stay where they always were, in the main bucket. */
+    async removeBucket(id) {
+      requirePerson();
+      const l = app.myLayout();
+      await saveLayout({ buckets: { [id]: null }, order: l.buckets.map((b) => b.id).filter((x) => x !== id),
+        tasks: Object.fromEntries(Object.entries(l.tasks).filter(([, b]) => b === id).map(([t]) => [t, null])) });
+    },
+    /** Put a task of mine in one of my buckets (null = take it out). Changes nothing about the task itself. */
+    async putInBucket(taskId, bucketId) {
+      requirePerson();
+      mineOnly(taskId);
+      if (bucketId && !app.myLayout().buckets.some((b) => b.id === bucketId)) throw err('bucket-missing');
+      await saveLayout({ tasks: { [taskId]: bucketId || null } });
+    },
+    /** In or out of My day. It is for today only: tomorrow the section starts empty. */
+    async setMyDay(taskId, on) {
+      requirePerson();
+      mineOnly(taskId);
+      await saveLayout({ day: { [taskId]: on ? fmtIsoDate(now()) : null } });
+    },
+    /** My own order of my tasks (sorted "By hand"). */
+    async setHandOrder(ids) { requirePerson(); await saveLayout({ hand: [...new Set(ids)] }); },
+
     // ---- lab hours (Calendar View) ----
     /** Normal weekly hours: {0..6: {start:'HH:MM', end:'HH:MM'} | null} by weekday (0 = Sunday); null = off. */
     async setWeekHours(week) {
@@ -829,6 +906,8 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // Likewise the machine owners and the Today lines (from 1.12.0).
       if (snap.owners) await store.setDoc('settings/owners', snap.owners);
       if (snap.today) await store.setDoc('settings/today', snap.today);
+      // Personal layouts (from 1.14.0): the backup's come back, the others stay.
+      for (const [uid, l] of Object.entries(snap.layouts || {})) await store.setDoc(`layouts/${uid}`, l);
       // MR tag print runs are added back but never removed: a run printed after the backup is still on tags in the lab,
       // so its numbers must not be handed out again.
       for (const { id, ...b } of snap.mrBatches || []) if (!s.mrBatches.some((x) => x.id === id)) await store.setDoc(`mrBatches/${id}`, b);
@@ -989,6 +1068,9 @@ export function createApp({ store, me, role, now = () => new Date() }) {
         statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: t.createdBy, assignedAt: iso(), assignedBy: t.assignedBy ?? t.createdBy, doneAt: null, doneBy: null,
         excludeFromHistory: true, reason: t.reason ?? null, reasonOther: t.reasonOther ?? null,
       });
+      // The next one goes in the bucket this one was in (1.14.0). Only a personal view, so a failed save is no error.
+      const bucket = t.assignee && state.layouts[t.assignee] && normalizeLayout(state.layouts[t.assignee]).tasks[id];
+      if (bucket) await store.updateDoc(`layouts/${t.assignee}`, { tasks: { [nextId]: bucket } }).catch(() => {});
       return nextId;
     },
 

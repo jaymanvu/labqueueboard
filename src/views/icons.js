@@ -54,6 +54,8 @@ const P = {
   sliders: svg`<path d="M4 7h10M18 7h2M4 17h4M12 17h8"></path><circle cx="16" cy="7" r="2"></circle><circle cx="10" cy="17" r="2"></circle>`,
   download: svg`<path d="M12 4v11M7 10l5 5 5-5M5 20h14"></path>`,
   link: svg`<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.2 1.2M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.2-1.2"></path>`,
+  pin: svg`<path d="M9 4h6l-1 6 3.5 3.5h-11L10 10zM12 13.5V20"></path>`,
+  sun: svg`<circle cx="12" cy="12" r="4"></circle><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"></path>`,
   wait: svg`<circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path>`,
 };
 /** One of the redesign's icons, e.g. ico('kebab'), ico('check', 18). */

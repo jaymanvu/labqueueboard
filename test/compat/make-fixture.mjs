@@ -80,6 +80,7 @@ const v112 = has(A, 'setTodayLine'); // 1.12: machine owners and the Today line
 /** Reasons and links of the Task List items, open and in History. */
 const itemWords = (st) => [...st.tasks.map((t) => ({ id: t.id, x: t })), ...st.history.map((r) => ({ id: r.taskId, x: r }))].filter((e) => e.x.machine === 'Task List' && e.x.reason)
   .map(({ id, x }) => ({ id, reason: x.reason, reasonOther: x.reasonOther ?? null, links: Object.keys(x.linkedJobs || {}).filter((k) => x.linkedJobs[k]) })).sort((a, b) => (a.id < b.id ? -1 : 1));
+const v114 = has(A, 'saveBucket'); // 1.14: each person's own buckets and layout
 const v113 = has(A, 'linkJob'); // 1.13: Task List reasons, links to machine jobs, job colors
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
@@ -206,6 +207,13 @@ if (v113) {
   await A.setJobColor('2238', '#AA1177');
   await tab.store.refresh();
 }
+if (v114) {
+  await tab.app.saveBucket({ name: 'PPAP week', taskIds: [atosQ, tl1].filter((id) => (tab.app.state.tasks.find((x) => x.id === id) || {}).assignee === tab.app.state.me.userId), pin: true });
+  await tab.app.saveBucket({ name: 'Audit prep' });
+  await tab.app.setLayout({ group: 'due', show: { notes: true }, myDay: true, color: '#127A6B' });
+  await A.saveBucket({ name: 'For Friday' });
+  await lead.store.refresh();
+}
 await tab.app.completeOwn(tl1);
 if (has(tab.app, 'setOwnStatus')) await tab.app.setOwnStatus(atosC, 'in_progress');
 await tab.app.addComment(atosC, 'Started the second half.');
@@ -257,6 +265,7 @@ const shown = {
   ...(v13 ? { mrBatches: (s.mrBatches || []).map((b) => ({ from: b.from, to: b.to, by: b.by, reprint: b.reprint })) } : {}),
   ...(v112 ? { owners: s.owners, today: s.today } : {}),
   ...(v113 ? { itemReasons: s.itemReasons, colors: s.colors, items: itemWords(s) } : {}),
+  ...(v114 ? { layouts: s.layouts } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };
 const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };

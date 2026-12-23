@@ -324,6 +324,7 @@ export function saveErrorWords(e) {
   if (code === 'folder-unavailable' || code === 'unavailable') return "Couldn't save — the data folder can't be reached. Nothing was changed; try again when it's back.";
   if (code === 'read-only') return 'This PC is read-only until the app is updated.';
   if (code === 'not-allowed' || code === 'not-yours') return "That's not something this role can change.";
+  if (code === 'bucket-missing') return 'That bucket was removed on another PC. Nothing was changed.';
   if (code === 'setups-started') return 'It has been started, so its setups can’t be changed any more. Nothing was changed.';
   if (code === 'setups-machine') return 'Its setups are for the other kind of machine, so it can’t go there. Nothing was changed.';
   return `Couldn't save — try again. (${code})`;
