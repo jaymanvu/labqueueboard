@@ -157,7 +157,7 @@ function editDialog(ctx) {
     const rows = f.setups[g];
     if (!rows) {
       return html`${pair(g, label)}
-        <span class="setups-offer"><button class="link-btn" type="button" data-setups-on=${g} @click=${() => { f.setups[g] = [newRow(1, f[`${g}Tpp`], f[`${g}Setup`]), newRow(2)]; draw(); }}>${label}: several setups…</button></span><span></span>`;
+        <span class="setups-offer"><button class="link-btn" type="button" data-setups-on=${g} @click=${() => { f.setups[g] = [newRow(1, f[`${g}Tpp`], f[`${g}Setup`]), newRow(2)]; draw(); }}>${label}: several setups…</button></span>`;
     }
     const setRow = (r, k) => (e) => { r[k] = e.target.value; f.dirty = true; draw(); };
     return html`<div class="setups-edit" data-setups-edit=${g}>
