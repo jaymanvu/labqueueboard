@@ -236,10 +236,14 @@ const old = (root, when = '2026-12-08T07:00:00Z') => { for (const f of listChang
 
 test('a change file whose delete failed is retried, and never re-applied later', async () => {
   const root = tmp();
-  const now = clockAt('2026-12-08T09:00:00Z');
+  // Saves get the disk's real file times, so this PC's clock starts at the real time too (with a fixed date the test
+  // failed once that date had passed).
+  const start = Date.now();
+  const hours = (h) => new Date(start + h * 3600000).toISOString();
+  const now = clockAt(hours(0));
   const a = await pc(root, 'A', now);
   await a.setDoc('tasks/x', { v: 1 });
-  old(root);
+  old(root, hours(-2));
   now.advance(2 * 3600000);
   let failRemove = true;
   const base = createNodeFs(root);
@@ -249,7 +253,7 @@ test('a change file whose delete failed is retried, and never re-applied later',
   assert.equal((await f.compact()).folded, 1);
   assert.equal(listChangeFiles(root).length, 1, 'delete failed, file still there');
   await f.deleteDoc('tasks/x');
-  old(root, '2026-12-08T10:00:00Z');
+  old(root, hours(1));
   now.advance(2 * 3600000);
   failRemove = false;
   await f.compact();
