@@ -227,6 +227,8 @@ const lfs = {
 };
 async function peek() { const s = createFolderStore({ fs, pc: 'peek', pollMs: 0 }); await s.start(); return s; }
 
+const update = { on: q.has('update'), folder: 'U:\\Updates', state: q.get('update') === 'ready' ? 'ready' : 'current', next: q.get('update') === 'ready' ? '9.9.9' : null, folderOk: true, githubOk: true, checkedAt: null, failed: null, needsAdmin: false };
+let updateFn = null;
 window.lab = {
   fs: lfs,
   config: {
@@ -306,10 +308,18 @@ window.lab = {
       files: q.get('localBackups') === '1' ? [{ name: 'board-2026-11-30.json', mtimeMs: new Date(2026, 10, 30, 7, 5).getTime() }] : [] }),
     read: async (name) => (name === 'board-2026-11-30.json' ? { ok: true, value: JSON.stringify(backupSnapshot()) } : { ok: false, code: 'ENOENT', message: 'missing' }),
   },
+  // ?update=ready: a newer version waits in the update folder.
+  updates: {
+    status: async () => ({ ...update }),
+    check: async () => { update.checkedAt = new Date().toISOString(); return { ...update }; },
+    install: async () => { update.state = 'installing'; if (updateFn) updateFn({ ...update }); return true; },
+    onChange: (fn) => { updateFn = fn; },
+  },
   version: async () => '1.0.0-test',
   reload: async () => { location.reload(); },
 };
 window.__fake = {
+  update: (patch) => { Object.assign(update, patch); if (updateFn) updateFn({ ...update }); },
   fs, downloads, tv, ready, links, notes, tags: tagCalls, claude,
   claudeReply: (...r) => { claude.replies.push(...r); },
   phoneHosts: (h) => { phone.hosts = h; },

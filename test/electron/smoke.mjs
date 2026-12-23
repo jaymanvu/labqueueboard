@@ -1,8 +1,9 @@
 // Runs the real Electron app twice (two "PCs" with their own settings) on one shared temp folder.
 import { createRequire } from 'node:module';
-import { mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 
@@ -247,6 +248,42 @@ await step('TV window: reopens where it was when the app starts again', async ()
   const b2 = await c.app.evaluate(() => globalThis.__lqbTv().getBounds());
   assert.deepEqual([b2.width, b2.height], [900, 540]);
   await c.app.close();
+});
+
+// The "installer" here is a small script that notes how it was started (the real one: test/windows/update.mjs, in CI).
+await step('Auto-update: finds a newer version in the update folder, installs it on click and on closing', async () => {
+  const folder = mkdtempSync(path.join(tmpdir(), 'lqb-upd-'));
+  const log = path.join(folder, 'ran.txt');
+  const name = 'LabQueueBoard-Setup-99.0.0.exe';
+  const text = `#!/bin/sh\necho "$@" >> '${log}'\n`;
+  writeFileSync(path.join(folder, name), text, { mode: 0o755 });
+  writeFileSync(path.join(folder, `${name}.json`), JSON.stringify({ size: text.length, sha256: createHash('sha256').update(text).digest('hex') }));
+  const go = async (userData, env = {}) => {
+    const app = await electron.launch({ executablePath: electronPath, cwd: root, args: ['--no-sandbox', root], env: { ...process.env, LQB_TEST_FOLDER: shared, LQB_USER_DATA: userData, LQB_PHONE_PORT: '0', LQB_UPDATE_FOLDER: folder, LQB_UPDATE_API: 'http://127.0.0.1:9/none', ...env } });
+    const win = await app.firstWindow();
+    await win.waitForSelector('[data-ready]');
+    return { app, win };
+  };
+  const ran = async (n) => { for (let i = 0; i < 60; i += 1) { const l = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []; if (l.length >= n) return l; await new Promise((r) => setTimeout(r, 100)); } throw new Error(`the installer did not run ${n} times`); };
+  const c = await go(bUserData);
+  await c.win.waitForSelector('[data-update-now]', { timeout: 15000 });
+  await c.win.screenshot({ path: path.join(out, 'electron-update.png') });
+  const gone = new Promise((r) => c.app.once('close', r));
+  await c.win.click('[data-update-now]');
+  assert.deepEqual(await ran(1), ['--updated /S --force-run']);
+  await gone; // it closes itself, so the installer can replace it
+  const d = await go(bUserData);
+  await d.win.waitForSelector('[data-update-now]', { timeout: 15000 });
+  await d.app.close();
+  assert.equal((await ran(2))[1], '--updated /S', 'closing: it does not open again');
+  // Two tries, and still the old version: no more by itself, and it says so.
+  const e = await go(bUserData);
+  await e.win.waitForSelector('[data-update-now]', { timeout: 15000 });
+  assert.match(await e.win.textContent('[data-update-note]'), /could not be installed by itself/);
+  await e.app.close();
+  await new Promise((r) => setTimeout(r, 800));
+  assert.equal((await ran(2)).length, 2);
+  assert.deepEqual(readdirSync(folder).sort(), [name, `${name}.json`, 'ran.txt'], 'nothing is deleted or left behind in the update folder');
 });
 console.log(failed ? `# fail ${failed}` : '# all electron checks passed');
 process.exit(failed ? 1 : 0);

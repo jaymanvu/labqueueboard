@@ -1,5 +1,6 @@
 import { html, nothing } from 'lit-html';
 import { connectionBanner } from './banner.js';
+import { updateNote } from './updates.js';
 import { boardView } from './board.js';
 import { addTaskDialog, openAddForm } from './addTask.js';
 import { ico } from './icons.js';
@@ -108,7 +109,7 @@ export function adminView(ctx) {
   const state = app.state;
   const body = ui.tab === 'board' ? boardView(ctx) : tabs[ui.tab] ? tabs[ui.tab](ctx) : nothing;
   const menuTab = MENU_TABS.find(([k]) => k === ui.tab);
-  return html`<div class="page app-page ${ui.tab === 'board' ? 'on-board' : ''}">${connectionBanner(state, ui)}
+  return html`<div class="page app-page ${ui.tab === 'board' ? 'on-board' : ''}">${connectionBanner(state, ui)}${updateNote(ctx)}
     <header class="hdr top" data-admin-head>
       <div class="brand">Metrology queue</div>
       <nav class="tabs" aria-label="Admin sections">

@@ -236,6 +236,9 @@ async function startBoard(probe) {
     },
     saveBeforeRestore: () => saveBeforeRestore({ app, fs: lab.fs }),
     readBackup: (name) => lab.fs.readText(`backups/${name}`),
+    installUpdate: async () => {
+      if (!(await Promise.resolve(lab.updates.install()).catch(() => false))) ctx.run(Promise.reject(Object.assign(new Error('update'), { code: 'update-failed' })));
+    },
     openPcMenu: () => { ui.menu = null; ui.pcMenu = true; draw(); },
     lock: () => { ui.menu = null; ui.locked = true; draw(); },
     whoSwitch: () => { ui.menu = null; ui.who = true; draw(); },
@@ -520,6 +523,14 @@ async function startBoard(probe) {
           onOpen: () => { Promise.resolve(lab.tvWindow.open()).catch(() => {}); },
           onClose: () => { Promise.resolve(lab.tvWindow.close()).catch(() => {}); },
         } : null,
+        updates: ui.update ? {
+          update: ui.update, version, checking: ui.updateChecking,
+          onInstall: () => ctx.installUpdate(),
+          onCheck: () => {
+            ui.updateChecking = true; draw();
+            Promise.resolve(lab.updates.check()).then((s) => { ui.update = s; }, () => {}).finally(() => { ui.updateChecking = false; draw(); });
+          },
+        } : null,
         onToggle: async (key, value) => {
           config = await lab.config.set({ [key]: value });
           ctx.config = config;
@@ -537,6 +548,11 @@ async function startBoard(probe) {
   installMenus(root, ctx);
   // Ctrl+V in the Tag photos window adds a copied picture to the inbox.
   installPhotoPaste(ctx);
+  // Auto-update (1.15.0): how it stands on this PC.
+  if (lab.updates && !TV_WINDOW) {
+    lab.updates.onChange((u) => { if (stopped) return; ui.update = u; draw(); });
+    Promise.resolve(lab.updates.status()).then((u) => { ui.update = u; draw(); }, () => {});
+  }
   // Cards slide to their new place whenever the order changes (arrows, dragging, or another PC).
   const flip = createFlip(root);
   // Keyboard focus survives redraws: into dialogs and back out, and on the same control of the same card (n3 E1 E2 E9).

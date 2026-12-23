@@ -1,14 +1,16 @@
 // Lab Queue Board — Electron main process. Owns the PC's own settings and all file access; the page
 // only reaches the chosen data folder through the narrow bridge in preload.cjs.
-import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen, safeStorage } from 'electron';
+import { app, BrowserWindow, Menu, ipcMain, dialog, shell, Notification, screen, safeStorage, net, powerMonitor } from 'electron';
 import path from 'node:path';
 import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { promises as fsp } from 'node:fs';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { createNodeFs } from '../src/node/nodeFs.js';
 import { mirrorLatestBackup, listLocalBackups, readLocalBackup } from '../src/node/mirror.js';
 import { linkAction, linkPathProblem } from '../src/node/linkPath.js';
+import { createUpdater, afterStart, DEFAULT_UPDATE_FOLDER, RELEASE_API } from '../src/node/updater.js';
 import Anthropic from '@anthropic-ai/sdk';
 import { readTag, testKey, TAG_MODEL } from '../src/node/tagReader.js';
 import { createPhoneServer, lanAddresses, newPhoneKey, PHONE_PORT } from '../src/node/phoneServer.js';
@@ -304,6 +306,80 @@ ipcMain.handle('tvwin:close', (e) => { if (tvWin && (e.sender === win?.webConten
 ipcMain.handle('tvwin:isOpen', () => Boolean(tvWin));
 ipcMain.handle('tvwin:fullscreen', (e) => { if (tvWin && e.sender === tvWin.webContents) tvWin.setFullScreen(!tvWin.isFullScreen()); });
 if (process.env.LQB_TEST_FOLDER) globalThis.__lqbTv = () => tvWin; // tests: reach the TV window from outside
+// ---- Auto-update (src/node/updater.js): only installed Windows builds, or a test that says so. ----
+const FOLDER_EVERY_MS = 10 * 60000;
+const GITHUB_EVERY_MS = 4 * 3600000;
+const IDLE_S = Number(process.env.LQB_UPDATE_IDLE_S || 15 * 60);
+const updatesOn = () => Boolean(process.env.LQB_UPDATE_FOLDER) || (process.platform === 'win32' && app.isPackaged);
+let updater = null;
+let updateFailed = null; // the version that didn't install after a few tries
+let needsAdmin = false; // installed for everyone: Windows asks for an administrator
+let installing = false;
+let sessionEnding = false;
+const updateFolder = () => process.env.LQB_UPDATE_FOLDER || config.updateFolder || DEFAULT_UPDATE_FOLDER;
+const updateStatus = () => {
+  if (!updater) return { on: false, folder: updateFolder() };
+  const s = updater.status;
+  return { on: true, folder: updateFolder(), state: installing ? 'installing' : s.state, next: s.next, folderOk: s.folderOk, githubOk: s.githubOk, checkedAt: s.checkedAt, failed: updateFailed && s.next === updateFailed ? updateFailed : null, needsAdmin };
+};
+const tellUpdate = () => { if (win && !win.isDestroyed()) win.webContents.send('update:changed', updateStatus()); };
+async function runInstaller({ reopen, byHand = false }) {
+  if (!updater || installing) return false;
+  installing = true; tellUpdate();
+  const file = await updater.installer();
+  const next = updater.status.next;
+  if (!file) { installing = false; tellUpdate(); return false; }
+  const old = config.updateTry && config.updateTry.version === next ? config.updateTry.n : 0;
+  config.updateTry = { version: next, n: old + 1 };
+  await saveConfig().catch(() => {});
+  try {
+    // Quiet, into the same place, and (reopen) starts the new version. Installed for everyone: the normal installer window.
+    const args = needsAdmin && byHand ? [] : ['--updated', '/S', ...(reopen ? ['--force-run'] : [])];
+    const child = spawn(file, args, { detached: true, stdio: 'ignore' });
+    await new Promise((ok, no) => { child.once('spawn', ok); child.once('error', no); });
+    child.unref();
+  } catch { installing = false; tellUpdate(); return false; }
+  return true;
+}
+/** Someone is in the middle of something: a window with a form is open, or a text field has text in it. */
+const pageBusy = () => (win && !win.isDestroyed()
+  ? win.webContents.executeJavaScript("Boolean(document.querySelector('.overlay, form textarea')) || [...document.querySelectorAll('textarea')].some((e) => e.value)").catch(() => true)
+  : Promise.resolve(false));
+const mayInstall = () => updater && updater.status.state === 'ready' && !installing && !needsAdmin && !(updateFailed && updater.status.next === updateFailed);
+async function installWhenIdle() {
+  if (!mayInstall() || powerMonitor.getSystemIdleTime() < IDLE_S || await pageBusy()) return;
+  if (await runInstaller({ reopen: true })) app.quit();
+}
+async function startUpdates() {
+  if (!updatesOn()) return;
+  const after = afterStart(config.updateTry, app.getVersion());
+  updateFailed = after.failed;
+  if (config.updateTry && !after.tries) { delete config.updateTry; await saveConfig().catch(() => {}); }
+  if (app.isPackaged) {
+    const probe = path.join(path.dirname(process.execPath), `.update-${config.pcId}`);
+    try { await fsp.writeFile(probe, ''); await fsp.rm(probe, { force: true }); } catch { needsAdmin = true; }
+  }
+  updater = createUpdater({
+    version: app.getVersion(), folder: updateFolder(), localDir: path.join(app.getPath('userData'), 'updates'), pcId: config.pcId,
+    fetch: (url, opts) => net.fetch(url, opts), api: process.env.LQB_UPDATE_API || RELEASE_API, onStatus: tellUpdate,
+  });
+  await updater.tidyLocal();
+  const soon = process.env.LQB_UPDATE_FOLDER ? 500 : 20000 + Math.random() * 100000; // not every PC at the same moment
+  setTimeout(() => { updater.check({ github: true }); }, soon);
+  setInterval(() => { updater.check(); }, FOLDER_EVERY_MS);
+  setInterval(() => { updater.check({ github: true }); }, GITHUB_EVERY_MS + Math.random() * 1800000);
+  setInterval(() => { installWhenIdle().catch(() => {}); }, Math.min(60000, IDLE_S * 1000));
+}
+const fromWin = (e) => Boolean(win) && e.sender === win.webContents;
+ipcMain.handle('update:status', () => updateStatus());
+ipcMain.handle('update:check', async (e) => { if (fromWin(e) && updater) await updater.check({ github: true }); return updateStatus(); });
+ipcMain.handle('update:install', async (e) => {
+  if (!fromWin(e) || !updater) return false;
+  const ok = await runInstaller({ reopen: true, byHand: true });
+  if (ok) setTimeout(() => app.quit(), 300);
+  return ok;
+});
+
 ipcMain.handle('app:version', () => app.getVersion());
 ipcMain.handle('app:reload', () => { if (win) win.reload(); });
 
@@ -324,6 +400,7 @@ async function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https:\/\//.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   // The TV window goes with the main one: closing the app's window closes it too (and it reopens next time).
+  win.on('session-end', () => { sessionEnding = true; }); // Windows is shutting down: no install then
   win.on('closed', () => { quitting = true; win = null; if (tvWin) tvWin.close(); });
   await win.loadFile(path.join(here, '..', 'dist', 'index.html'));
   if (config.tvWindow && config.tvWindow.open && config.role !== 'tv') openTvWindow();
@@ -341,6 +418,13 @@ app.whenReady().then(async () => {
   bindFolder();
   await applyPhone();
   await createWindow();
+  await startUpdates();
+});
+// Closing the app is a good moment too: it installs in the background and doesn't open again.
+app.on('will-quit', (e) => {
+  if (sessionEnding || !mayInstall()) return;
+  e.preventDefault();
+  runInstaller({ reopen: false }).finally(() => app.exit(0));
 });
 app.on('before-quit', () => { quitting = true; phoneServer.stop().catch(() => {}); });
 app.on('window-all-closed', () => app.quit());

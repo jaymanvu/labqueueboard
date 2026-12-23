@@ -62,6 +62,13 @@ contextBridge.exposeInMainWorld('lab', {
     list: () => ipcRenderer.invoke('backup:local:list'),
     read: (name) => ipcRenderer.invoke('backup:local:read', name),
   },
+  // Auto-update: how it stands, check now, install now, and hear when it changes.
+  updates: {
+    status: () => ipcRenderer.invoke('update:status'),
+    check: () => ipcRenderer.invoke('update:check'),
+    install: () => ipcRenderer.invoke('update:install'),
+    onChange: (fn) => { ipcRenderer.on('update:changed', (_e, s) => fn(s)); },
+  },
   version: () => ipcRenderer.invoke('app:version'),
   reload: () => ipcRenderer.invoke('app:reload'),
 });
