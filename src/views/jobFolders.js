@@ -5,7 +5,7 @@ import { live } from 'lit-html/directives/live.js';
 import { ico, closeIcon } from './icons.js';
 import { outsideClick, plural } from './shared.js';
 import { hasSetups } from '../core/estimate.js';
-import { parseRule, ruleWords, cleanReason } from '../core/folderNames.js';
+import { parseRule, ruleWords, cleanReason } from '../node/folderNames.js';
 import { countsItself, filesNeeded, folderReasonOf, getsFolder, sharesCount, subOf, doneFrom } from '../app/jobFolders.js';
 import { isOther } from '../core/other.js';
 

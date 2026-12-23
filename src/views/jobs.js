@@ -1,4 +1,4 @@
-import { parseRule } from '../core/folderNames.js';
+import { parseRule } from '../node/folderNames.js';
 import { html, nothing } from 'lit-html';
 import { HISTORY_MIN, GENERAL_JOB, MACHINES, TASK_LIST } from '../core/constants.js';
 import { cavitiesText, normalizeJobNumber, jobDocId } from '../core/jobs.js';

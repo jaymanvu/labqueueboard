@@ -1,4 +1,4 @@
-// Names of the job folders on M: (1.17.0): pure text rules, shared by the page and the part that touches the drive.
+// Names of the job folders on M: (1.17.0): pure text rules, shared by the page and the part that touches the drive. In src/node because the installer packs only that folder and electron/.
 
 export const DIMENSIONALS = '8 - Dimensionals';
 export const KIND_FOLDER = { dev: '2. Development Dimensionals', prd: '1. In-process Measurements' };

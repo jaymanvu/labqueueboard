@@ -5,7 +5,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readdirSync, readFileSync, renam
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createJobFolders } from '../../src/node/jobFolders.js';
-import { cleanReason, hasNumber, isJobFolder, isYearFolder, measuredBy, parseRule, reasonIn, ruleWords, withReason } from '../../src/core/folderNames.js';
+import { cleanReason, hasNumber, isJobFolder, isYearFolder, measuredBy, parseRule, reasonIn, ruleWords, withReason } from '../../src/node/folderNames.js';
 
 const JOB = '2026 Jobs 2261 -/2265 - Poly Nova - FLVV Seal Carrier';
 const DEV = `${JOB}/8 - Dimensionals/2. Development Dimensionals`;

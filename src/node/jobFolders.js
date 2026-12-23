@@ -3,7 +3,7 @@
 // that deletes, moves, overwrites or writes a file, and there must never be any (test/unit/jobfolders.test.js checks).
 import { readdir, mkdir, rename } from 'node:fs/promises';
 import path from 'node:path';
-import { DIMENSIONALS, KIND_FOLDER, SUBS, dateStamp, hasNumber, isJobFolder, isYearFolder, reasonIn, sameName, taskFolderName, withReason, cleanReason } from '../core/folderNames.js';
+import { DIMENSIONALS, KIND_FOLDER, SUBS, dateStamp, hasNumber, isJobFolder, isYearFolder, reasonIn, sameName, taskFolderName, withReason, cleanReason } from './folderNames.js';
 
 export const DEFAULT_JOBS_FOLDER = 'M:\\Engineering';
 const YEARS_FOR_MS = 5 * 60000; // the year folders are listed again after this long

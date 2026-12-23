@@ -9,7 +9,7 @@ import { hasSetups } from '../core/estimate.js';
 import { setupsGroup, kindOf } from '../core/jobs.js';
 import { isDone } from '../core/tasks.js';
 import { isOther, mscId, nextMsc } from '../core/other.js';
-import { cleanReason, measuredBy, parseRule } from '../core/folderNames.js';
+import { cleanReason, measuredBy, parseRule } from '../node/folderNames.js';
 
 /** A tag's number for a task: its own, or that of the request it came from. */
 export const numberOf = (state, t) => t.mr || ((state.mrRequests || []).find((r) => r.mr && (r.taskIds || []).includes(t.id)) || {}).mr || null;
