@@ -40,7 +40,7 @@ export function estimateAccuracy(records) {
 /** The newest HISTORY_WINDOW counted, timed finished records of this job and machine group (newest first). */
 export function historyWindow(records, jobNumber, group, job) {
   return records
-    .filter((r) => r.jobNumber === jobNumber && !r.excluded && r.actualMin != null
+    .filter((r) => r.jobNumber === jobNumber && !r.other && !r.excluded && r.actualMin != null
       && groupFor(r.machine, job) === group)
     .sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : a.finishedAt > b.finishedAt ? -1 : 0))
     .slice(0, HISTORY_WINDOW);
@@ -55,7 +55,7 @@ export function historyWindow(records, jobNumber, group, job) {
  */
 export function historyStats(records, jobNumber, group, job) {
   const ratios = records
-    .filter((r) => r.jobNumber === jobNumber && !r.excluded && r.actualMin != null
+    .filter((r) => r.jobNumber === jobNumber && !r.other && !r.excluded && r.actualMin != null
       && groupFor(r.machine, job) === group)
     .sort((a, b) => (a.finishedAt < b.finishedAt ? 1 : a.finishedAt > b.finishedAt ? -1 : 0))
     .map((r) => {
@@ -108,6 +108,7 @@ export function progressOf(task) {
  * setups (1.6.0) counts setups ("1 of 3 setups"), any other machine task counts parts.
  */
 export function progressCount(task) {
+  if (task && task.other) return null; // no parts to count (1.16.0)
   if (hasSetups(task)) {
     const of = task.setups.length;
     const done = Number(task.setupsDone) || 0;

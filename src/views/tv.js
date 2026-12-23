@@ -8,8 +8,9 @@ import { estimateFn } from '../app/app.js';
 import { timeLeft, queueMinutes } from '../core/estimate.js';
 import { untilText } from '../core/calendar.js';
 import { connectionBanner, notUpdatingSince } from './banner.js';
-import { titleView, liveTasks, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, reasonText, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, overNote, leftTitle, STOPPED_WORDS } from './shared.js';
+import { titleView, liveTasks, nameOf, hours, hoursLeft, leftText, pausedText, titleOf, workWords, since, todayIso, queueCounts, plural, ordinal, forecastFor, riskChip, downLine, bigOver, overNote, leftTitle, STOPPED_WORDS } from './shared.js';
 import { progressOf } from '../core/estimate.js';
+import { isOther } from '../core/other.js';
 import { downSoon, plannedText } from '../core/downtime.js';
 import { dueState } from '../core/cards.js';
 
@@ -73,7 +74,7 @@ function card(state, t, est, today, now, risk) {
     <div class="tv-card-top"><span class="tv-chips">${stopped ? html`<span class="chip stopped" data-stopped-chip>Stopped</span>` : html`<span class="chip ${t.status}">${STATUS_LABEL[t.status]}</span>`}${tvFlag(state, { ...t, urgent: false }, today, risk)}</span><span class="tv-who">${nameOf(state, t.assignee)}</span></div>
     <div class="tv-card-mid"><span class="tv-title" data-tv-title>${titleView(state, t)}</span>${words ? nothing : html`<span class="tv-est">${fmtMinutes(est(t))}</span>`}</div>
     ${time}
-    <div class="tv-sub">${t.parts} parts · ${reasonText(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}</div>
+    <div class="tv-sub">${workWords(t)}${words ? ` · est. ${fmtMinutes(est(t))}` : ''}</div>
     ${tvProgress(t)}
   </div>`;
 }
@@ -89,11 +90,11 @@ function tvProgress(t) {
 }
 
 function row(state, t, i, est, today, risk) {
-  return html`<div class="tv-row" data-row=${t.id} data-min=${est(t) || 0} data-name=${`${t.jobNumber} ${(state.jobs.get(t.jobNumber) || {}).partName || ''}`.trim()}>
+  return html`<div class="tv-row" data-row=${t.id} data-min=${est(t) || 0} data-name=${isOther(t) ? titleOf(state, t) : `${t.jobNumber} ${(state.jobs.get(t.jobNumber) || {}).partName || ''}`.trim()}>
     <div class="tv-pos">${i + 1}</div>
     <div class="tv-row-main">
       <div class="tv-row-title"><span class="tv-row-name">${titleView(state, t)}</span>${tvFlag(state, t, today, risk)}</div>
-      <div class="tv-sub">${t.parts} parts · ${reasonText(t)}</div>
+      <div class="tv-sub">${workWords(t)}</div>
     </div>
     <div class="tv-row-side"><span class="tv-est">${fmtMinutes(est(t))}</span><span class="tv-sub ${t.assignee ? '' : 'tv-open'}">${nameOf(state, t.assignee)}</span></div>
   </div>`;
@@ -112,7 +113,7 @@ function freeCard(state, next) {
 export function lateJobWhere(state, t, machine, waitingPos) {
   const job = state.jobs.get(t.jobNumber);
   const where = t.status === 'in_progress' ? 'running' : t.status === 'paused' ? 'paused' : ordinal(waitingPos + 1);
-  return `${t.jobNumber}${job ? ` ${job.partName}` : ''} — ${machine}, ${where}`;
+  return isOther(t) ? `${titleOf(state, t)} — ${machine}, ${where}` : `${t.jobNumber}${job ? ` ${job.partName}` : ''} — ${machine}, ${where}`;
 }
 
 /** The header's list of late jobs: the first two, then "+3 more". */

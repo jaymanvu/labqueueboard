@@ -81,6 +81,7 @@ const v112 = has(A, 'setTodayLine'); // 1.12: machine owners and the Today line
 const itemWords = (st) => [...st.tasks.map((t) => ({ id: t.id, x: t })), ...st.history.map((r) => ({ id: r.taskId, x: r }))].filter((e) => e.x.machine === 'Task List' && e.x.reason)
   .map(({ id, x }) => ({ id, reason: x.reason, reasonOther: x.reasonOther ?? null, links: Object.keys(x.linkedJobs || {}).filter((k) => x.linkedJobs[k]) })).sort((a, b) => (a.id < b.id ? -1 : 1));
 const v114 = has(A, 'saveBucket'); // 1.14: each person's own buckets and layout
+const v116 = has(A, 'addOther'); // 1.16: Other tasks with MSC numbers
 const v113 = has(A, 'linkJob'); // 1.13: Task List reasons, links to machine jobs, job colors
 const extra = (o11, o12) => ({ ...(v11 ? o11 : {}), ...(v12 ? o12 : {}) });
 
@@ -207,6 +208,13 @@ if (v113) {
   await A.setJobColor('2238', '#AA1177');
   await tab.store.refresh();
 }
+if (v116) {
+  const o1 = await A.addOther({ machine: 'CMM', title: 'Check the thread gauges', minutes: 45, assignee: 'sam' });
+  later(1); await A.addOther({ machine: consts.UNASSIGNED, title: 'Fixture check', minutes: 90, jobNumber: '2238' });
+  later(1); const o3 = await A.addOther({ machine: 'Atos C', title: 'Surface plate check', minutes: 20 });
+  await A.setStatus(o3, 'in_progress'); later(25); await A.setStatus(o3, 'done');
+  await A.setStatus(o1, 'in_progress');
+}
 if (v114) {
   await tab.app.saveBucket({ name: 'PPAP week', taskIds: [atosQ, tl1].filter((id) => (tab.app.state.tasks.find((x) => x.id === id) || {}).assignee === tab.app.state.me.userId), pin: true });
   await tab.app.saveBucket({ name: 'Audit prep' });
@@ -266,6 +274,7 @@ const shown = {
   ...(v112 ? { owners: s.owners, today: s.today } : {}),
   ...(v113 ? { itemReasons: s.itemReasons, colors: s.colors, items: itemWords(s) } : {}),
   ...(v114 ? { layouts: s.layouts } : {}),
+  ...(v116 ? { others: s.tasks.filter((x) => x.other).map((x) => ({ id: x.id, title: x.title, mr: x.mr, min: x.estimateOverrideMin, jobNumber: x.jobNumber, machine: x.machine })), numbers: s.numbers } : {}),
   ids: { cmm1, atosQ, atosC, done1, waitOpen, tl1, tl2, tl3, ...(v15 ? { un1, un2 } : {}), ...(v16 ? { setupsAtos: req[0], setupsCmm: req[1] } : {}) },
 };
 const fixture = { app: 'Lab Queue Board', version, madeAt: now().toISOString(), note: 'Data folder written by this version of the app. Do not edit or regenerate.', files, backup: JSON.stringify(buildSnapshot(s, now())), shown };

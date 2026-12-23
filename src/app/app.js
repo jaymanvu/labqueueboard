@@ -15,6 +15,7 @@ import { normalizeLayout, staleEntries, STANDARD_PREFS, GROUPS, SORTS, LAYOUT_CO
 import { missingColors, validColor } from '../core/jobColors.js';
 import { withCheckFlag } from '../core/time.js';
 import { canEditLinks, cleanLinkPath, linkPathProblem, isRunnable, linkList, samePath } from '../core/links.js';
+import { isOther, mscClashes, mscId, mscNumber, nextMsc } from '../core/other.js';
 import { SERIES, kindOfNumber, tagNumber, normalizeBatches, printedOverlap, runFor } from '../core/mrTags.js';
 import { CHECK_TYPES, autoProblems, fieldsOf, cleanReading, countText, isPrd, isoDate, requestDocId, taskFrom } from '../core/mrRequests.js';
 import { mrId, parseMrId } from '../core/mrTags.js';
@@ -124,6 +125,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   watchDoc('settings/downtime', (data) => ({ downtime: normalizeDowntime(data), downtimeDoc: data || null }));
   watchDoc('settings/owners', (data) => ({ owners: normalizeOwners(data), ownersDoc: data || null }));
   watchDoc('settings/today', (data) => ({ today: normalizeToday(data), todayDoc: data || null }));
+  watchDoc('settings/numbers', (data) => ({ numbers: data || {} }));
   watchCol('mrBatches', (docs) => ({ mrBatches: normalizeBatches(docs) }));
   watchCol('prdBatches', (docs) => ({ prdBatches: normalizeBatches(docs) }));
   watchCol('mrRequests', (docs) => ({ mrRequests: docs.map((d) => ({ ...d.data, id: d.id })) }));
@@ -144,7 +146,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
   const allPartsPatch = (t) => {
     // Setups (1.6.0): finishing it finishes every setup; Undo puts the count back.
     if (hasSetups(t)) return (t.setupsDone || 0) >= t.setups.length ? {} : { setupsDone: t.setups.length, setupsDoneWas: t.setupsDone ?? 'none', setupsDoneAt: iso(), setupsDoneBy: me.userId };
-    if (isTaskList(t) || !Number.isInteger(t.parts) || t.parts <= 0 || (t.partsDone || 0) >= t.parts) return {};
+    if (isTaskList(t) || isOther(t) || !Number.isInteger(t.parts) || t.parts <= 0 || (t.partsDone || 0) >= t.parts) return {};
     return { partsDone: t.parts, partsDoneWas: t.partsDone ?? 'none', partsDoneAt: iso(), partsDoneBy: me.userId };
   };
   const partsBackPatch = (t) => (hasSetups(t)
@@ -305,6 +307,39 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       });
       return id;
     },
+    /**
+     * An "Other" task (1.16.0): machine work that isn't a parts job. It has a title and a typed time, and gets the next
+     * MSC number. jobNumber is optional; a new one needs newJobPart (the part name).
+     */
+    async addOther({ machine, title, minutes, jobNumber = null, newJobPart = null, assignee = null, urgent = false, dueDate = null, description = '', neededBy = null, requestedBy = '' }) {
+      runsQueue();
+      const name = String(title || '').trim();
+      if (!name) throw err('bad-title');
+      if (!(Number(minutes) > 0)) throw err('bad-minutes');
+      if (machine !== UNASSIGNED && !MACHINES.includes(machine)) throw err('bad-machine');
+      if (!validDueDate(dueDate) || !validDueDate(neededBy)) throw err('bad-date');
+      const jn = await ensureJobForItems(jobNumber, newJobPart);
+      const n = nextMsc(state);
+      const id = store.newId('tasks');
+      await store.setDoc(`tasks/${id}`, {
+        machine, jobNumber: jn, other: true, title: name, parts: 1, reason: OTHER_REASON, reasonOther: name, assignee, urgent, mr: mscId(n),
+        status: 'waiting', rank: rankAtEnd(state.tasks, machine, urgent),
+        estimateOverrideMin: Math.max(1, Math.round(Number(minutes))), excludeFromHistory: true,
+        dueDate: dueDate || null, dueLog: [], description: String(description || '').trim(), descriptionBy: me.userId,
+        neededBy: neededBy || null, requestedBy: String(requestedBy || '').trim(),
+        statusLog: [logEntry('waiting')], createdAt: iso(), createdBy: me.userId, doneAt: null, doneBy: null,
+      });
+      // Remembered apart from the task, so a deleted task's number is never given out again.
+      await saveSettingsDoc('settings/numbers', { msc: n });
+      return id;
+    },
+    /** Give a new number to a task that took the same one as another PC's at the same moment. Returns how many. */
+    async fixMscClashes() {
+      const list = mscClashes(state);
+      for (const x of list) await store.updateDoc(`tasks/${x.id}`, { mr: x.mr });
+      if (list.length) await saveSettingsDoc('settings/numbers', { msc: Math.max(...list.map((x) => mscNumber(x.mr))) });
+      return list.length;
+    },
     /** True when no task, live or in History, uses this job number (so deleting it loses nothing). */
     jobUnused(jobNumber) {
       return !state.tasks.some((t) => (t.jobNumber || (isTaskList(t) ? GENERAL_JOB : null)) === jobNumber)
@@ -365,7 +400,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       // In Unassigned the task keeps its kind (machineKind, 1.8.0) and goes only to a machine of that kind.
       if (machine !== UNASSIGNED && !machinesFor(t).includes(machine)) throw err('setups-machine');
       const job = state.jobs.get(t.jobNumber);
-      if (job && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
+      if (job && !isOther(t) && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
         if (!times) throw err('time-missing');
         await app.updateJob(t.jobNumber, { [groupFor(machine, job)]: times });
       }
@@ -426,7 +461,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
     },
     async setOverride(id, minutes) {
       runsQueue();
-      task(id);
+      if (isOther(task(id)) && !(Number(minutes) > 0)) throw err('bad-minutes'); // its time comes from nowhere else
       await store.updateDoc(`tasks/${id}`, { estimateOverrideMin: minutes ?? null });
     },
     async move(id, dir) {
@@ -1004,6 +1039,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
       if ('title' in out) {
         out.title = String(out.title || '').trim();
         if (!out.title) throw err('bad-title');
+        if (isOther(t)) out.reasonOther = out.title; // what versions before 1.16.0 show
       }
       if ('jobNumber' in out) out.jobNumber = await ensureJobForItems(out.jobNumber, newJobPart);
       if ('neededBy' in out) {
@@ -1243,6 +1279,7 @@ export function createApp({ store, me, role, now = () => new Date() }) {
  * finished tasks) so History shows the same number before and after the overnight fold.
  */
 export function recordEstimate(state, task) {
+  if (isOther(task)) return task.estimateOverrideMin ?? null;
   const job = state.jobs.get(task.jobNumber);
   if (!job) return null;
   const group = groupFor(task.machine, job);
@@ -1259,7 +1296,7 @@ export function historyRecords(state) {
     const info = isDone(t, state.completions);
     if (!info.done) continue;
     const job = state.jobs.get(t.jobNumber);
-    if (!job && !isTaskList(t)) continue;
+    if (!job && !isTaskList(t) && !isOther(t)) continue;
     const comments = (state.comments || []).filter((c) => c.taskId === t.id);
     live.push({ ...toHistoryRecord(t, job, info, recordEstimate(state, t), comments, state.downtime || [], state.hours), weekId: null });
   }
@@ -1283,6 +1320,7 @@ export function statsFor(state, jobNumber, group) {
 export function estimateFn(state) {
   const one = (task, job) => estimateFor(task, job, statsFor(state, task.jobNumber, groupFor(task.machine, job))).minutes;
   return (task) => {
+    if (isOther(task)) return task.estimateOverrideMin ?? null;
     const job = state.jobs.get(task.jobNumber);
     if (!job) return null;
     // No machine yet: the longest of its machine times (those it can go to), so the bucket errs on the side of more work (1.5.0).

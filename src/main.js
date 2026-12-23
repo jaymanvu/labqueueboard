@@ -662,6 +662,7 @@ async function startBoard(probe) {
     // Nobody is touching the screen: finished cards can move down to "Done today" without moving under a finger.
     if (ui.placed && Object.keys(ui.placed).length && Date.now() - lastActivity >= KEEP_PLACE_IDLE_MS) ui.placed = {};
     draw();
+    if (role !== 'tv' && store.status.ok) app.fixMscClashes().catch(() => {}); // two PCs gave out the same MSC number (1.16.0)
     checkNotes(); // a task can become Late (or At risk) just with time passing
   }, 30000));
   window.addEventListener('resize', draw);

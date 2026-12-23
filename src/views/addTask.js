@@ -4,6 +4,7 @@ import { fmtMinutes } from '../core/format.js';
 import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText, KIND_MACHINES, KIND_LABEL, jobHasSetups } from '../core/jobs.js';
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats, setupsMinutes } from '../core/estimate.js';
+import { mscId, nextMsc } from '../core/other.js';
 import { closeIcon, ico } from './icons.js';
 import { activePeople, DUE_HINT, NEEDED_HINT, panelNotice, saveErrorWords, outsideClick } from './shared.js';
 import { historyRecords, estimateFn } from '../app/app.js';
@@ -111,7 +112,7 @@ function moreDetails(f, set, draw, preview = null) {
 
 /** Something typed in Add task that would be lost (1.7.1). */
 export function addTyped(f) {
-  return Boolean(f) && ['job', 'qty', 'partName', 'cavities', 'tpp', 'setup', 'override', 'dueDate', 'description', 'neededBy', 'requestedBy', 'reasonOther'].some((k) => String(f[k] || '').trim());
+  return Boolean(f) && ['job', 'qty', 'partName', 'cavities', 'tpp', 'setup', 'override', 'dueDate', 'description', 'neededBy', 'requestedBy', 'reasonOther', 'title', 'time'].some((k) => String(f[k] || '').trim());
 }
 
 /**
@@ -137,6 +138,7 @@ export function newAddForm(state) {
     machine: 'Atos Q', job: '', qty: '', unit: 'parts', reason: state.reasons[0] || OTHER_REASON, reasonOther: '',
     assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', dueDate: '', description: '', more: undefined,
     neededBy: '', requestedBy: '',
+    kind: 'parts', title: '', time: '', timeUnit: 'min', // Other tasks (1.16.0)
     touched: {}, tried: false, busy: false,
   };
 }
@@ -230,11 +232,120 @@ export function deriveAddForm(state, f) {
   return { jobNumber, existing, needs, needsCavities, general, group, job, errors, parts, est, math, histLine };
 }
 
+/** Closing Add task, whichever kind it is filled in as. */
+function addClosing(ctx, f) {
+  const { app, ui, draw } = ctx;
+  const { state } = app;
+  // × and Esc keep what was typed for this person (Add task brings it back); Cancel throws it away; a click beside the
+  // window does nothing while something is typed (1.7.1: it used to close it and lose everything).
+  const close = () => { putAddAway(ui, state.me.userId); draw(); };
+  const cancel = () => { ui.add = null; draw(); };
+  const backdrop = (e) => {
+    if (!outsideClick(e)) return;
+    if (addTyped(f)) { f.keepOpenNote = true; draw(); return; }
+    close();
+  };
+  return { close, cancel, backdrop };
+}
+
+/** The top of Add task: its title, the notes about kept text, and the Parts / Other switch (1.16.0; not for a tag photo, which is parts). */
+function addHead(ctx, f, close) {
+  const { draw } = ctx;
+  const kinds = [['parts', 'Parts'], ['other', 'Other']];
+  return html`
+      <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label=${f.fromMr ? 'Close' : 'Close (keeps what you typed)'} title=${f.fromMr ? 'Close (the tag stays in Tag photos)' : 'Close (keeps what you typed for next time)'} data-cancel data-close-add @click=${close}>${closeIcon}</button></div>
+      ${f.restored ? html`<p class="status-note" data-add-restored>What you typed before is back. Cancel throws it away.</p>` : nothing}
+      ${f.keepOpenNote && addTyped(f) ? html`<p class="form-error" role="alert" data-keep-open>What you typed isn't saved yet, so the form stayed open. ${f.fromMr ? 'Add it, or Cancel: the tag stays in Tag photos.' : 'Add it, or × to keep it for later, or Cancel to throw it away.'}</p>` : nothing}
+      ${panelNotice(ctx, { toast: false })}
+      ${f.fromMr ? nothing : html`<div class="seg two add-kind" role="group" aria-label="Kind of task">
+        ${kinds.map(([k, label]) => html`<button type="button" data-add-kind=${k} aria-pressed=${(f.kind || 'parts') === k ? 'true' : 'false'} title=${k === 'other' ? 'Any other measurement: just what it is and how long it takes' : 'Parts of a job'} @click=${() => { f.kind = k; f.saveError = null; f.tried = false; draw(); }}>${label}</button>`)}</div>`}`;
+}
+
+/** Add task is filled in as an Other task (1.16.0). */
+export const isOtherForm = (f) => f.kind === 'other' && !f.fromMr;
+
+/** What the Other form shows, worked out from what is typed. */
+export function deriveOtherForm(state, f) {
+  const errors = [];
+  if (!f.title.trim()) errors.push(['title', 'Enter what it is.']);
+  const n = Number(f.time.trim().replace(',', '.'));
+  const minutes = f.time.trim() !== '' && Number.isFinite(n) && n > 0 ? Math.max(1, Math.round(n * (f.timeUnit === 'h' ? 60 : 1))) : null;
+  if (minutes === null) errors.push(['time', 'Enter how long it takes, a number above 0.']);
+  const typed = f.job.trim();
+  const jobNumber = typed ? normalizeJobNumber(typed) : null;
+  if (typed && !jobNumber) errors.push(['job', 'That is not a job number: correct it, or leave it blank.']);
+  const existing = jobNumber ? state.jobs.get(jobNumber) : null;
+  const isNew = Boolean(jobNumber) && jobNumber !== GENERAL_JOB && !existing;
+  if (isNew && !f.partName.trim()) errors.push(['partName', 'Enter the part name.']);
+  if (!validDueDate(f.dueDate || null)) errors.push(['dueDate', 'That due date is not a real date: pick it again, or leave it blank.']);
+  if (!validDueDate(f.neededBy || null)) errors.push(['neededBy', 'That Needed by date is not a real date: pick it again, or leave it blank.']);
+  return { errors, minutes, jobNumber, existing, isNew, mr: mscId(nextMsc(state)) };
+}
+
+/** Add task, Other (1.16.0): what it is, how long, where; no parts, shots or reason. */
+function otherTaskDialog(ctx) {
+  const { app, ui, draw } = ctx;
+  const { state } = app;
+  const f = ui.add;
+  const d = deriveOtherForm(state, f);
+  const { close, cancel, backdrop } = addClosing(ctx, f);
+  const set = (key) => (e) => { f[key] = e.target.value; f.touched[key] = true; draw(); };
+  const shown = d.errors.find(([k]) => f.tried || (f.touched[k] && k !== 'title' && k !== 'partName'));
+  async function submit() {
+    f.tried = true;
+    if (d.errors.length) { draw(); return; }
+    f.busy = true; f.saveError = null; draw();
+    try {
+      const id = await app.addOther({
+        machine: f.machine, title: f.title, minutes: d.minutes, jobNumber: d.jobNumber, newJobPart: d.isNew ? f.partName : null,
+        assignee: f.assignee || null, dueDate: f.dueDate || null, description: f.description, neededBy: f.neededBy || null, requestedBy: f.requestedBy,
+      });
+      ui.add = null;
+      ui.added = { id, machine: f.machine, at: Date.now() };
+    } catch (e) {
+      f.busy = false;
+      if (e && e.code === 'no-person') ui.who = 'to-save';
+      else f.saveError = saveErrorWords(e);
+    }
+    draw();
+  }
+  const preview = neededPreview(state, f, { parts: 1, est: { minutes: d.minutes }, errors: d.errors, jobNumber: d.jobNumber || GENERAL_JOB, general: false });
+  return html`<div class="overlay" @click=${backdrop}>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add" data-add-other>
+      ${addHead(ctx, f, close)}
+      <label class="big-field">What is it?<input name="title" autocomplete="off" data-autofocus placeholder="e.g. Check the thread gauges" .value=${f.title} @input=${set('title')}></label>
+      <div class="big-field">How long will it take?
+        <div class="time-pick"><input name="time" inputmode="decimal" aria-label="How long" .value=${f.time} @input=${set('time')}>
+          <div class="seg two" role="group" aria-label="Minutes or hours">
+            ${[['min', 'Minutes'], ['h', 'Hours']].map(([u, label]) => html`<button type="button" data-time-unit=${u} aria-pressed=${f.timeUnit === u ? 'true' : 'false'} @click=${() => { f.timeUnit = u; draw(); }}>${label}</button>`)}</div></div></div>
+      <div class="big-field">Machine
+        <div class="seg four" role="group" aria-label="Machine">
+          ${[...MACHINES, UNASSIGNED].map((m) => html`<button type="button" data-pick-machine=${m} aria-pressed=${f.machine === m ? 'true' : 'false'} title=${m === UNASSIGNED ? 'Put it in Unassigned: choose its machine later' : nothing} @click=${() => { f.machine = m; draw(); }}>${m === UNASSIGNED ? 'Decide later' : m}</button>`)}
+        </div></div>
+      <div class="grid2">
+        <label class="big-field">Job number (optional)<input name="job" autocomplete="off" placeholder="none" .value=${f.job} @input=${set('job')}></label>
+        <label class="big-field">Assign to<select name="assignee" .value=${f.assignee} @change=${set('assignee')}>
+          <option value="" ?selected=${!f.assignee}>${OPEN_LABEL}</option>
+          ${activePeople(state).map((p) => html`<option value=${p.id} ?selected=${p.id === f.assignee}>${p.label}</option>`)}</select></label>
+      </div>
+      ${d.existing && d.jobNumber !== GENERAL_JOB ? html`<div class="note known" data-job-summary><strong>${d.jobNumber} · ${d.existing.partName}</strong></div>` : nothing}
+      ${d.isNew ? html`<div class="note new" data-new-job><strong>New job ${d.jobNumber} is not in the library yet</strong><span>Enter its part name and it is saved as a new job.</span>
+        <label class="field">Part name<input name="partName" placeholder="required" .value=${f.partName} @input=${set('partName')}></label></div>` : nothing}
+      ${moreDetails(f, set, draw, preview)}
+      <div class="est-box" data-est-box><div class="row"><span class="muted">Its number</span><span class="big" data-other-number>${d.mr}</span></div>
+        <div class="muted">Given automatically; nothing is printed. ${d.minutes === null ? 'Its time' : fmtMinutes(d.minutes)} counts toward ${f.machine === UNASSIGNED ? 'the Unassigned total' : `the ${f.machine} line`}, not toward any job’s estimates.</div></div>
+      <div class="form-error" role="alert" data-form-error>${f.saveError || (shown ? shown[1] : '')}</div>
+      <div class="actions"><button class="btn" type="button" data-cancel-add @click=${cancel}>Cancel</button>
+        <button class="btn primary" type="button" data-submit ?disabled=${f.busy} @click=${submit}>Add to ${f.machine}</button></div>
+    </div></div>`;
+}
+
 /** The Add task dialog (admin). */
 export function addTaskDialog(ctx) {
   const { app, ui, draw } = ctx;
   const state = app.state;
   const f = ui.add;
+  if (isOtherForm(f)) return otherTaskDialog(ctx);
   const d = deriveAddForm(state, f);
   const set = (key) => (e) => { f[key] = e.target.value; f.touched[key] = true; draw(); };
   // Setups (1.6.0): which setups on which machine, one card per machine with any ticked.
@@ -248,15 +359,7 @@ export function addTaskDialog(ctx) {
   const chosenGroups = pick ? ['atos', 'cmm'].filter((g) => pick[g] && (pick[g].list ? pick[g].on.size > 0 : pick[g].checked)) : [];
   if (pick && !chosenGroups.length) d.errors.push(['setups', 'Tick at least one setup.']);
   const shown = d.errors.find(([k]) => f.tried || f.touched[k] || k === 'setups');
-  // × and Esc keep what was typed for this person (Add task brings it back); Cancel throws it away; a click beside the
-  // window does nothing while something is typed (1.7.1: it used to close it and lose everything).
-  const close = () => { putAddAway(ui, state.me.userId); draw(); };
-  const cancel = () => { ui.add = null; draw(); };
-  const backdrop = (e) => {
-    if (!outsideClick(e)) return;
-    if (addTyped(f)) { f.keepOpenNote = true; draw(); return; }
-    close();
-  };
+  const { close, cancel, backdrop } = addClosing(ctx, f);
   const groupLabel = d.group === 'cmm' ? 'CMM' : d.group === 'atosC' ? 'Atos C' : 'Atos';
   const times = d.existing && timesFor(d.existing, f.machine);
   const cavField = html`<label class="field">Cavities<input name="cavities" inputmode="numeric" placeholder="required" .value=${f.cavities} @input=${set('cavities')}></label>`;
@@ -309,10 +412,7 @@ export function addTaskDialog(ctx) {
   }
   return html`<div class="overlay" @click=${backdrop}>
     <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="add-title" data-dialog="add">
-      <div class="top"><h2 id="add-title">Add task</h2><button class="icon-btn" aria-label=${f.fromMr ? 'Close' : 'Close (keeps what you typed)'} title=${f.fromMr ? 'Close (the tag stays in Tag photos)' : 'Close (keeps what you typed for next time)'} data-cancel data-close-add @click=${close}>${closeIcon}</button></div>
-      ${f.restored ? html`<p class="status-note" data-add-restored>What you typed before is back. Cancel throws it away.</p>` : nothing}
-      ${f.keepOpenNote && addTyped(f) ? html`<p class="form-error" role="alert" data-keep-open>What you typed isn't saved yet, so the form stayed open. ${f.fromMr ? 'Add it, or Cancel: the tag stays in Tag photos.' : 'Add it, or × to keep it for later, or Cancel to throw it away.'}</p>` : nothing}
-      ${panelNotice(ctx, { toast: false })}
+      ${addHead(ctx, f, close)}
       ${f.fromMr ? html`<p class="status-note" data-add-from-mr>From tag photo <strong>${f.mr || 'with no number'}</strong>: check what was read, then add it.</p>` : nothing}
       ${pick ? nothing : html`<div class="big-field">Machine
         <div class="seg four" role="group" aria-label="Machine">

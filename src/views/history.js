@@ -68,6 +68,7 @@ export function historyView(ctx) {
   // left out says so in grey; more than 3x its estimate is the one amber flag. The switch shows on hover or focus.
   const countCell = (r) => {
     if (r.machine === TASK_LIST) return html`<span class="muted">Task List item</span>`;
+    if (r.other) return html`<span class="muted">Other task</span>`; // never part of a job's estimates (1.16.0)
     const words = r.flagged && r.excluded ? 'Check this one — not counted' : r.excluded ? 'Left out of estimates' : r.flagged ? 'Counted (checked)' : 'Counted';
     const cls = r.flagged && r.excluded ? 'flag risk check-flag' : r.excluded || r.flagged ? 'h-mark' : 'sr-only';
     return html`<span class="count-cell"><span class=${cls} ?data-check=${Boolean(r.flagged)}
@@ -104,9 +105,9 @@ export function historyView(ctx) {
       <thead><tr><th>Finished</th><th>Job</th><th>Queue</th><th class="num">Parts</th><th>Reason</th><th>Done by</th><th class="num">Estimated</th><th class="num">Actual</th><th>In estimates</th></tr></thead>
       <tbody>${rows.map((r) => {
         const d = r.actualMin != null && r.estimatedMin != null ? r.actualMin - r.estimatedMin : null;
-        return html`<tr data-hrow=${r.taskId} class=${r.excluded && r.machine !== TASK_LIST ? "excluded" : ""}>
+        return html`<tr data-hrow=${r.taskId} class=${r.excluded && !r.other && r.machine !== TASK_LIST ? "excluded" : ""}>
           <td class="nowrap">${when(r.finishedAt)}</td><td><button class="card-open" data-open-history @click=${() => { ui.histCard = r; draw(); }}><strong>${titleView(state, r)}</strong></button>${r.title && r.jobNumber ? html`<div class="card-job">${r.jobNumber} · ${state.jobs.get(r.jobNumber)?.partName ?? (r.jobNumber === '0000' ? 'General / odd jobs' : '')}</div>` : ''}</td>
-          <td>${r.machine}</td><td class="num">${r.machine === TASK_LIST ? '—' : r.parts}</td><td>${reasonText(r) || '—'}</td>
+          <td>${r.machine}</td><td class="num">${r.machine === TASK_LIST || r.other ? '—' : r.parts}</td><td>${reasonText(r) || '—'}</td>
           <td data-done-by>${r.assignee ? doneByText(state, r, r.doneBy) : nameOf(state, r.doneBy)}</td>
           ${r.machine === TASK_LIST
             ? html`<td class="num muted">—</td><td class="num item-done" data-item-done>${itemDoneLines(r)}</td>`

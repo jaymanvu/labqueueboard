@@ -1,0 +1,759 @@
+{
+ "app": "Lab Queue Board",
+ "version": "1.16.0",
+ "madeAt": "2026-11-17T12:35:00.000Z",
+ "note": "Data folder written by this version of the app. Do not edit or regenerate.",
+ "files": [
+  {
+   "path": "backups/board-2026-11-17.json",
+   "mtimeMs": 1794918000000,
+   "text": "{\"version\":1,\"savedAt\":\"2026-11-17T12:20:00.000Z\",\"jobs\":[{\"jobNumber\":\"0000\",\"partName\":\"General / odd jobs\",\"cavities\":null,\"partsPerShot\":null,\"estimateFrom\":{}},{\"jobNumber\":\"1513\",\"partName\":\"Lever\",\"cavities\":2,\"atos\":{\"minPerPart\":5,\"setupMin\":10},\"cmm\":{\"minPerPart\":20},\"partsPerShot\":2,\"estimateFrom\":{}},{\"jobNumber\":\"2238\",\"partName\":\"Gear\",\"cavities\":4,\"atos\":{\"minPerPart\":3},\"cmm\":{\"minPerPart\":12,\"setupMin\":20},\"partsPerShot\":4,\"estimateFrom\":{}},{\"jobNumber\":\"4410\",\"partName\":\"Clip\",\"cavities\":16,\"atos\":{\"minPerPart\":2},\"partsPerShot\":16,\"estimateFrom\":{}},{\"jobNumber\":\"6100\",\"partName\":\"Housing\",\"cavities\":1,\"setups\":{\"cmm\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"atos\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}]},\"cmm\":{\"minPerPart\":12,\"setupMin\":45},\"atos\":{\"minPerPart\":4,\"setupMin\":20},\"partsPerShot\":1,\"estimateFrom\":{}}],\"tasks\":[{\"machine\":\"Task List\",\"jobNumber\":\"2238\",\"title\":\"Order probe tips\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":null,\"dueLog\":[],\"repeat\":null,\"seriesId\":null,\"occurrence\":1,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":1,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T09:45:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":\"Other\",\"reasonOther\":\"Customer call\",\"descriptionRev\":\"490bd72ed7bc4cbf94e57ea31c89ed30\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"linkedJobs\":{\"5c54b56bef44438fb46408e189a9e143\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}},\"id\":\"0692496af6034224afe8062f75009e23\"},{\"machine\":\"CMM\",\"jobNumber\":\"6100\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"setupsDone\":1,\"requestId\":\"6bd122108a824859a04d76b4dec7705a\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:50:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"ff5505b64a9f4262ba5b67e66c3fb46d\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"setupsDoneAt\":\"2026-11-16T10:20:00.000Z\",\"setupsDoneBy\":\"lead\",\"id\":\"0b88b064b3e84129935ad940cfa7f691\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":5,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":7,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article\\nDate run: 21 Dec\\nDropped off: 22 Dec\\nTag MR-000021\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Sam\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"753ba4641e1e4f168c80b7929c9fac58\",\"mr\":\"MR-000021\",\"machineKind\":\"atos\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"9e65e4446bd2447a90849e58323997f7\",\"descriptionAt\":\"2026-11-16T10:40:00.000Z\",\"id\":\"0c23a4c638584b1e89ac899c3804ee12\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":5,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":8,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article\\nDate run: 21 Dec\\nDropped off: 22 Dec\\nTag MR-000021\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Sam\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20}],\"setupsDone\":0,\"requestId\":\"753ba4641e1e4f168c80b7929c9fac58\",\"mr\":\"MR-000021\",\"machineKind\":\"cmm\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"636f46e07a394b0896af8304f59da612\",\"descriptionAt\":\"2026-11-16T10:40:00.000Z\",\"id\":\"0dd15ed754404e419ea9efb9a10e9ea1\"},{\"machine\":\"Atos Q\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"estimateOverrideMin\":30,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:50:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:50:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"f718ec82b1854f7bb5d6dd6cea19dfc1\",\"descriptionAt\":\"2026-11-16T07:50:00.000Z\",\"id\":\"18d9d29a6c114c048acacf03f7e74976\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"2c3e09dda9764400b993239b6a04ff59\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"id\":\"207145f7b2a5450aba993a33875f9274\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"4410\",\"parts\":12,\"reason\":\"Other\",\"reasonOther\":\"T2245-5, reference TSO label\",\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":5,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"alex\",\"neededBy\":null,\"requestedBy\":\"Priya\",\"mr\":\"MR-000003\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:35:00.000Z\",\"by\":\"alex\"}],\"createdAt\":\"2026-11-16T10:35:00.000Z\",\"createdBy\":\"alex\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"766182d038be439cb4d4363894b512d5\",\"descriptionAt\":\"2026-11-16T10:35:00.000Z\",\"id\":\"3b3322239a0848ada1cd7c9367395b09\"},{\"machine\":\"CMM\",\"jobNumber\":\"6100\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15}],\"setupsDone\":0,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"688e5d4d2d514498ba140f4be2263221\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"4411c982c3244e75a9b9e6b094df9519\"},{\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":\"2026-11-23\",\"dueLog\":[],\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"seriesId\":\"48a710cf200f4195b0f6e6279412a21e\",\"occurrence\":2,\"assignee\":\"sam\",\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T12:20:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T12:20:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T12:20:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":null,\"reasonOther\":null,\"descriptionRev\":\"e2494d284eef49389d72c1e80369a703\",\"descriptionAt\":\"2026-11-16T12:20:00.000Z\",\"id\":\"48a710cf200f4195b0f6e6279412a21e-r2\"},{\"machine\":\"Atos Q\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"fca5d61d021d46b7811e70815055f97c\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"movedAt\":\"2026-11-16T09:47:00.000Z\",\"movedBy\":\"lead\",\"id\":\"4b6156fb9e3443dfa6dc9374eb3d5bd9\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":3,\"reason\":\"Process change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"0be698e8bdf24404837a616d5792ace2\",\"machineKind\":\"cmm\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"609986773feb4ef6ab818ddf694b9c5e\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"51539b7aad6444a4a56b04f0787496e8\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article for PPAP\\nDate run: 30 Nov\\nDropped off: 2 Dec\\nTag MR-000001\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Priya\",\"mr\":\"MR-000001\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:32:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c48d6a85d4b1494fb52ebd2e199ffeaa\",\"descriptionAt\":\"2026-11-16T10:32:00.000Z\",\"id\":\"6502dd8574ad421ab81da2f0fb744234\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"other\":true,\"title\":\"Fixture check\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Fixture check\",\"assignee\":null,\"urgent\":false,\"mr\":\"MSC-000002\",\"status\":\"waiting\",\"rank\":10,\"estimateOverrideMin\":90,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:44:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:44:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c3bf15ae96244bd994ea8aec49d75495\",\"descriptionAt\":\"2026-11-16T10:44:00.000Z\",\"id\":\"67477d8f244c448883f008e641181148\"},{\"machine\":\"Atos C\",\"jobNumber\":\"1513\",\"parts\":6,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":\"2026-12-20\",\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:10:00.000Z\",\"by\":\"lead\"},{\"status\":\"paused\",\"at\":\"2026-11-16T09:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"alex\"}],\"createdAt\":\"2026-11-16T07:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"5f74e786c91f452ea590098dc4f612c4\",\"descriptionAt\":\"2026-11-16T07:40:00.000Z\",\"id\":\"72d0bdcdb53f44629e5c40158be40e44\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"Tool change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":6,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Re-check after the tool change\\nDue date: 2026/12/18\\nDate run: 20 Dec\\nDropped off: 21 Dec\\nTag MR-000011\",\"descriptionBy\":\"lead\",\"neededBy\":\"2026-12-18\",\"requestedBy\":\"Sam\",\"mr\":\"MR-000011\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:37:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:37:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"370e138438db4974aabdb15b260ff5fd\",\"descriptionAt\":\"2026-11-16T10:37:00.000Z\",\"id\":\"76fc53a1b1744fac809146e6cfba3de2\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"Other\",\"reasonOther\":\"In-process\",\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":9,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Production check: In-process\\nStart of run: 12-01-26\\nSample: 12-02-26, 7:30 am\\nTag PRD-000001\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"mr\":\"PRD-000001\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:42:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:42:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"82e80b57db934427a75b8797e8167684\",\"descriptionAt\":\"2026-11-16T10:42:00.000Z\",\"id\":\"84f7c74b99604c91bc09012276a12c2e\"},{\"machine\":\"Atos Q\",\"jobNumber\":\"6100\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"6bd122108a824859a04d76b4dec7705a\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"0b2c003f158843bdada24a97eeeea2c2\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"c2ca91ecd6164ac4aa3d008f9f27ee6c\"},{\"machine\":\"CMM\",\"jobNumber\":\"0000\",\"other\":true,\"title\":\"Check the thread gauges\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Check the thread gauges\",\"assignee\":\"sam\",\"urgent\":false,\"mr\":\"MSC-000001\",\"status\":\"in_progress\",\"rank\":5,\"estimateOverrideMin\":45,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:43:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"b9e558787d5d44eda28e11c5bb8f479a\",\"descriptionAt\":\"2026-11-16T10:43:00.000Z\",\"id\":\"dacd504b94a44dee99058e2aea94478f\"},{\"machine\":\"CMM\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Full layout, report to Q.\",\"descriptionBy\":\"lead\",\"neededBy\":\"2026-12-18\",\"requestedBy\":\"Quality\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:30:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:30:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c4343c926d694f80b2ada8d4c88495fb\",\"descriptionAt\":\"2026-11-16T07:30:00.000Z\",\"partsDone\":3,\"partsDoneAt\":\"2026-11-16T09:45:00.000Z\",\"partsDoneBy\":\"lead\",\"links\":{\"79e6ee6a860541bfa3c3bb95e77e35aa\":{\"path\":\"S:\\\\Jobs\\\\2238\\\\layout.pdf\",\"label\":\"Layout\",\"addedBy\":\"lead\",\"addedAt\":\"2026-11-16T09:45:00.000Z\"}},\"id\":\"dcdede6ab53647d59a51aafa528d806c\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":3,\"reason\":\"Process change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"0be698e8bdf24404837a616d5792ace2\",\"machineKind\":\"atos\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"84b8012c9ea54cfe8ba06eca9b2e0b94\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"e2c4c0034528453097c290b3c4a70b77\"}],\"completions\":{\"alex\":{}},\"people\":[{\"label\":\"Alex\",\"active\":true,\"id\":\"alex\"},{\"label\":\"Jordan\",\"active\":true,\"id\":\"lead\"},{\"label\":\"Sam\",\"active\":true,\"id\":\"sam\"}],\"reasons\":[\"First article\",\"Tool change\",\"Process change\",\"Customer return\",\"Re-check\"],\"settings\":{\"adminPin\":{\"salt\":\"aa8ee380bfebe70983d80658de4be941\",\"iterations\":150000,\"hash\":\"28aa47f1aaa4adf68d52f345bf8866a5f4ffca64d4d4e59420cd4862a593a2b5\"}},\"history\":{\"2026-W47\":{\"records\":{\"04b601120e654568bf8088119303716c\":{\"taskId\":\"04b601120e654568bf8088119303716c\",\"title\":null,\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T07:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"CMM\",\"jobNumber\":\"1513\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":\"2026-11-16T08:10:00.000Z\",\"finishedAt\":\"2026-11-16T09:05:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":50,\"actualMin\":55,\"excluded\":false},\"3fa22104d52d4c17a768750690e502b5\":{\"taskId\":\"3fa22104d52d4c17a768750690e502b5\",\"title\":\"Surface plate check\",\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T10:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"other\":true,\"mr\":\"MSC-000003\",\"machine\":\"Atos C\",\"jobNumber\":\"0000\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Surface plate check\",\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":null,\"startedAt\":\"2026-11-16T10:45:00.000Z\",\"finishedAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":20,\"actualMin\":25,\"excluded\":true},\"48a710cf200f4195b0f6e6279412a21e\":{\"taskId\":\"48a710cf200f4195b0f6e6279412a21e\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"reason\":null,\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":null,\"finishedAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":null,\"actualMin\":null,\"excluded\":true},\"5c54b56bef44438fb46408e189a9e143\":{\"taskId\":\"5c54b56bef44438fb46408e189a9e143\",\"title\":null,\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T07:35:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"Atos Q\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":\"2026-11-16T11:40:00.000Z\",\"finishedAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":32,\"actualMin\":40,\"excluded\":false},\"a3532a9a96654a039c85831a5bb67943\":{\"taskId\":\"a3532a9a96654a039c85831a5bb67943\",\"title\":\"Calibrate height gauge\",\"description\":\"Use the 100 mm block, then log it.\",\"dueDate\":\"2026-12-15\",\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[{\"text\":\"Use the 100 mm block.\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\",\"rev\":\"349638f8908642c8a58cb8f064fca3ba\"}],\"linkedJobs\":{\"dcdede6ab53647d59a51aafa528d806c\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}},\"comments\":[],\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"reason\":\"Reports\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"alex\",\"startedAt\":null,\"finishedAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"alex\",\"estimatedMin\":null,\"actualMin\":null,\"excluded\":true}}}},\"comments\":[{\"taskId\":\"dcdede6ab53647d59a51aafa528d806c\",\"by\":\"lead\",\"at\":\"2026-11-16T07:50:00.000Z\",\"text\":\"Fixture B please, the A one is out for repair.\",\"editedAt\":null,\"id\":\"7aedf0392a8646b285288a8247a4142c\"},{\"taskId\":\"72d0bdcdb53f44629e5c40158be40e44\",\"by\":\"alex\",\"at\":\"2026-11-16T11:10:00.000Z\",\"text\":\"Started the second half.\",\"editedAt\":null,\"id\":\"5069fdee765441d1b441cd07225890d0\"}],\"hours\":{\"week\":{\"0\":null,\"1\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"2\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"3\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"4\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"5\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"6\":null},\"changes\":[{\"id\":\"fb322b45a1754cf1b39dd80a6353a93f\",\"from\":\"2026-12-21\",\"to\":\"2026-12-23\",\"machines\":[],\"start\":\"07:00\",\"end\":\"18:00\",\"closed\":false,\"note\":\"Longer shift before the holidays\"}]},\"downtime\":{\"list\":[{\"id\":\"df94e301069c4950b0daf948fbb9b384\",\"machine\":\"CMM\",\"from\":\"2026-12-22T13:00:00Z\",\"to\":\"2026-12-22T16:00:00Z\",\"reason\":\"Maintenance\",\"note\":\"Service visit\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\"}]},\"owners\":{\"turns\":[\"sam\",\"alex\",\"lead\"],\"start\":\"2026-11-16\",\"swaps\":{\"2026-12-07\":{\"CMM\":\"sam\",\"Atos Q\":\"lead\"}}},\"today\":{\"CMM\":{\"above\":[\"4411c982c3244e75a9b9e6b094df9519\"],\"below\":[],\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"alex\"},\"Atos Q\":{\"above\":[],\"below\":[\"5c54b56bef44438fb46408e189a9e143\",\"4b6156fb9e3443dfa6dc9374eb3d5bd9\",\"18d9d29a6c114c048acacf03f7e74976\",\"c2ca91ecd6164ac4aa3d008f9f27ee6c\"],\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"alex\"}},\"itemReasons\":[\"Reports\",\"Programming\",\"Training\"],\"colors\":{\"1513\":\"#360FC4\",\"2238\":\"#AA1177\",\"4410\":\"#C212A8\",\"6100\":\"#B85207\"},\"layouts\":{\"alex\":{\"buckets\":{\"7d202384418641e485678a2487739da0\":{\"name\":\"PPAP week\",\"color\":\"#1F5FD1\",\"pin\":true},\"92504bf4e34240bdb77ca6e850a1451c\":{\"name\":\"Audit prep\",\"color\":\"#1F5FD1\",\"pin\":false}},\"order\":[\"7d202384418641e485678a2487739da0\",\"92504bf4e34240bdb77ca6e850a1451c\"],\"tasks\":{\"a3532a9a96654a039c85831a5bb67943\":\"7d202384418641e485678a2487739da0\"},\"group\":\"due\",\"color\":\"#127A6B\",\"show\":{\"notes\":true},\"myDay\":true},\"lead\":{\"buckets\":{\"3dbeb7e2cb56465798a8b3b1573153a7\":{\"name\":\"For Friday\",\"color\":\"#1F5FD1\",\"pin\":false}},\"order\":[\"3dbeb7e2cb56465798a8b3b1573153a7\"]}},\"mrBatches\":[{\"from\":1,\"to\":12,\"prefix\":\"MR-\",\"sheets\":2,\"at\":\"2026-11-16T10:30:00.000Z\",\"by\":\"lead\",\"reprint\":false,\"id\":\"836807edfb494d25a6eb31ffe379f2ca\"},{\"from\":13,\"to\":18,\"prefix\":\"MR-\",\"sheets\":1,\"at\":\"2026-11-16T10:31:00.000Z\",\"by\":\"alex\",\"reprint\":false,\"id\":\"45900c5b643f4cf09cfcfa9e6f5c8025\"},{\"from\":1,\"to\":6,\"prefix\":\"MR-\",\"sheets\":1,\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\",\"reprint\":true,\"id\":\"358303ce96f0443eace2914d46cb8f4c\"}],\"prdBatches\":[{\"from\":1,\"to\":72,\"prefix\":\"PRD-\",\"sheets\":1,\"at\":\"2026-11-16T10:41:00.000Z\",\"by\":\"alex\",\"reprint\":false,\"id\":\"4673c3bf7f584426a64720676c42b3e8\"}],\"mrRequests\":[{\"mr\":\"MR-000001\",\"photos\":[{\"path\":\"photos/2026-12-01-tag1.jpg\",\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"\",\"parts\":\"8\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"First article for PPAP\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:32:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"6502dd8574ad421ab81da2f0fb744234\"],\"addedAt\":\"2026-11-16T10:32:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"MR-000001\"},{\"mr\":\"MR-000002\",\"photos\":[{\"path\":\"photos/2026-12-01-tag2.jpg\",\"at\":\"2026-11-16T10:33:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"\",\"shots\":\"\",\"parts\":\"\",\"requester\":\"\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"\",\"parentMr\":\"MR-000001\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:33:00.000Z\",\"readBy\":\"lead\",\"status\":\"extra\",\"taskIds\":[],\"parent\":\"MR-000001\",\"settledAt\":\"2026-11-16T10:33:00.000Z\",\"id\":\"MR-000002\"},{\"mr\":\"MR-000003\",\"photos\":[{\"path\":\"photos/2026-12-01-tag3.jpg\",\"at\":\"2026-11-16T10:34:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"4410\",\"shots\":\"\",\"parts\":\"12\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"T2245-5, reference TSO label\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"Parts written over.\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:34:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"3b3322239a0848ada1cd7c9367395b09\"],\"editedAt\":\"2026-11-16T10:35:00.000Z\",\"editedBy\":\"alex\",\"addedAt\":\"2026-11-16T10:35:00.000Z\",\"addedBy\":\"alex\",\"id\":\"MR-000003\"},{\"mr\":\"MR-000011\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:37:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"top left\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000011.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"2026/12/18\",\"neededBy\":\"2026-12-18\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:37:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"76fc53a1b1744fac809146e6cfba3de2\"],\"addedAt\":\"2026-11-16T10:37:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"MR-000011\"},{\"mr\":\"MR-000012\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:38:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"top right\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000012.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"12/11\",\"neededBy\":\"\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:38:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[],\"id\":\"MR-000012\"},{\"mr\":\"MR-000013\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:39:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"bottom\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000013.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"paired\",\"readAt\":\"2026-11-16T10:39:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[],\"id\":\"MR-000013\"},{\"mr\":\"MR-000021\",\"photos\":[{\"path\":\"photos/2026-12-03-tag.jpg\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"6100\",\"shots\":\"\",\"parts\":\"5\",\"requester\":\"Sam\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"21 Dec\",\"dateDroppedOff\":\"22 Dec\",\"reason\":\"First article\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:40:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"0c23a4c638584b1e89ac899c3804ee12\",\"0dd15ed754404e419ea9efb9a10e9ea1\"],\"addedAt\":\"2026-11-16T10:40:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"MR-000021\"},{\"mr\":\"PRD-000001\",\"kind\":\"prd\",\"photos\":[{\"path\":\"photos/2026-12-02-prod1.jpg\",\"at\":\"2026-11-16T10:42:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"runStart\":\"12-01-26\",\"sampleDate\":\"12-02-26\",\"sampleTime\":\"7:30 am\",\"checkType\":\"IP\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:42:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"84f7c74b99604c91bc09012276a12c2e\"],\"addedAt\":\"2026-11-16T10:42:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"PRD-000001\"},{\"mr\":\"PRD-000002\",\"kind\":\"prd\",\"photos\":[{\"path\":\"photos/2026-12-02-prod2.jpg\",\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"runStart\":\"12-01-26\",\"sampleDate\":\"12-02-26\",\"sampleTime\":\"7:30 am\",\"checkType\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:43:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[],\"id\":\"PRD-000002\"},{\"mr\":null,\"photos\":[{\"path\":\"photos/2026-12-01-tag4.jpg\",\"at\":\"2026-11-16T10:36:00.000Z\",\"by\":\"lead\",\"qr\":false}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"\",\"parts\":\"8\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"First article for PPAP\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":true,\"mrFrom\":null,\"readAt\":\"2026-11-16T10:36:00.000Z\",\"readBy\":\"lead\",\"status\":\"dismissed\",\"taskIds\":[],\"dismissedAt\":\"2026-11-16T10:36:00.000Z\",\"dismissedBy\":\"lead\",\"dismissNote\":\"Photo of a TSO label\",\"id\":\"photo-a616e3c5a3034871b0eff8fa9bd63065\"}]}"
+  },
+  {
+   "path": "board.json",
+   "mtimeMs": 1794918000000,
+   "text": "{\"formatVersion\":1,\"savedAt\":\"2026-11-17T12:20:00.000Z\",\"compactionId\":\"cf24f427f2414f1e8c5d1af4e8c1fe0e\",\"docs\":{\"settings/reasons\":{\"list\":[\"First article\",\"Tool change\",\"Process change\",\"Customer return\",\"Re-check\"]},\"jobs/0000\":{\"jobNumber\":\"0000\",\"partName\":\"General / odd jobs\",\"cavities\":null,\"partsPerShot\":null,\"estimateFrom\":{}},\"settings/app\":{\"adminPin\":{\"salt\":\"aa8ee380bfebe70983d80658de4be941\",\"iterations\":150000,\"hash\":\"28aa47f1aaa4adf68d52f345bf8866a5f4ffca64d4d4e59420cd4862a593a2b5\"}},\"people/lead\":{\"label\":\"Jordan\",\"active\":true},\"people/alex\":{\"label\":\"Alex\",\"active\":true},\"people/sam\":{\"label\":\"Sam\",\"active\":true},\"jobs/2238\":{\"jobNumber\":\"2238\",\"partName\":\"Gear\",\"cavities\":4,\"atos\":{\"minPerPart\":3},\"cmm\":{\"minPerPart\":12,\"setupMin\":20},\"partsPerShot\":4,\"estimateFrom\":{}},\"settings/colors\":{\"1513\":\"#360FC4\",\"2238\":\"#AA1177\",\"4410\":\"#C212A8\",\"6100\":\"#B85207\"},\"jobs/4410\":{\"jobNumber\":\"4410\",\"partName\":\"Clip\",\"cavities\":16,\"atos\":{\"minPerPart\":2},\"partsPerShot\":16,\"estimateFrom\":{}},\"jobs/1513\":{\"jobNumber\":\"1513\",\"partName\":\"Lever\",\"cavities\":2,\"atos\":{\"minPerPart\":5,\"setupMin\":10},\"cmm\":{\"minPerPart\":20},\"partsPerShot\":2,\"estimateFrom\":{}},\"tasks/dcdede6ab53647d59a51aafa528d806c\":{\"machine\":\"CMM\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Full layout, report to Q.\",\"descriptionBy\":\"lead\",\"neededBy\":\"2026-12-18\",\"requestedBy\":\"Quality\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:30:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:30:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c4343c926d694f80b2ada8d4c88495fb\",\"descriptionAt\":\"2026-11-16T07:30:00.000Z\",\"partsDone\":3,\"partsDoneAt\":\"2026-11-16T09:45:00.000Z\",\"partsDoneBy\":\"lead\",\"links\":{\"79e6ee6a860541bfa3c3bb95e77e35aa\":{\"path\":\"S:\\\\Jobs\\\\2238\\\\layout.pdf\",\"label\":\"Layout\",\"addedBy\":\"lead\",\"addedAt\":\"2026-11-16T09:45:00.000Z\"}}},\"tasks/5c54b56bef44438fb46408e189a9e143\":{\"machine\":\"Atos Q\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":\"sam\",\"urgent\":true,\"status\":\"done\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:35:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"done\",\"at\":\"2026-11-16T12:20:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:35:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"descriptionRev\":\"dc2f92c3e7ce4d7ca9a5a9f376813d9a\",\"descriptionAt\":\"2026-11-16T07:35:00.000Z\",\"partsDone\":16,\"partsDoneWas\":\"none\",\"partsDoneAt\":\"2026-11-16T12:20:00.000Z\",\"partsDoneBy\":\"lead\"},\"tasks/72d0bdcdb53f44629e5c40158be40e44\":{\"machine\":\"Atos C\",\"jobNumber\":\"1513\",\"parts\":6,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":\"2026-12-20\",\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:10:00.000Z\",\"by\":\"lead\"},{\"status\":\"paused\",\"at\":\"2026-11-16T09:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"alex\"}],\"createdAt\":\"2026-11-16T07:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"5f74e786c91f452ea590098dc4f612c4\",\"descriptionAt\":\"2026-11-16T07:40:00.000Z\"},\"tasks/04b601120e654568bf8088119303716c\":{\"machine\":\"CMM\",\"jobNumber\":\"1513\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":\"sam\",\"urgent\":false,\"status\":\"done\",\"rank\":2,\"estimateOverrideMin\":50,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:45:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T08:10:00.000Z\",\"by\":\"lead\"},{\"status\":\"done\",\"at\":\"2026-11-16T09:05:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":\"2026-11-16T09:05:00.000Z\",\"doneBy\":\"lead\",\"descriptionRev\":\"bdfd0871a262416d8e2ecdc1d8efea8b\",\"descriptionAt\":\"2026-11-16T07:45:00.000Z\",\"partsDone\":2,\"partsDoneWas\":\"none\",\"partsDoneAt\":\"2026-11-16T09:05:00.000Z\",\"partsDoneBy\":\"lead\"},\"tasks/18d9d29a6c114c048acacf03f7e74976\":{\"machine\":\"Atos Q\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"estimateOverrideMin\":30,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:50:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:50:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"f718ec82b1854f7bb5d6dd6cea19dfc1\",\"descriptionAt\":\"2026-11-16T07:50:00.000Z\"},\"comments/7aedf0392a8646b285288a8247a4142c\":{\"taskId\":\"dcdede6ab53647d59a51aafa528d806c\",\"by\":\"lead\",\"at\":\"2026-11-16T07:50:00.000Z\",\"text\":\"Fixture B please, the A one is out for repair.\",\"editedAt\":null},\"tasks/a3532a9a96654a039c85831a5bb67943\":{\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"title\":\"Calibrate height gauge\",\"description\":\"Use the 100 mm block, then log it.\",\"descriptionBy\":\"lead\",\"dueDate\":\"2026-12-15\",\"dueLog\":[],\"repeat\":null,\"seriesId\":null,\"occurrence\":1,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"waiting\",\"rank\":1,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T09:45:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":\"Reports\",\"reasonOther\":null,\"descriptionRev\":\"197489386fbb41f0b710ef978900c1fb\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"descriptionConflicts\":[{\"text\":\"Use the 100 mm block.\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\",\"rev\":\"349638f8908642c8a58cb8f064fca3ba\"}],\"linkedJobs\":{\"dcdede6ab53647d59a51aafa528d806c\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}}},\"tasks/48a710cf200f4195b0f6e6279412a21e\":{\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":null,\"dueLog\":[],\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"seriesId\":\"48a710cf200f4195b0f6e6279412a21e\",\"occurrence\":1,\"assignee\":\"sam\",\"urgent\":false,\"status\":\"done\",\"rank\":1,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"},{\"status\":\"done\",\"at\":\"2026-11-16T12:20:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T09:45:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"excludeFromHistory\":true,\"reason\":null,\"reasonOther\":null,\"descriptionRev\":\"e046cc8b11c243a5a9c69d9b40bfa506\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\"},\"tasks/0692496af6034224afe8062f75009e23\":{\"machine\":\"Task List\",\"jobNumber\":\"2238\",\"title\":\"Order probe tips\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":null,\"dueLog\":[],\"repeat\":null,\"seriesId\":null,\"occurrence\":1,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":1,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T09:45:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":\"Other\",\"reasonOther\":\"Customer call\",\"descriptionRev\":\"490bd72ed7bc4cbf94e57ea31c89ed30\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"linkedJobs\":{\"5c54b56bef44438fb46408e189a9e143\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}}},\"settings/hours\":{\"week\":{\"0\":null,\"1\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"2\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"3\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"4\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"5\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"6\":null},\"changes\":[{\"id\":\"fb322b45a1754cf1b39dd80a6353a93f\",\"from\":\"2026-12-21\",\"to\":\"2026-12-23\",\"machines\":[],\"start\":\"07:00\",\"end\":\"18:00\",\"closed\":false,\"note\":\"Longer shift before the holidays\"}]},\"settings/downtime\":{\"list\":[{\"id\":\"df94e301069c4950b0daf948fbb9b384\",\"machine\":\"CMM\",\"from\":\"2026-12-22T13:00:00Z\",\"to\":\"2026-12-22T16:00:00Z\",\"reason\":\"Maintenance\",\"note\":\"Service visit\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\"}]},\"tasks/207145f7b2a5450aba993a33875f9274\":{\"machine\":\"Unassigned\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"2c3e09dda9764400b993239b6a04ff59\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\"},\"tasks/4b6156fb9e3443dfa6dc9374eb3d5bd9\":{\"machine\":\"Atos Q\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"fca5d61d021d46b7811e70815055f97c\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"movedAt\":\"2026-11-16T09:47:00.000Z\",\"movedBy\":\"lead\"},\"jobs/6100\":{\"jobNumber\":\"6100\",\"partName\":\"Housing\",\"cavities\":1,\"setups\":{\"cmm\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"atos\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}]},\"cmm\":{\"minPerPart\":12,\"setupMin\":45},\"atos\":{\"minPerPart\":4,\"setupMin\":20},\"partsPerShot\":1,\"estimateFrom\":{}},\"tasks/c2ca91ecd6164ac4aa3d008f9f27ee6c\":{\"machine\":\"Atos Q\",\"jobNumber\":\"6100\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"6bd122108a824859a04d76b4dec7705a\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"0b2c003f158843bdada24a97eeeea2c2\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\"},\"tasks/0b88b064b3e84129935ad940cfa7f691\":{\"machine\":\"CMM\",\"jobNumber\":\"6100\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"setupsDone\":1,\"requestId\":\"6bd122108a824859a04d76b4dec7705a\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:50:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"ff5505b64a9f4262ba5b67e66c3fb46d\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"setupsDoneAt\":\"2026-11-16T10:20:00.000Z\",\"setupsDoneBy\":\"lead\"},\"tasks/4411c982c3244e75a9b9e6b094df9519\":{\"machine\":\"CMM\",\"jobNumber\":\"6100\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15}],\"setupsDone\":0,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"688e5d4d2d514498ba140f4be2263221\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\"},\"tasks/e2c4c0034528453097c290b3c4a70b77\":{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":3,\"reason\":\"Process change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"0be698e8bdf24404837a616d5792ace2\",\"machineKind\":\"atos\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"84b8012c9ea54cfe8ba06eca9b2e0b94\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\"},\"tasks/51539b7aad6444a4a56b04f0787496e8\":{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":3,\"reason\":\"Process change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"0be698e8bdf24404837a616d5792ace2\",\"machineKind\":\"cmm\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"609986773feb4ef6ab818ddf694b9c5e\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\"},\"mrBatches/836807edfb494d25a6eb31ffe379f2ca\":{\"from\":1,\"to\":12,\"prefix\":\"MR-\",\"sheets\":2,\"at\":\"2026-11-16T10:30:00.000Z\",\"by\":\"lead\",\"reprint\":false},\"mrBatches/45900c5b643f4cf09cfcfa9e6f5c8025\":{\"from\":13,\"to\":18,\"prefix\":\"MR-\",\"sheets\":1,\"at\":\"2026-11-16T10:31:00.000Z\",\"by\":\"alex\",\"reprint\":false},\"mrBatches/358303ce96f0443eace2914d46cb8f4c\":{\"from\":1,\"to\":6,\"prefix\":\"MR-\",\"sheets\":1,\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\",\"reprint\":true},\"mrRequests/MR-000001\":{\"mr\":\"MR-000001\",\"photos\":[{\"path\":\"photos/2026-12-01-tag1.jpg\",\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"\",\"parts\":\"8\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"First article for PPAP\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:32:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"6502dd8574ad421ab81da2f0fb744234\"],\"addedAt\":\"2026-11-16T10:32:00.000Z\",\"addedBy\":\"lead\",\"auto\":true},\"tasks/6502dd8574ad421ab81da2f0fb744234\":{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article for PPAP\\nDate run: 30 Nov\\nDropped off: 2 Dec\\nTag MR-000001\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Priya\",\"mr\":\"MR-000001\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:32:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c48d6a85d4b1494fb52ebd2e199ffeaa\",\"descriptionAt\":\"2026-11-16T10:32:00.000Z\"},\"mrRequests/MR-000002\":{\"mr\":\"MR-000002\",\"photos\":[{\"path\":\"photos/2026-12-01-tag2.jpg\",\"at\":\"2026-11-16T10:33:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"\",\"shots\":\"\",\"parts\":\"\",\"requester\":\"\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"\",\"parentMr\":\"MR-000001\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:33:00.000Z\",\"readBy\":\"lead\",\"status\":\"extra\",\"taskIds\":[],\"parent\":\"MR-000001\",\"settledAt\":\"2026-11-16T10:33:00.000Z\"},\"mrRequests/MR-000003\":{\"mr\":\"MR-000003\",\"photos\":[{\"path\":\"photos/2026-12-01-tag3.jpg\",\"at\":\"2026-11-16T10:34:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"4410\",\"shots\":\"\",\"parts\":\"12\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"T2245-5, reference TSO label\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"Parts written over.\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:34:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"3b3322239a0848ada1cd7c9367395b09\"],\"editedAt\":\"2026-11-16T10:35:00.000Z\",\"editedBy\":\"alex\",\"addedAt\":\"2026-11-16T10:35:00.000Z\",\"addedBy\":\"alex\"},\"tasks/3b3322239a0848ada1cd7c9367395b09\":{\"machine\":\"Unassigned\",\"jobNumber\":\"4410\",\"parts\":12,\"reason\":\"Other\",\"reasonOther\":\"T2245-5, reference TSO label\",\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":5,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"alex\",\"neededBy\":null,\"requestedBy\":\"Priya\",\"mr\":\"MR-000003\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:35:00.000Z\",\"by\":\"alex\"}],\"createdAt\":\"2026-11-16T10:35:00.000Z\",\"createdBy\":\"alex\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"766182d038be439cb4d4363894b512d5\",\"descriptionAt\":\"2026-11-16T10:35:00.000Z\"},\"mrRequests/photo-a616e3c5a3034871b0eff8fa9bd63065\":{\"mr\":null,\"photos\":[{\"path\":\"photos/2026-12-01-tag4.jpg\",\"at\":\"2026-11-16T10:36:00.000Z\",\"by\":\"lead\",\"qr\":false}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"\",\"parts\":\"8\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"First article for PPAP\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":true,\"mrFrom\":null,\"readAt\":\"2026-11-16T10:36:00.000Z\",\"readBy\":\"lead\",\"status\":\"dismissed\",\"taskIds\":[],\"dismissedAt\":\"2026-11-16T10:36:00.000Z\",\"dismissedBy\":\"lead\",\"dismissNote\":\"Photo of a TSO label\"},\"mrRequests/MR-000011\":{\"mr\":\"MR-000011\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:37:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"top left\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000011.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"2026/12/18\",\"neededBy\":\"2026-12-18\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:37:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"76fc53a1b1744fac809146e6cfba3de2\"],\"addedAt\":\"2026-11-16T10:37:00.000Z\",\"addedBy\":\"lead\",\"auto\":true},\"tasks/76fc53a1b1744fac809146e6cfba3de2\":{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"Tool change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":6,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Re-check after the tool change\\nDue date: 2026/12/18\\nDate run: 20 Dec\\nDropped off: 21 Dec\\nTag MR-000011\",\"descriptionBy\":\"lead\",\"neededBy\":\"2026-12-18\",\"requestedBy\":\"Sam\",\"mr\":\"MR-000011\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:37:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:37:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"370e138438db4974aabdb15b260ff5fd\",\"descriptionAt\":\"2026-11-16T10:37:00.000Z\"},\"mrRequests/MR-000012\":{\"mr\":\"MR-000012\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:38:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"top right\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000012.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"12/11\",\"neededBy\":\"\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:38:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[]},\"mrRequests/MR-000013\":{\"mr\":\"MR-000013\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:39:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"bottom\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000013.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"paired\",\"readAt\":\"2026-11-16T10:39:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[]},\"mrRequests/MR-000021\":{\"mr\":\"MR-000021\",\"photos\":[{\"path\":\"photos/2026-12-03-tag.jpg\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"6100\",\"shots\":\"\",\"parts\":\"5\",\"requester\":\"Sam\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"21 Dec\",\"dateDroppedOff\":\"22 Dec\",\"reason\":\"First article\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:40:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"0c23a4c638584b1e89ac899c3804ee12\",\"0dd15ed754404e419ea9efb9a10e9ea1\"],\"addedAt\":\"2026-11-16T10:40:00.000Z\",\"addedBy\":\"lead\",\"auto\":true},\"tasks/0c23a4c638584b1e89ac899c3804ee12\":{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":5,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":7,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article\\nDate run: 21 Dec\\nDropped off: 22 Dec\\nTag MR-000021\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Sam\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"753ba4641e1e4f168c80b7929c9fac58\",\"mr\":\"MR-000021\",\"machineKind\":\"atos\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"9e65e4446bd2447a90849e58323997f7\",\"descriptionAt\":\"2026-11-16T10:40:00.000Z\"},\"tasks/0dd15ed754404e419ea9efb9a10e9ea1\":{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":5,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":8,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article\\nDate run: 21 Dec\\nDropped off: 22 Dec\\nTag MR-000021\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Sam\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20}],\"setupsDone\":0,\"requestId\":\"753ba4641e1e4f168c80b7929c9fac58\",\"mr\":\"MR-000021\",\"machineKind\":\"cmm\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"636f46e07a394b0896af8304f59da612\",\"descriptionAt\":\"2026-11-16T10:40:00.000Z\"},\"prdBatches/4673c3bf7f584426a64720676c42b3e8\":{\"from\":1,\"to\":72,\"prefix\":\"PRD-\",\"sheets\":1,\"at\":\"2026-11-16T10:41:00.000Z\",\"by\":\"alex\",\"reprint\":false},\"mrRequests/PRD-000001\":{\"mr\":\"PRD-000001\",\"kind\":\"prd\",\"photos\":[{\"path\":\"photos/2026-12-02-prod1.jpg\",\"at\":\"2026-11-16T10:42:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"runStart\":\"12-01-26\",\"sampleDate\":\"12-02-26\",\"sampleTime\":\"7:30 am\",\"checkType\":\"IP\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:42:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"84f7c74b99604c91bc09012276a12c2e\"],\"addedAt\":\"2026-11-16T10:42:00.000Z\",\"addedBy\":\"lead\",\"auto\":true},\"tasks/84f7c74b99604c91bc09012276a12c2e\":{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"Other\",\"reasonOther\":\"In-process\",\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":9,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Production check: In-process\\nStart of run: 12-01-26\\nSample: 12-02-26, 7:30 am\\nTag PRD-000001\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"mr\":\"PRD-000001\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:42:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:42:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"82e80b57db934427a75b8797e8167684\",\"descriptionAt\":\"2026-11-16T10:42:00.000Z\"},\"mrRequests/PRD-000002\":{\"mr\":\"PRD-000002\",\"kind\":\"prd\",\"photos\":[{\"path\":\"photos/2026-12-02-prod2.jpg\",\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"runStart\":\"12-01-26\",\"sampleDate\":\"12-02-26\",\"sampleTime\":\"7:30 am\",\"checkType\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:43:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[]},\"settings/owners\":{\"turns\":[\"sam\",\"alex\",\"lead\"],\"start\":\"2026-11-16\",\"swaps\":{\"2026-12-07\":{\"CMM\":\"sam\",\"Atos Q\":\"lead\"}}},\"settings/itemReasons\":{\"list\":[\"Reports\",\"Programming\",\"Training\"]},\"tasks/dacd504b94a44dee99058e2aea94478f\":{\"machine\":\"CMM\",\"jobNumber\":\"0000\",\"other\":true,\"title\":\"Check the thread gauges\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Check the thread gauges\",\"assignee\":\"sam\",\"urgent\":false,\"mr\":\"MSC-000001\",\"status\":\"in_progress\",\"rank\":5,\"estimateOverrideMin\":45,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:43:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"b9e558787d5d44eda28e11c5bb8f479a\",\"descriptionAt\":\"2026-11-16T10:43:00.000Z\"},\"settings/numbers\":{\"msc\":3},\"settings/today\":{\"CMM\":{\"above\":[\"4411c982c3244e75a9b9e6b094df9519\"],\"below\":[],\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"alex\"},\"Atos Q\":{\"above\":[],\"below\":[\"5c54b56bef44438fb46408e189a9e143\",\"4b6156fb9e3443dfa6dc9374eb3d5bd9\",\"18d9d29a6c114c048acacf03f7e74976\",\"c2ca91ecd6164ac4aa3d008f9f27ee6c\"],\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"alex\"}},\"tasks/67477d8f244c448883f008e641181148\":{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"other\":true,\"title\":\"Fixture check\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Fixture check\",\"assignee\":null,\"urgent\":false,\"mr\":\"MSC-000002\",\"status\":\"waiting\",\"rank\":10,\"estimateOverrideMin\":90,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:44:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:44:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c3bf15ae96244bd994ea8aec49d75495\",\"descriptionAt\":\"2026-11-16T10:44:00.000Z\"},\"tasks/3fa22104d52d4c17a768750690e502b5\":{\"machine\":\"Atos C\",\"jobNumber\":\"0000\",\"other\":true,\"title\":\"Surface plate check\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Surface plate check\",\"assignee\":null,\"urgent\":false,\"mr\":\"MSC-000003\",\"status\":\"done\",\"rank\":2,\"estimateOverrideMin\":20,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:45:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T10:45:00.000Z\",\"by\":\"lead\"},{\"status\":\"done\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"lead\",\"descriptionRev\":\"3d8c1f93d5204bafa084ecd686ed52a6\",\"descriptionAt\":\"2026-11-16T10:45:00.000Z\"},\"layouts/lead\":{\"buckets\":{\"3dbeb7e2cb56465798a8b3b1573153a7\":{\"name\":\"For Friday\",\"color\":\"#1F5FD1\",\"pin\":false}},\"order\":[\"3dbeb7e2cb56465798a8b3b1573153a7\"]},\"layouts/alex\":{\"buckets\":{\"7d202384418641e485678a2487739da0\":{\"name\":\"PPAP week\",\"color\":\"#1F5FD1\",\"pin\":true},\"92504bf4e34240bdb77ca6e850a1451c\":{\"name\":\"Audit prep\",\"color\":\"#1F5FD1\",\"pin\":false}},\"order\":[\"7d202384418641e485678a2487739da0\",\"92504bf4e34240bdb77ca6e850a1451c\"],\"tasks\":{\"a3532a9a96654a039c85831a5bb67943\":\"7d202384418641e485678a2487739da0\"},\"group\":\"due\",\"color\":\"#127A6B\",\"show\":{\"notes\":true},\"myDay\":true},\"completions/alex\":{\"tasks\":{\"a3532a9a96654a039c85831a5bb67943\":\"2026-11-16T11:10:00.000Z\"}},\"comments/5069fdee765441d1b441cd07225890d0\":{\"taskId\":\"72d0bdcdb53f44629e5c40158be40e44\",\"by\":\"alex\",\"at\":\"2026-11-16T11:10:00.000Z\",\"text\":\"Started the second half.\",\"editedAt\":null},\"tasks/48a710cf200f4195b0f6e6279412a21e-r2\":{\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":\"2026-11-23\",\"dueLog\":[],\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"seriesId\":\"48a710cf200f4195b0f6e6279412a21e\",\"occurrence\":2,\"assignee\":\"sam\",\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T12:20:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T12:20:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T12:20:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":null,\"reasonOther\":null,\"descriptionRev\":\"e2494d284eef49389d72c1e80369a703\",\"descriptionAt\":\"2026-11-16T12:20:00.000Z\"}},\"folded\":{\"2026-11-16T07-30-00.000Z_pc-lead_efae09ed0b354a208e6001c9883276eb.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_9f9172a3b4c3460da52feb78b336dae8.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_156ce875f5b34bd19bf27cafe8904e5c.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_27d841e4d76f4f6fbdd4c655a7ee8e31.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_1a0e95605bc64a9cb1918d9ba4786c18.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_78c0b21b948e4feeb7cde3a745c5d2d0.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_f67c9a62c06146e28e451b5d4df2aa63.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_ab3650658bae4743b37413da9b04f14b.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_dd0fabb8359d4576930309c7291b79ec.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_9f75aa667f614a228101b8eef74eb058.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_51b8f6ead26b49578063e6663d5e9d71.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_d991ce1ff5054cb091e8daa9a1dd4279.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-30-00.000Z_pc-lead_c4343c926d694f80b2ada8d4c88495fb.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-35-00.000Z_pc-lead_dc2f92c3e7ce4d7ca9a5a9f376813d9a.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-40-00.000Z_pc-lead_5f74e786c91f452ea590098dc4f612c4.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-45-00.000Z_pc-lead_bdfd0871a262416d8e2ecdc1d8efea8b.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-50-00.000Z_pc-lead_f718ec82b1854f7bb5d6dd6cea19dfc1.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-50-00.000Z_pc-lead_6ffeb833724347e99b1a9fc728cebc21.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T07-50-00.000Z_pc-lead_a1495eee12ca4af084d7fdb270bbe9dd.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T08-10-00.000Z_pc-lead_ab40751888284797a337a0045d88d046.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-05-00.000Z_pc-lead_c08fef76df6241a8880cbdad0c598fca.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-10-00.000Z_pc-lead_7a58536025f4462d814faccd7c8e0844.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-40-00.000Z_pc-lead_39e162d634c948288866d1e6bd85ed94.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_6448d4c279dd407a8944bda28a8775bd.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_349638f8908642c8a58cb8f064fca3ba.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_e046cc8b11c243a5a9c69d9b40bfa506.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_490bd72ed7bc4cbf94e57ea31c89ed30.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_197489386fbb41f0b710ef978900c1fb.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_2ac8d24b903a422db680890d5fbc3856.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_7397e298fbe846e8890d8c892d784737.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_4998f42ef8ba404e9d3a28733926a82c.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_099b364325234f25b306a2a1e0d34426.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_2c3e09dda9764400b993239b6a04ff59.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-45-00.000Z_pc-lead_fca5d61d021d46b7811e70815055f97c.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_a72a568451734cfab9f1ea390cf1b450.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_1fd46d232e09488bb6c338fb3c04ee60.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_8af6f132bb2442f2a6f6024f84580c23.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_0b2c003f158843bdada24a97eeeea2c2.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_ff5505b64a9f4262ba5b67e66c3fb46d.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_688e5d4d2d514498ba140f4be2263221.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_84b8012c9ea54cfe8ba06eca9b2e0b94.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-47-00.000Z_pc-lead_609986773feb4ef6ab818ddf694b9c5e.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T09-50-00.000Z_pc-lead_3859a5850bc84f158575cf76b3ef4cb7.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-20-00.000Z_pc-lead_3566a08869e040e4bedcb224c34647d6.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-30-00.000Z_pc-lead_b25bc49e36c24f2ab50bd4afc7f01967.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-31-00.000Z_pc-tablet_91013b36f7304621a2df12da85ec15e9.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-32-00.000Z_pc-lead_cda7d2d338d54da083312f733364e0b7.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-32-00.000Z_pc-lead_e17047a0461f40c8b9b985aeebe51956.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-32-00.000Z_pc-lead_c48d6a85d4b1494fb52ebd2e199ffeaa.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-32-00.000Z_pc-lead_ff63cf1af19240428b52a1115e4843f1.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-33-00.000Z_pc-lead_c96f65b4ec8a4bd98983673336e8f5fc.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-33-00.000Z_pc-lead_735be49c18ce445c9847c24e86d3532b.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-34-00.000Z_pc-lead_c699e298b81c4f4faef7bd4a91e1a53e.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-35-00.000Z_pc-tablet_3738a2443cda492aab58174411c4a222.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-35-00.000Z_pc-tablet_766182d038be439cb4d4363894b512d5.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-35-00.000Z_pc-tablet_faef72ed8a9f436ab3142de9f9a61b82.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-36-00.000Z_pc-lead_cdc8d142b1c24b9286d2575b73adc2a2.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-36-00.000Z_pc-lead_2e453886624648f989987c34f1813fd0.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-37-00.000Z_pc-lead_9282ff0cfa164822af0debeb449e355a.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-37-00.000Z_pc-lead_370e138438db4974aabdb15b260ff5fd.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-37-00.000Z_pc-lead_274cad4f948941e0ababf18198b3b142.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-38-00.000Z_pc-lead_ac8115debb234709a9b35cd4340feb20.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-39-00.000Z_pc-lead_495e08679b9249afa6919770180c1163.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-40-00.000Z_pc-lead_6c5a635f8f044ecb81bff39db0327705.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-40-00.000Z_pc-lead_9e65e4446bd2447a90849e58323997f7.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-40-00.000Z_pc-lead_636f46e07a394b0896af8304f59da612.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-40-00.000Z_pc-lead_79da822fe12549a59fb56f5f454a9aae.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-41-00.000Z_pc-lead_9496924b5ecf4e77947bf4438217d7e5.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-41-00.000Z_pc-tablet_c75a68790f7f451190077103e9dae9ec.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-42-00.000Z_pc-lead_25772a3d198b4db983808cbcf12e4dfc.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-42-00.000Z_pc-lead_82e80b57db934427a75b8797e8167684.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-42-00.000Z_pc-lead_08bdd6f4049e4b6bbb9c1682f3c4f7fd.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_e3758e6e651d461081ef2d8b99998e77.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_46ba06856acf47efa5f6b75c04fdba98.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_31621ec99b3d48b1b9904855177d3f96.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-tablet_a16fb9806eda44248d8faa73b7810d23.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-tablet_b964530ca5274ad7b8472333c03d123d.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_5d2e5a396dbf40edac53e04e034d1d20.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_fb4e9ee3ad184c8eb5df58ebda84d6e0.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_1431408166d2478f8c322b84d130e788.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_73ebdfd95efc4159b6e77c7b47326c96.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_2c0215ce4dba495c903efb2eccc79a91.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_4fceaa3c6eba4901920581fb3b029aeb.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_b9e558787d5d44eda28e11c5bb8f479a.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-43-00.000Z_pc-lead_7c87e2065bac4f6e8646ec39d9afeb85.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-44-00.000Z_pc-lead_c3bf15ae96244bd994ea8aec49d75495.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-44-00.000Z_pc-lead_e8d50357ea8e4376be7db0b76ce65221.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-45-00.000Z_pc-lead_3d8c1f93d5204bafa084ecd686ed52a6.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-45-00.000Z_pc-lead_7472945673c543ae94e4f46c416eef10.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T10-45-00.000Z_pc-lead_660df4772beb40dc954fa259212a60d7.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-lead_50c0426407d94e77bd58d66008770355.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-lead_1509d4939fc04c039e74a4376b9c07f5.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-lead_376e22ac2e6f431e87f0a74899ac0dd2.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-tablet_17a96cbda337430180af939eba4d105c.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-tablet_1e56668605414e4fa9e45ab7c2025748.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-tablet_652478441b0d47ad9aa13101b3f5db80.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-40-00.000Z_pc-lead_4be21f9876f54468a3f975e5c445b684.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T12-20-00.000Z_pc-lead_5f09bdd41dbf422e83427597d81e39cf.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T12-20-00.000Z_pc-lead_dfe22c618aa24ad6ba6fb54908b2e76e.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T12-20-00.000Z_pc-lead_e2494d284eef49389d72c1e80369a703.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-tablet_82caeea859b74a4c9d45eb3bb361b0fd.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-tablet_dc78816328b140969026393c04175066.json\":\"2026-11-17T12:20:00.000Z\",\"2026-11-16T11-10-00.000Z_pc-tablet_fb69509dc27e42c4ac4560412dbfd284.json\":\"2026-11-17T12:20:00.000Z\"}}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_11ff193ed6aa48cc8a19473e1a17a3bb.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"11ff193ed6aa48cc8a19473e1a17a3bb\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":92,\"by\":\"lead\",\"ops\":[{\"op\":\"delete\",\"path\":\"tasks/04b601120e654568bf8088119303716c\"}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_2f52e4d4dfc04e138e40e9294b9996a1.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"2f52e4d4dfc04e138e40e9294b9996a1\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":94,\"by\":\"lead\",\"ops\":[{\"op\":\"delete\",\"path\":\"tasks/3fa22104d52d4c17a768750690e502b5\"}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_31707c103df74decbcb2422037e0c9f1.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"31707c103df74decbcb2422037e0c9f1\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":97,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"history/2026-W47\",\"data\":{\"records\":{\"5c54b56bef44438fb46408e189a9e143\":{\"taskId\":\"5c54b56bef44438fb46408e189a9e143\",\"title\":null,\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T07:35:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"Atos Q\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":\"2026-11-16T11:40:00.000Z\",\"finishedAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":32,\"actualMin\":40,\"excluded\":false}}}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_4def34a9ff824139a63598a58236518b.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"4def34a9ff824139a63598a58236518b\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":99,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"history/2026-W47\",\"data\":{\"records\":{\"a3532a9a96654a039c85831a5bb67943\":{\"taskId\":\"a3532a9a96654a039c85831a5bb67943\",\"title\":\"Calibrate height gauge\",\"description\":\"Use the 100 mm block, then log it.\",\"dueDate\":\"2026-12-15\",\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[{\"text\":\"Use the 100 mm block.\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\",\"rev\":\"349638f8908642c8a58cb8f064fca3ba\"}],\"linkedJobs\":{\"dcdede6ab53647d59a51aafa528d806c\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}},\"comments\":[],\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"reason\":\"Reports\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"alex\",\"startedAt\":null,\"finishedAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"alex\",\"estimatedMin\":null,\"actualMin\":null,\"excluded\":true}}}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_878deeba062946fba06389e04c164d3f.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"878deeba062946fba06389e04c164d3f\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":91,\"by\":\"lead\",\"ops\":[{\"op\":\"set\",\"path\":\"history/2026-W47\",\"data\":{\"records\":{\"04b601120e654568bf8088119303716c\":{\"taskId\":\"04b601120e654568bf8088119303716c\",\"title\":null,\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T07:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"CMM\",\"jobNumber\":\"1513\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":\"2026-11-16T08:10:00.000Z\",\"finishedAt\":\"2026-11-16T09:05:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":50,\"actualMin\":55,\"excluded\":false}}}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_8844fb7a02fc4d698d432e918bf8104d.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"8844fb7a02fc4d698d432e918bf8104d\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":100,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"completions/alex\",\"data\":{\"tasks\":{\"a3532a9a96654a039c85831a5bb67943\":null}}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_96178069960d4a699772bed22f99c509.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"96178069960d4a699772bed22f99c509\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":93,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"history/2026-W47\",\"data\":{\"records\":{\"3fa22104d52d4c17a768750690e502b5\":{\"taskId\":\"3fa22104d52d4c17a768750690e502b5\",\"title\":\"Surface plate check\",\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T10:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"other\":true,\"mr\":\"MSC-000003\",\"machine\":\"Atos C\",\"jobNumber\":\"0000\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Surface plate check\",\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":null,\"startedAt\":\"2026-11-16T10:45:00.000Z\",\"finishedAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":20,\"actualMin\":25,\"excluded\":true}}}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_b2655eefb2a44bbebd2904bcf32cd556.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"b2655eefb2a44bbebd2904bcf32cd556\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":95,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"history/2026-W47\",\"data\":{\"records\":{\"48a710cf200f4195b0f6e6279412a21e\":{\"taskId\":\"48a710cf200f4195b0f6e6279412a21e\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"reason\":null,\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":null,\"finishedAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":null,\"actualMin\":null,\"excluded\":true}}}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_bb7023eebb554d3c890ded9777bd48a2.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"bb7023eebb554d3c890ded9777bd48a2\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":96,\"by\":\"lead\",\"ops\":[{\"op\":\"delete\",\"path\":\"tasks/48a710cf200f4195b0f6e6279412a21e\"}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_de4f2395f0b541968d73ef6f3d67e69a.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"de4f2395f0b541968d73ef6f3d67e69a\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":98,\"by\":\"lead\",\"ops\":[{\"op\":\"delete\",\"path\":\"tasks/5c54b56bef44438fb46408e189a9e143\"}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T10-20-00.000Z_pc-lead_e4dec61a5fab4c238ef8baeadec972f5.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"formatVersion\":1,\"id\":\"e4dec61a5fab4c238ef8baeadec972f5\",\"at\":\"2026-11-17T10:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":101,\"by\":\"lead\",\"ops\":[{\"op\":\"delete\",\"path\":\"tasks/a3532a9a96654a039c85831a5bb67943\"}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T12-20-00.000Z_pc-lead_752bcdd967d74b3bbe4eedeb17524e5e.json",
+   "mtimeMs": 1794918000000,
+   "text": "{\"formatVersion\":1,\"id\":\"752bcdd967d74b3bbe4eedeb17524e5e\",\"at\":\"2026-11-17T12:20:00.000Z\",\"pc\":\"pc-lead\",\"seq\":102,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"settings/app\",\"data\":{\"lastDailyBackupAt\":\"2026-11-17T12:20:00.000Z\",\"lastArchiveError\":null}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T12-35-00.000Z_pc-lead_ae6eb3d96cdc4c8bbe4c89f5a4af1724.json",
+   "mtimeMs": 1794918900000,
+   "text": "{\"formatVersion\":1,\"id\":\"ae6eb3d96cdc4c8bbe4c89f5a4af1724\",\"at\":\"2026-11-17T12:35:00.000Z\",\"pc\":\"pc-lead\",\"seq\":103,\"by\":\"lead\",\"ops\":[{\"op\":\"update\",\"path\":\"tasks/18d9d29a6c114c048acacf03f7e74976\",\"data\":{\"urgent\":true,\"urgentAt\":\"2026-11-17T12:35:00.000Z\",\"urgentBy\":\"lead\"}}]}"
+  },
+  {
+   "path": "changes/2026-11-17/2026-11-17T12-35-00.000Z_pc-tablet_87629a9334c6413fafd47db190432be6.json",
+   "mtimeMs": 1794918900000,
+   "text": "{\"formatVersion\":1,\"id\":\"87629a9334c6413fafd47db190432be6\",\"at\":\"2026-11-17T12:35:00.000Z\",\"pc\":\"pc-tablet\",\"seq\":14,\"by\":\"alex\",\"ops\":[{\"op\":\"set\",\"path\":\"comments/11cc08033beb4fe1af60980ad1c96d46\",\"data\":{\"taskId\":\"dcdede6ab53647d59a51aafa528d806c\",\"by\":\"alex\",\"at\":\"2026-11-17T12:35:00.000Z\",\"text\":\"Fixture B is on the CMM now.\",\"editedAt\":null}}]}"
+  },
+  {
+   "path": "locks/locks_backup.json",
+   "mtimeMs": 1794918000000,
+   "text": "{\"holder\":\"pc-lead\",\"at\":\"2026-11-17T12:20:00.000Z\"}"
+  },
+  {
+   "path": "locks/locks_compact.json",
+   "mtimeMs": 1794918000000,
+   "text": "{\"holder\":\"pc-lead\",\"at\":\"2026-11-17T12:20:00.000Z\"}"
+  },
+  {
+   "path": "locks/locks_fold.json",
+   "mtimeMs": 1794910800000,
+   "text": "{\"holder\":\"pc-lead\",\"at\":\"2026-11-17T10:20:00.000Z\"}"
+  }
+ ],
+ "backup": "{\"version\":1,\"savedAt\":\"2026-11-17T12:35:00.000Z\",\"jobs\":[{\"jobNumber\":\"0000\",\"partName\":\"General / odd jobs\",\"cavities\":null,\"partsPerShot\":null,\"estimateFrom\":{}},{\"jobNumber\":\"1513\",\"partName\":\"Lever\",\"cavities\":2,\"atos\":{\"minPerPart\":5,\"setupMin\":10},\"cmm\":{\"minPerPart\":20},\"partsPerShot\":2,\"estimateFrom\":{}},{\"jobNumber\":\"2238\",\"partName\":\"Gear\",\"cavities\":4,\"atos\":{\"minPerPart\":3},\"cmm\":{\"minPerPart\":12,\"setupMin\":20},\"partsPerShot\":4,\"estimateFrom\":{}},{\"jobNumber\":\"4410\",\"partName\":\"Clip\",\"cavities\":16,\"atos\":{\"minPerPart\":2},\"partsPerShot\":16,\"estimateFrom\":{}},{\"jobNumber\":\"6100\",\"partName\":\"Housing\",\"cavities\":1,\"setups\":{\"cmm\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"atos\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}]},\"cmm\":{\"minPerPart\":12,\"setupMin\":45},\"atos\":{\"minPerPart\":4,\"setupMin\":20},\"partsPerShot\":1,\"estimateFrom\":{}}],\"tasks\":[{\"machine\":\"Task List\",\"jobNumber\":\"2238\",\"title\":\"Order probe tips\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":null,\"dueLog\":[],\"repeat\":null,\"seriesId\":null,\"occurrence\":1,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":1,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T09:45:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":\"Other\",\"reasonOther\":\"Customer call\",\"descriptionRev\":\"490bd72ed7bc4cbf94e57ea31c89ed30\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"linkedJobs\":{\"5c54b56bef44438fb46408e189a9e143\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}},\"id\":\"0692496af6034224afe8062f75009e23\"},{\"machine\":\"CMM\",\"jobNumber\":\"6100\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"setupsDone\":1,\"requestId\":\"6bd122108a824859a04d76b4dec7705a\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:50:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"ff5505b64a9f4262ba5b67e66c3fb46d\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"setupsDoneAt\":\"2026-11-16T10:20:00.000Z\",\"setupsDoneBy\":\"lead\",\"id\":\"0b88b064b3e84129935ad940cfa7f691\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":5,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":7,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article\\nDate run: 21 Dec\\nDropped off: 22 Dec\\nTag MR-000021\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Sam\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"753ba4641e1e4f168c80b7929c9fac58\",\"mr\":\"MR-000021\",\"machineKind\":\"atos\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"9e65e4446bd2447a90849e58323997f7\",\"descriptionAt\":\"2026-11-16T10:40:00.000Z\",\"id\":\"0c23a4c638584b1e89ac899c3804ee12\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":5,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":8,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article\\nDate run: 21 Dec\\nDropped off: 22 Dec\\nTag MR-000021\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Sam\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20}],\"setupsDone\":0,\"requestId\":\"753ba4641e1e4f168c80b7929c9fac58\",\"mr\":\"MR-000021\",\"machineKind\":\"cmm\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"636f46e07a394b0896af8304f59da612\",\"descriptionAt\":\"2026-11-16T10:40:00.000Z\",\"id\":\"0dd15ed754404e419ea9efb9a10e9ea1\"},{\"machine\":\"Atos Q\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":2,\"estimateOverrideMin\":30,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:50:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:50:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"f718ec82b1854f7bb5d6dd6cea19dfc1\",\"descriptionAt\":\"2026-11-16T07:50:00.000Z\",\"urgentAt\":\"2026-11-17T12:35:00.000Z\",\"urgentBy\":\"lead\",\"id\":\"18d9d29a6c114c048acacf03f7e74976\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"2c3e09dda9764400b993239b6a04ff59\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"id\":\"207145f7b2a5450aba993a33875f9274\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"4410\",\"parts\":12,\"reason\":\"Other\",\"reasonOther\":\"T2245-5, reference TSO label\",\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":5,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"alex\",\"neededBy\":null,\"requestedBy\":\"Priya\",\"mr\":\"MR-000003\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:35:00.000Z\",\"by\":\"alex\"}],\"createdAt\":\"2026-11-16T10:35:00.000Z\",\"createdBy\":\"alex\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"766182d038be439cb4d4363894b512d5\",\"descriptionAt\":\"2026-11-16T10:35:00.000Z\",\"id\":\"3b3322239a0848ada1cd7c9367395b09\"},{\"machine\":\"CMM\",\"jobNumber\":\"6100\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c2\",\"name\":\"Flipped\",\"minPerPart\":4,\"setupMin\":15}],\"setupsDone\":0,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"688e5d4d2d514498ba140f4be2263221\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"4411c982c3244e75a9b9e6b094df9519\"},{\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"descriptionBy\":\"lead\",\"dueDate\":\"2026-11-23\",\"dueLog\":[],\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"seriesId\":\"48a710cf200f4195b0f6e6279412a21e\",\"occurrence\":2,\"assignee\":\"sam\",\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T12:20:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T12:20:00.000Z\",\"createdBy\":\"lead\",\"assignedAt\":\"2026-11-16T12:20:00.000Z\",\"assignedBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"excludeFromHistory\":true,\"reason\":null,\"reasonOther\":null,\"descriptionRev\":\"e2494d284eef49389d72c1e80369a703\",\"descriptionAt\":\"2026-11-16T12:20:00.000Z\",\"id\":\"48a710cf200f4195b0f6e6279412a21e-r2\"},{\"machine\":\"Atos Q\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":true,\"status\":\"waiting\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"fca5d61d021d46b7811e70815055f97c\",\"descriptionAt\":\"2026-11-16T09:45:00.000Z\",\"movedAt\":\"2026-11-16T09:47:00.000Z\",\"movedBy\":\"lead\",\"id\":\"4b6156fb9e3443dfa6dc9374eb3d5bd9\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":3,\"reason\":\"Process change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":3,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"c1\",\"name\":\"Datum A up\",\"minPerPart\":5,\"setupMin\":20},{\"id\":\"c3\",\"name\":\"Side bores\",\"minPerPart\":3,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"0be698e8bdf24404837a616d5792ace2\",\"machineKind\":\"cmm\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"609986773feb4ef6ab818ddf694b9c5e\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"51539b7aad6444a4a56b04f0787496e8\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"First article for PPAP\\nDate run: 30 Nov\\nDropped off: 2 Dec\\nTag MR-000001\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"Priya\",\"mr\":\"MR-000001\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:32:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c48d6a85d4b1494fb52ebd2e199ffeaa\",\"descriptionAt\":\"2026-11-16T10:32:00.000Z\",\"id\":\"6502dd8574ad421ab81da2f0fb744234\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"other\":true,\"title\":\"Fixture check\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Fixture check\",\"assignee\":null,\"urgent\":false,\"mr\":\"MSC-000002\",\"status\":\"waiting\",\"rank\":10,\"estimateOverrideMin\":90,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:44:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:44:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c3bf15ae96244bd994ea8aec49d75495\",\"descriptionAt\":\"2026-11-16T10:44:00.000Z\",\"id\":\"67477d8f244c448883f008e641181148\"},{\"machine\":\"Atos C\",\"jobNumber\":\"1513\",\"parts\":6,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":\"2026-12-20\",\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:10:00.000Z\",\"by\":\"lead\"},{\"status\":\"paused\",\"at\":\"2026-11-16T09:40:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"alex\"}],\"createdAt\":\"2026-11-16T07:40:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"5f74e786c91f452ea590098dc4f612c4\",\"descriptionAt\":\"2026-11-16T07:40:00.000Z\",\"id\":\"72d0bdcdb53f44629e5c40158be40e44\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"Tool change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":6,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Re-check after the tool change\\nDue date: 2026/12/18\\nDate run: 20 Dec\\nDropped off: 21 Dec\\nTag MR-000011\",\"descriptionBy\":\"lead\",\"neededBy\":\"2026-12-18\",\"requestedBy\":\"Sam\",\"mr\":\"MR-000011\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:37:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:37:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"370e138438db4974aabdb15b260ff5fd\",\"descriptionAt\":\"2026-11-16T10:37:00.000Z\",\"id\":\"76fc53a1b1744fac809146e6cfba3de2\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"2238\",\"parts\":4,\"reason\":\"Other\",\"reasonOther\":\"In-process\",\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":9,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Production check: In-process\\nStart of run: 12-01-26\\nSample: 12-02-26, 7:30 am\\nTag PRD-000001\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"mr\":\"PRD-000001\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:42:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:42:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"82e80b57db934427a75b8797e8167684\",\"descriptionAt\":\"2026-11-16T10:42:00.000Z\",\"id\":\"84f7c74b99604c91bc09012276a12c2e\"},{\"machine\":\"Atos Q\",\"jobNumber\":\"6100\",\"parts\":4,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"waiting\",\"rank\":4,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10},{\"id\":\"a2\",\"name\":\"Bottom\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"6bd122108a824859a04d76b4dec7705a\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"0b2c003f158843bdada24a97eeeea2c2\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"c2ca91ecd6164ac4aa3d008f9f27ee6c\"},{\"machine\":\"CMM\",\"jobNumber\":\"0000\",\"other\":true,\"title\":\"Check the thread gauges\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Check the thread gauges\",\"assignee\":\"sam\",\"urgent\":false,\"mr\":\"MSC-000001\",\"status\":\"in_progress\",\"rank\":5,\"estimateOverrideMin\":45,\"excludeFromHistory\":true,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T11:10:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T10:43:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"b9e558787d5d44eda28e11c5bb8f479a\",\"descriptionAt\":\"2026-11-16T10:43:00.000Z\",\"id\":\"dacd504b94a44dee99058e2aea94478f\"},{\"machine\":\"CMM\",\"jobNumber\":\"2238\",\"parts\":8,\"reason\":\"First article\",\"reasonOther\":null,\"assignee\":\"alex\",\"urgent\":false,\"status\":\"in_progress\",\"rank\":1,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"Full layout, report to Q.\",\"descriptionBy\":\"lead\",\"neededBy\":\"2026-12-18\",\"requestedBy\":\"Quality\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T07:30:00.000Z\",\"by\":\"lead\"},{\"status\":\"in_progress\",\"at\":\"2026-11-16T09:45:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T07:30:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"c4343c926d694f80b2ada8d4c88495fb\",\"descriptionAt\":\"2026-11-16T07:30:00.000Z\",\"partsDone\":3,\"partsDoneAt\":\"2026-11-16T09:45:00.000Z\",\"partsDoneBy\":\"lead\",\"links\":{\"79e6ee6a860541bfa3c3bb95e77e35aa\":{\"path\":\"S:\\\\Jobs\\\\2238\\\\layout.pdf\",\"label\":\"Layout\",\"addedBy\":\"lead\",\"addedAt\":\"2026-11-16T09:45:00.000Z\"}},\"id\":\"dcdede6ab53647d59a51aafa528d806c\"},{\"machine\":\"Unassigned\",\"jobNumber\":\"6100\",\"parts\":3,\"reason\":\"Process change\",\"reasonOther\":null,\"assignee\":null,\"urgent\":false,\"status\":\"waiting\",\"rank\":2,\"estimateOverrideMin\":null,\"excludeFromHistory\":false,\"dueDate\":null,\"dueLog\":[],\"description\":\"\",\"descriptionBy\":\"lead\",\"neededBy\":null,\"requestedBy\":\"\",\"setups\":[{\"id\":\"a1\",\"name\":\"Top\",\"minPerPart\":2,\"setupMin\":10}],\"setupsDone\":0,\"requestId\":\"0be698e8bdf24404837a616d5792ace2\",\"machineKind\":\"atos\",\"statusLog\":[{\"status\":\"waiting\",\"at\":\"2026-11-16T09:47:00.000Z\",\"by\":\"lead\"}],\"createdAt\":\"2026-11-16T09:47:00.000Z\",\"createdBy\":\"lead\",\"doneAt\":null,\"doneBy\":null,\"descriptionRev\":\"84b8012c9ea54cfe8ba06eca9b2e0b94\",\"descriptionAt\":\"2026-11-16T09:47:00.000Z\",\"id\":\"e2c4c0034528453097c290b3c4a70b77\"}],\"completions\":{\"alex\":{}},\"people\":[{\"label\":\"Alex\",\"active\":true,\"id\":\"alex\"},{\"label\":\"Jordan\",\"active\":true,\"id\":\"lead\"},{\"label\":\"Sam\",\"active\":true,\"id\":\"sam\"}],\"reasons\":[\"First article\",\"Tool change\",\"Process change\",\"Customer return\",\"Re-check\"],\"settings\":{\"adminPin\":{\"salt\":\"aa8ee380bfebe70983d80658de4be941\",\"iterations\":150000,\"hash\":\"28aa47f1aaa4adf68d52f345bf8866a5f4ffca64d4d4e59420cd4862a593a2b5\"},\"lastDailyBackupAt\":\"2026-11-17T12:20:00.000Z\",\"lastArchiveError\":null},\"history\":{\"2026-W47\":{\"records\":{\"04b601120e654568bf8088119303716c\":{\"taskId\":\"04b601120e654568bf8088119303716c\",\"title\":null,\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T07:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"CMM\",\"jobNumber\":\"1513\",\"parts\":2,\"reason\":\"Re-check\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":\"2026-11-16T08:10:00.000Z\",\"finishedAt\":\"2026-11-16T09:05:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":50,\"actualMin\":55,\"excluded\":false},\"3fa22104d52d4c17a768750690e502b5\":{\"taskId\":\"3fa22104d52d4c17a768750690e502b5\",\"title\":\"Surface plate check\",\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T10:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"other\":true,\"mr\":\"MSC-000003\",\"machine\":\"Atos C\",\"jobNumber\":\"0000\",\"parts\":1,\"reason\":\"Other\",\"reasonOther\":\"Surface plate check\",\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":null,\"startedAt\":\"2026-11-16T10:45:00.000Z\",\"finishedAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":20,\"actualMin\":25,\"excluded\":true},\"48a710cf200f4195b0f6e6279412a21e\":{\"taskId\":\"48a710cf200f4195b0f6e6279412a21e\",\"title\":\"Clean Atos Q lenses\",\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":{\"every\":1,\"unit\":\"weeks\",\"from\":\"completion\"},\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"reason\":null,\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":null,\"finishedAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":null,\"actualMin\":null,\"excluded\":true},\"5c54b56bef44438fb46408e189a9e143\":{\"taskId\":\"5c54b56bef44438fb46408e189a9e143\",\"title\":null,\"description\":\"\",\"dueDate\":null,\"createdAt\":\"2026-11-16T07:35:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[],\"comments\":[],\"machine\":\"Atos Q\",\"jobNumber\":\"4410\",\"parts\":16,\"reason\":\"Re-check\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"sam\",\"startedAt\":\"2026-11-16T11:40:00.000Z\",\"finishedAt\":\"2026-11-16T12:20:00.000Z\",\"doneBy\":\"lead\",\"estimatedMin\":32,\"actualMin\":40,\"excluded\":false},\"a3532a9a96654a039c85831a5bb67943\":{\"taskId\":\"a3532a9a96654a039c85831a5bb67943\",\"title\":\"Calibrate height gauge\",\"description\":\"Use the 100 mm block, then log it.\",\"dueDate\":\"2026-12-15\",\"createdAt\":\"2026-11-16T09:45:00.000Z\",\"createdBy\":\"lead\",\"repeat\":null,\"dueLog\":[],\"descriptionConflicts\":[{\"text\":\"Use the 100 mm block.\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\",\"rev\":\"349638f8908642c8a58cb8f064fca3ba\"}],\"linkedJobs\":{\"dcdede6ab53647d59a51aafa528d806c\":{\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\"}},\"comments\":[],\"machine\":\"Task List\",\"jobNumber\":\"0000\",\"reason\":\"Reports\",\"reasonOther\":null,\"neededBy\":null,\"requestedBy\":\"\",\"assignee\":\"alex\",\"startedAt\":null,\"finishedAt\":\"2026-11-16T11:10:00.000Z\",\"doneBy\":\"alex\",\"estimatedMin\":null,\"actualMin\":null,\"excluded\":true}}}},\"comments\":[{\"taskId\":\"dcdede6ab53647d59a51aafa528d806c\",\"by\":\"lead\",\"at\":\"2026-11-16T07:50:00.000Z\",\"text\":\"Fixture B please, the A one is out for repair.\",\"editedAt\":null,\"id\":\"7aedf0392a8646b285288a8247a4142c\"},{\"taskId\":\"72d0bdcdb53f44629e5c40158be40e44\",\"by\":\"alex\",\"at\":\"2026-11-16T11:10:00.000Z\",\"text\":\"Started the second half.\",\"editedAt\":null,\"id\":\"5069fdee765441d1b441cd07225890d0\"},{\"taskId\":\"dcdede6ab53647d59a51aafa528d806c\",\"by\":\"alex\",\"at\":\"2026-11-17T12:35:00.000Z\",\"text\":\"Fixture B is on the CMM now.\",\"editedAt\":null,\"id\":\"11cc08033beb4fe1af60980ad1c96d46\"}],\"hours\":{\"week\":{\"0\":null,\"1\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"2\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"3\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"4\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"5\":{\"start\":\"08:00\",\"end\":\"16:30\"},\"6\":null},\"changes\":[{\"id\":\"fb322b45a1754cf1b39dd80a6353a93f\",\"from\":\"2026-12-21\",\"to\":\"2026-12-23\",\"machines\":[],\"start\":\"07:00\",\"end\":\"18:00\",\"closed\":false,\"note\":\"Longer shift before the holidays\"}]},\"downtime\":{\"list\":[{\"id\":\"df94e301069c4950b0daf948fbb9b384\",\"machine\":\"CMM\",\"from\":\"2026-12-22T13:00:00Z\",\"to\":\"2026-12-22T16:00:00Z\",\"reason\":\"Maintenance\",\"note\":\"Service visit\",\"by\":\"lead\",\"at\":\"2026-11-16T09:45:00.000Z\"}]},\"owners\":{\"turns\":[\"sam\",\"alex\",\"lead\"],\"start\":\"2026-11-16\",\"swaps\":{\"2026-12-07\":{\"CMM\":\"sam\",\"Atos Q\":\"lead\"}}},\"today\":{\"CMM\":{\"above\":[\"4411c982c3244e75a9b9e6b094df9519\"],\"below\":[],\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"alex\"},\"Atos Q\":{\"above\":[],\"below\":[\"5c54b56bef44438fb46408e189a9e143\",\"4b6156fb9e3443dfa6dc9374eb3d5bd9\",\"18d9d29a6c114c048acacf03f7e74976\",\"c2ca91ecd6164ac4aa3d008f9f27ee6c\"],\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"alex\"}},\"itemReasons\":[\"Reports\",\"Programming\",\"Training\"],\"colors\":{\"1513\":\"#360FC4\",\"2238\":\"#AA1177\",\"4410\":\"#C212A8\",\"6100\":\"#B85207\"},\"layouts\":{\"alex\":{\"buckets\":{\"7d202384418641e485678a2487739da0\":{\"name\":\"PPAP week\",\"color\":\"#1F5FD1\",\"pin\":true},\"92504bf4e34240bdb77ca6e850a1451c\":{\"name\":\"Audit prep\",\"color\":\"#1F5FD1\",\"pin\":false}},\"order\":[\"7d202384418641e485678a2487739da0\",\"92504bf4e34240bdb77ca6e850a1451c\"],\"tasks\":{\"a3532a9a96654a039c85831a5bb67943\":\"7d202384418641e485678a2487739da0\"},\"group\":\"due\",\"color\":\"#127A6B\",\"show\":{\"notes\":true},\"myDay\":true},\"lead\":{\"buckets\":{\"3dbeb7e2cb56465798a8b3b1573153a7\":{\"name\":\"For Friday\",\"color\":\"#1F5FD1\",\"pin\":false}},\"order\":[\"3dbeb7e2cb56465798a8b3b1573153a7\"]}},\"mrBatches\":[{\"from\":1,\"to\":12,\"prefix\":\"MR-\",\"sheets\":2,\"at\":\"2026-11-16T10:30:00.000Z\",\"by\":\"lead\",\"reprint\":false,\"id\":\"836807edfb494d25a6eb31ffe379f2ca\"},{\"from\":13,\"to\":18,\"prefix\":\"MR-\",\"sheets\":1,\"at\":\"2026-11-16T10:31:00.000Z\",\"by\":\"alex\",\"reprint\":false,\"id\":\"45900c5b643f4cf09cfcfa9e6f5c8025\"},{\"from\":1,\"to\":6,\"prefix\":\"MR-\",\"sheets\":1,\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\",\"reprint\":true,\"id\":\"358303ce96f0443eace2914d46cb8f4c\"}],\"prdBatches\":[{\"from\":1,\"to\":72,\"prefix\":\"PRD-\",\"sheets\":1,\"at\":\"2026-11-16T10:41:00.000Z\",\"by\":\"alex\",\"reprint\":false,\"id\":\"4673c3bf7f584426a64720676c42b3e8\"}],\"mrRequests\":[{\"mr\":\"MR-000001\",\"photos\":[{\"path\":\"photos/2026-12-01-tag1.jpg\",\"at\":\"2026-11-16T10:32:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"\",\"parts\":\"8\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"First article for PPAP\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:32:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"6502dd8574ad421ab81da2f0fb744234\"],\"addedAt\":\"2026-11-16T10:32:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"MR-000001\"},{\"mr\":\"MR-000002\",\"photos\":[{\"path\":\"photos/2026-12-01-tag2.jpg\",\"at\":\"2026-11-16T10:33:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"\",\"shots\":\"\",\"parts\":\"\",\"requester\":\"\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"\",\"parentMr\":\"MR-000001\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:33:00.000Z\",\"readBy\":\"lead\",\"status\":\"extra\",\"taskIds\":[],\"parent\":\"MR-000001\",\"settledAt\":\"2026-11-16T10:33:00.000Z\",\"id\":\"MR-000002\"},{\"mr\":\"MR-000003\",\"photos\":[{\"path\":\"photos/2026-12-01-tag3.jpg\",\"at\":\"2026-11-16T10:34:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"4410\",\"shots\":\"\",\"parts\":\"12\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"T2245-5, reference TSO label\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"Parts written over.\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:34:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"3b3322239a0848ada1cd7c9367395b09\"],\"editedAt\":\"2026-11-16T10:35:00.000Z\",\"editedBy\":\"alex\",\"addedAt\":\"2026-11-16T10:35:00.000Z\",\"addedBy\":\"alex\",\"id\":\"MR-000003\"},{\"mr\":\"MR-000011\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:37:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"top left\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000011.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"2026/12/18\",\"neededBy\":\"2026-12-18\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:37:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"76fc53a1b1744fac809146e6cfba3de2\"],\"addedAt\":\"2026-11-16T10:37:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"MR-000011\"},{\"mr\":\"MR-000012\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:38:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"top right\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000012.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"12/11\",\"neededBy\":\"\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:38:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[],\"id\":\"MR-000012\"},{\"mr\":\"MR-000013\",\"photos\":[{\"path\":\"photos/2026-12-02-bulk.jpg\",\"at\":\"2026-11-16T10:39:00.000Z\",\"by\":\"lead\",\"qr\":true,\"where\":\"bottom\",\"tags\":3,\"crop\":\"photos/2026-12-02-bulk-MR-000013.jpg\"}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"2\",\"parts\":\"\",\"requester\":\"Sam\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"20 Dec\",\"dateDroppedOff\":\"21 Dec\",\"reason\":\"Re-check after the tool change\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"paired\",\"readAt\":\"2026-11-16T10:39:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[],\"id\":\"MR-000013\"},{\"mr\":\"MR-000021\",\"photos\":[{\"path\":\"photos/2026-12-03-tag.jpg\",\"at\":\"2026-11-16T10:40:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"6100\",\"shots\":\"\",\"parts\":\"5\",\"requester\":\"Sam\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"21 Dec\",\"dateDroppedOff\":\"22 Dec\",\"reason\":\"First article\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:40:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"0c23a4c638584b1e89ac899c3804ee12\",\"0dd15ed754404e419ea9efb9a10e9ea1\"],\"addedAt\":\"2026-11-16T10:40:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"MR-000021\"},{\"mr\":\"PRD-000001\",\"kind\":\"prd\",\"photos\":[{\"path\":\"photos/2026-12-02-prod1.jpg\",\"at\":\"2026-11-16T10:42:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"runStart\":\"12-01-26\",\"sampleDate\":\"12-02-26\",\"sampleTime\":\"7:30 am\",\"checkType\":\"IP\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:42:00.000Z\",\"readBy\":\"lead\",\"status\":\"added\",\"taskIds\":[\"84f7c74b99604c91bc09012276a12c2e\"],\"addedAt\":\"2026-11-16T10:42:00.000Z\",\"addedBy\":\"lead\",\"auto\":true,\"id\":\"PRD-000001\"},{\"mr\":\"PRD-000002\",\"kind\":\"prd\",\"photos\":[{\"path\":\"photos/2026-12-02-prod2.jpg\",\"at\":\"2026-11-16T10:43:00.000Z\",\"by\":\"lead\",\"qr\":true}],\"fields\":{\"jobNumber\":\"2238\",\"runStart\":\"12-01-26\",\"sampleDate\":\"12-02-26\",\"sampleTime\":\"7:30 am\",\"checkType\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":false,\"mrFrom\":\"qr\",\"readAt\":\"2026-11-16T10:43:00.000Z\",\"readBy\":\"lead\",\"status\":\"check\",\"taskIds\":[],\"id\":\"PRD-000002\"},{\"mr\":null,\"photos\":[{\"path\":\"photos/2026-12-01-tag4.jpg\",\"at\":\"2026-11-16T10:36:00.000Z\",\"by\":\"lead\",\"qr\":false}],\"fields\":{\"jobNumber\":\"2238\",\"shots\":\"\",\"parts\":\"8\",\"requester\":\"Priya\",\"dueDate\":\"\",\"neededBy\":\"\",\"dateRun\":\"30 Nov\",\"dateDroppedOff\":\"2 Dec\",\"reason\":\"First article for PPAP\",\"parentMr\":\"\"},\"unsure\":[],\"note\":\"\",\"notTag\":true,\"mrFrom\":null,\"readAt\":\"2026-11-16T10:36:00.000Z\",\"readBy\":\"lead\",\"status\":\"dismissed\",\"taskIds\":[],\"dismissedAt\":\"2026-11-16T10:36:00.000Z\",\"dismissedBy\":\"lead\",\"dismissNote\":\"Photo of a TSO label\",\"id\":\"photo-a616e3c5a3034871b0eff8fa9bd63065\"}]}",
+ "shown": {
+  "tasks": [
+   {
+    "id": "0692496af6034224afe8062f75009e23",
+    "machine": "Task List",
+    "title": "Order probe tips",
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": null,
+    "urgent": true,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "0b88b064b3e84129935ad940cfa7f691",
+    "machine": "CMM",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "in_progress",
+    "assignee": "alex",
+    "parts": 4,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "0c23a4c638584b1e89ac899c3804ee12",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 5,
+    "urgent": false,
+    "description": "First article\nDate run: 21 Dec\nDropped off: 22 Dec\nTag MR-000021",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "0dd15ed754404e419ea9efb9a10e9ea1",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 5,
+    "urgent": false,
+    "description": "First article\nDate run: 21 Dec\nDropped off: 22 Dec\nTag MR-000021",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "18d9d29a6c114c048acacf03f7e74976",
+    "machine": "Atos Q",
+    "title": null,
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 4,
+    "urgent": true,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "207145f7b2a5450aba993a33875f9274",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "4410",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 16,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "3b3322239a0848ada1cd7c9367395b09",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "4410",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 12,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "4411c982c3244e75a9b9e6b094df9519",
+    "machine": "CMM",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 2,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "48a710cf200f4195b0f6e6279412a21e-r2",
+    "machine": "Task List",
+    "title": "Clean Atos Q lenses",
+    "jobNumber": "0000",
+    "status": "waiting",
+    "assignee": "sam",
+    "parts": null,
+    "urgent": false,
+    "description": "",
+    "dueDate": "2026-11-23",
+    "repeat": {
+     "every": 1,
+     "unit": "weeks",
+     "from": "completion"
+    }
+   },
+   {
+    "id": "4b6156fb9e3443dfa6dc9374eb3d5bd9",
+    "machine": "Atos Q",
+    "title": null,
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 4,
+    "urgent": true,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "51539b7aad6444a4a56b04f0787496e8",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 3,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "6502dd8574ad421ab81da2f0fb744234",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 8,
+    "urgent": false,
+    "description": "First article for PPAP\nDate run: 30 Nov\nDropped off: 2 Dec\nTag MR-000001",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "67477d8f244c448883f008e641181148",
+    "machine": "Unassigned",
+    "title": "Fixture check",
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 1,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "72d0bdcdb53f44629e5c40158be40e44",
+    "machine": "Atos C",
+    "title": null,
+    "jobNumber": "1513",
+    "status": "in_progress",
+    "assignee": "alex",
+    "parts": 6,
+    "urgent": false,
+    "description": "",
+    "dueDate": "2026-12-20",
+    "repeat": null
+   },
+   {
+    "id": "76fc53a1b1744fac809146e6cfba3de2",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 8,
+    "urgent": false,
+    "description": "Re-check after the tool change\nDue date: 2026/12/18\nDate run: 20 Dec\nDropped off: 21 Dec\nTag MR-000011",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "84f7c74b99604c91bc09012276a12c2e",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "2238",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 4,
+    "urgent": false,
+    "description": "Production check: In-process\nStart of run: 12-01-26\nSample: 12-02-26, 7:30 am\nTag PRD-000001",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "c2ca91ecd6164ac4aa3d008f9f27ee6c",
+    "machine": "Atos Q",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "waiting",
+    "assignee": "alex",
+    "parts": 4,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "dacd504b94a44dee99058e2aea94478f",
+    "machine": "CMM",
+    "title": "Check the thread gauges",
+    "jobNumber": "0000",
+    "status": "in_progress",
+    "assignee": "sam",
+    "parts": 1,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "dcdede6ab53647d59a51aafa528d806c",
+    "machine": "CMM",
+    "title": null,
+    "jobNumber": "2238",
+    "status": "in_progress",
+    "assignee": "alex",
+    "parts": 8,
+    "urgent": false,
+    "description": "Full layout, report to Q.",
+    "dueDate": null,
+    "repeat": null
+   },
+   {
+    "id": "e2c4c0034528453097c290b3c4a70b77",
+    "machine": "Unassigned",
+    "title": null,
+    "jobNumber": "6100",
+    "status": "waiting",
+    "assignee": null,
+    "parts": 3,
+    "urgent": false,
+    "description": "",
+    "dueDate": null,
+    "repeat": null
+   }
+  ],
+  "jobs": [
+   {
+    "jobNumber": "0000",
+    "partName": "General / odd jobs"
+   },
+   {
+    "jobNumber": "1513",
+    "partName": "Lever"
+   },
+   {
+    "jobNumber": "2238",
+    "partName": "Gear"
+   },
+   {
+    "jobNumber": "4410",
+    "partName": "Clip"
+   },
+   {
+    "jobNumber": "6100",
+    "partName": "Housing"
+   }
+  ],
+  "people": [
+   {
+    "id": "alex",
+    "label": "Alex"
+   },
+   {
+    "id": "lead",
+    "label": "Jordan"
+   },
+   {
+    "id": "sam",
+    "label": "Sam"
+   }
+  ],
+  "reasons": [
+   "First article",
+   "Tool change",
+   "Process change",
+   "Customer return",
+   "Re-check"
+  ],
+  "comments": [
+   {
+    "taskId": "dcdede6ab53647d59a51aafa528d806c",
+    "text": "Fixture B is on the CMM now."
+   },
+   {
+    "taskId": "dcdede6ab53647d59a51aafa528d806c",
+    "text": "Fixture B please, the A one is out for repair."
+   },
+   {
+    "taskId": "72d0bdcdb53f44629e5c40158be40e44",
+    "text": "Started the second half."
+   }
+  ],
+  "history": [
+   {
+    "taskId": "04b601120e654568bf8088119303716c",
+    "weekId": "2026-W47"
+   },
+   {
+    "taskId": "3fa22104d52d4c17a768750690e502b5",
+    "weekId": "2026-W47"
+   },
+   {
+    "taskId": "48a710cf200f4195b0f6e6279412a21e",
+    "weekId": "2026-W47"
+   },
+   {
+    "taskId": "5c54b56bef44438fb46408e189a9e143",
+    "weekId": "2026-W47"
+   },
+   {
+    "taskId": "a3532a9a96654a039c85831a5bb67943",
+    "weekId": "2026-W47"
+   }
+  ],
+  "hasAdminPin": true,
+  "mrRequests": [
+   {
+    "mr": "MR-000001",
+    "status": "added",
+    "parent": null,
+    "parts": "8",
+    "tasks": 1
+   },
+   {
+    "mr": "MR-000002",
+    "status": "extra",
+    "parent": "MR-000001",
+    "parts": "",
+    "tasks": 0
+   },
+   {
+    "mr": "MR-000003",
+    "status": "added",
+    "parent": null,
+    "parts": "12",
+    "tasks": 1
+   },
+   {
+    "mr": "MR-000011",
+    "status": "added",
+    "parent": null,
+    "parts": "",
+    "tasks": 1
+   },
+   {
+    "mr": "MR-000012",
+    "status": "check",
+    "parent": null,
+    "parts": "",
+    "tasks": 0
+   },
+   {
+    "mr": "MR-000013",
+    "status": "check",
+    "parent": null,
+    "parts": "",
+    "tasks": 0
+   },
+   {
+    "mr": "MR-000021",
+    "status": "added",
+    "parent": null,
+    "parts": "5",
+    "tasks": 2
+   },
+   {
+    "mr": "PRD-000001",
+    "status": "added",
+    "parent": null,
+    "parts": "",
+    "tasks": 1
+   },
+   {
+    "mr": "PRD-000002",
+    "status": "check",
+    "parent": null,
+    "parts": "",
+    "tasks": 0
+   },
+   {
+    "mr": null,
+    "status": "dismissed",
+    "parent": null,
+    "parts": "8",
+    "tasks": 0
+   }
+  ],
+  "production": [
+   {
+    "mr": "PRD-000001",
+    "status": "added",
+    "fields": {
+     "jobNumber": "2238",
+     "runStart": "12-01-26",
+     "sampleDate": "12-02-26",
+     "sampleTime": "7:30 am",
+     "checkType": "IP"
+    },
+    "tasks": [
+     {
+      "mr": "PRD-000001",
+      "parts": 4,
+      "reason": "Other",
+      "reasonOther": "In-process"
+     }
+    ]
+   },
+   {
+    "mr": "PRD-000002",
+    "status": "check",
+    "fields": {
+     "jobNumber": "2238",
+     "runStart": "12-01-26",
+     "sampleDate": "12-02-26",
+     "sampleTime": "7:30 am",
+     "checkType": ""
+    },
+    "tasks": []
+   }
+  ],
+  "prdBatches": [
+   {
+    "from": 1,
+    "to": 72,
+    "by": "alex"
+   }
+  ],
+  "mrPhotos": [
+   {
+    "mr": "MR-000011",
+    "status": "added",
+    "mrFrom": "qr",
+    "where": "top left",
+    "tags": 3,
+    "crop": true,
+    "dueDate": "2026/12/18",
+    "neededBy": "2026-12-18",
+    "taskNeededBy": "2026-12-18"
+   },
+   {
+    "mr": "MR-000012",
+    "status": "check",
+    "mrFrom": "qr",
+    "where": "top right",
+    "tags": 3,
+    "crop": true,
+    "dueDate": "12/11",
+    "neededBy": "",
+    "taskNeededBy": null
+   },
+   {
+    "mr": "MR-000013",
+    "status": "check",
+    "mrFrom": "paired",
+    "where": "bottom",
+    "tags": 3,
+    "crop": true,
+    "dueDate": "",
+    "neededBy": "",
+    "taskNeededBy": null
+   }
+  ],
+  "mrBatches": [
+   {
+    "from": 1,
+    "to": 12,
+    "by": "lead",
+    "reprint": false
+   },
+   {
+    "from": 13,
+    "to": 18,
+    "by": "alex",
+    "reprint": false
+   },
+   {
+    "from": 1,
+    "to": 6,
+    "by": "lead",
+    "reprint": true
+   }
+  ],
+  "owners": {
+   "turns": [
+    "sam",
+    "alex",
+    "lead"
+   ],
+   "start": "2026-11-16",
+   "swaps": {
+    "2026-12-07": {
+     "CMM": "sam",
+     "Atos Q": "lead"
+    }
+   }
+  },
+  "today": {
+   "Atos Q": {
+    "above": [],
+    "below": [
+     "5c54b56bef44438fb46408e189a9e143",
+     "4b6156fb9e3443dfa6dc9374eb3d5bd9",
+     "18d9d29a6c114c048acacf03f7e74976",
+     "c2ca91ecd6164ac4aa3d008f9f27ee6c"
+    ],
+    "at": "2026-11-16T10:43:00.000Z",
+    "by": "alex"
+   },
+   "CMM": {
+    "above": [
+     "4411c982c3244e75a9b9e6b094df9519"
+    ],
+    "below": [],
+    "at": "2026-11-16T10:43:00.000Z",
+    "by": "alex"
+   }
+  },
+  "itemReasons": [
+   "Reports",
+   "Programming",
+   "Training"
+  ],
+  "colors": {
+   "1513": "#360FC4",
+   "2238": "#AA1177",
+   "4410": "#C212A8",
+   "6100": "#B85207"
+  },
+  "items": [
+   {
+    "id": "0692496af6034224afe8062f75009e23",
+    "reason": "Other",
+    "reasonOther": "Customer call",
+    "links": [
+     "5c54b56bef44438fb46408e189a9e143"
+    ]
+   },
+   {
+    "id": "a3532a9a96654a039c85831a5bb67943",
+    "reason": "Reports",
+    "reasonOther": null,
+    "links": [
+     "dcdede6ab53647d59a51aafa528d806c"
+    ]
+   }
+  ],
+  "layouts": {
+   "alex": {
+    "buckets": {
+     "7d202384418641e485678a2487739da0": {
+      "name": "PPAP week",
+      "color": "#1F5FD1",
+      "pin": true
+     },
+     "92504bf4e34240bdb77ca6e850a1451c": {
+      "name": "Audit prep",
+      "color": "#1F5FD1",
+      "pin": false
+     }
+    },
+    "order": [
+     "7d202384418641e485678a2487739da0",
+     "92504bf4e34240bdb77ca6e850a1451c"
+    ],
+    "tasks": {
+     "a3532a9a96654a039c85831a5bb67943": "7d202384418641e485678a2487739da0"
+    },
+    "group": "due",
+    "color": "#127A6B",
+    "show": {
+     "notes": true
+    },
+    "myDay": true
+   },
+   "lead": {
+    "buckets": {
+     "3dbeb7e2cb56465798a8b3b1573153a7": {
+      "name": "For Friday",
+      "color": "#1F5FD1",
+      "pin": false
+     }
+    },
+    "order": [
+     "3dbeb7e2cb56465798a8b3b1573153a7"
+    ]
+   }
+  },
+  "others": [
+   {
+    "id": "67477d8f244c448883f008e641181148",
+    "title": "Fixture check",
+    "mr": "MSC-000002",
+    "min": 90,
+    "jobNumber": "2238",
+    "machine": "Unassigned"
+   },
+   {
+    "id": "dacd504b94a44dee99058e2aea94478f",
+    "title": "Check the thread gauges",
+    "mr": "MSC-000001",
+    "min": 45,
+    "jobNumber": "0000",
+    "machine": "CMM"
+   }
+  ],
+  "numbers": {
+   "msc": 3
+  },
+  "ids": {
+   "cmm1": "dcdede6ab53647d59a51aafa528d806c",
+   "atosQ": "5c54b56bef44438fb46408e189a9e143",
+   "atosC": "72d0bdcdb53f44629e5c40158be40e44",
+   "done1": "04b601120e654568bf8088119303716c",
+   "waitOpen": "18d9d29a6c114c048acacf03f7e74976",
+   "tl1": "a3532a9a96654a039c85831a5bb67943",
+   "tl2": "48a710cf200f4195b0f6e6279412a21e",
+   "tl3": "0692496af6034224afe8062f75009e23",
+   "un1": "207145f7b2a5450aba993a33875f9274",
+   "un2": "4b6156fb9e3443dfa6dc9374eb3d5bd9",
+   "setupsAtos": "c2ca91ecd6164ac4aa3d008f9f27ee6c",
+   "setupsCmm": "0b88b064b3e84129935ad940cfa7f691"
+  }
+ }
+}

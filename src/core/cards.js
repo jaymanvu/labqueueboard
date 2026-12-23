@@ -68,11 +68,11 @@ export function canEditField(field, task, { role, me }) {
   // Needed by and Requested by: machine tasks only.
   if (field === 'neededBy' || field === 'requestedBy') return Boolean(task) && !isTaskList(task);
   // Only Task List items have their own title (a machine task shows its job and part).
-  if (field === 'title' || field === 'jobNumber') return isTaskList(task);
+  if (field === 'title' || field === 'jobNumber') return isTaskList(task) || Boolean(task && task.other);
   // A machine task's part count and reason can be corrected after it is added (pass 1, #6).
-  if (field === 'parts') return Boolean(task) && !isTaskList(task);
+  if (field === 'parts') return Boolean(task) && !isTaskList(task) && !task.other;
   // Reason: any card (1.13.0; a Task List item's comes from its own list and may be blank).
-  if (field === 'reason' || field === 'reasonOther') return Boolean(task);
+  if (field === 'reason' || field === 'reasonOther') return Boolean(task) && !task.other;
   return true;
 }
 

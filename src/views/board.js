@@ -9,16 +9,18 @@ import { estimateFor, timeLeft, queueMinutes, progressOf, progressWords, hasSetu
 import { dueState, canDeleteTask, canRunQueue } from '../core/cards.js';
 import { riskLabel, riskText } from '../core/risk.js';
 import { estimateFn, statsFor } from '../app/app.js';
-import { titleView, jobTag, mrChip, requestWords, liveTasks, hours, hoursLeft, titleOf, reasonText, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
+import { titleView, jobTag, mrChip, requestWords, liveTasks, hours, hoursLeft, titleOf, workWords, activePeople, queueCounts, doneByText, leftText, pausedText, forecastFor, progressBar, downLine, leftTitle, STOPPED_WORDS, nameOf, avatar, ordinal, since, todayIso, clipCount, bigOver, overNote, startWarning } from './shared.js';
 import { downAhead, plannedText } from '../core/downtime.js';
 import { openDownForm, leaveCalendar, showMachine, openLabSetup } from './calendar.js';
 import { ico } from './icons.js';
+import { isOther, shownJob } from '../core/other.js';
 import { ownerChip, openOwners } from './owners.js';
 import { todayLine } from './todayLine.js';
 import { linePlace } from '../core/week.js';
 import { menuTrigger, menuList, menuPage, menuGo, isOpen } from './menu.js';
 
 function sourceOf(state, t) {
+  if (isOther(t)) return 'entered'; // its typed time is the only one it has
   const job = state.jobs.get(t.jobNumber);
   if (!job) return 'entered';
   const g = groupFor(t.machine, job);
@@ -29,7 +31,7 @@ function sourceOf(state, t) {
 export function pickMachine(ctx, t, e) {
   const machine = e.target.value;
   const job = ctx.app.state.jobs.get(t.jobNumber);
-  if (job && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
+  if (job && !isOther(t) && machine !== UNASSIGNED && jobNeeds(job, machine) !== 'ok') {
     e.target.value = t.machine; // stay put until a time is given
     ctx.ui.moveTime = { id: t.id, machine, tpp: '', setup: '' };
     ctx.ui.card = null; // the time is asked for on the board, where the card will land
@@ -79,7 +81,7 @@ function pendingCard(ctx, t) {
           ${t.urgent ? html`<span class="chip urgent">Urgent</span>` : nothing}</div>
         <span class="tag">Not moved yet</span>
       </div>
-      <div class="card-sub">${t.parts} parts · ${reasonText(t)} · from ${t.machine}</div>
+      <div class="card-sub">${workWords(t)} · from ${t.machine}</div>
       ${moveTimePrompt(ctx, t)}
     </div>
   </article>`;
@@ -268,7 +270,7 @@ function nowCard(ctx, t, est, q, now, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)} @click=${openAnywhere}>
     <div class="r1"><button class="card-open title" data-open-card @click=${() => { ui.card = { id: t.id }; draw(); }}>${titleView(state, t)}</button>${unreadDot(app, t)}
       <div class="right">${oneFlag(state, t, risk)}<span class="who">${t.assignee ? nameOf(state, t.assignee) : ''}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div></div>
-    <div class="sub-line"><div class="meta card-sub">${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div>
+    <div class="sub-line"><div class="meta card-sub">${workWords(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · estimate from history' : src === 'override' ? ' · estimate set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div>
     ${runState({ running, stopped, left, words, est: fmtMinutes(est(t)), estMin: est(t), label: stateWords, big: over, note: overNote(left, est(t)), since: pausedAt ? `since ${pausedLabel(pausedAt, now)}` : '' })}
     ${p ? html`<div class="prog">${progressBar(t, { words: false })}<span class="prog-words">${progressWords(p)}</span></div>` : nothing}
     ${running && p && p.of > 0 && p.done >= p.of ? html`<div class="all-parts-done" data-all-parts-done>All ${progressWords(p).replace(/^\d+ of /, '')} done —
@@ -301,7 +303,7 @@ export function runState({ running, stopped, left, words, est, estMin = null, la
 }
 
 /** "2238 · Gear" with the job number never cut: only the part name shortens on a narrow column (pass 2, #8). */
-const splitTitle = (state, t) => html`<span class="t-jn">${jobTag(state, t.jobNumber)}</span><span class="t-part"><span class="sr-only"> · </span>${titleOf(state, t).slice(t.jobNumber.length + 3)}</span>`;
+const splitTitle = (state, t) => (isOther(t) ? html`${shownJob(t) ? html`<span class="t-jn">${jobTag(state, t.jobNumber)}</span>` : nothing}<span class="t-part">${shownJob(t) ? html`<span class="sr-only"> · </span>` : nothing}${t.title}</span>` : html`<span class="t-jn">${jobTag(state, t.jobNumber)}</span><span class="t-part"><span class="sr-only"> · </span>${titleOf(state, t).slice(t.jobNumber.length + 3)}</span>`);
 
 /**
  * Unassigned (1.5.0): tasks with no machine yet, in a strip above the machines, waiting to be routed. Each row has its
@@ -339,8 +341,8 @@ function row(ctx, t, est, q, pos, risk) {
       data-drag=${t.id} data-drag-kind="machine" data-drag-to=${dragTo(t)} data-flip=${t.id} aria-label=${`${name}, ${STATUS_LABEL[t.status]}`} @keydown=${altMove(ctx, t)}>
     <span class="grip" title="Drag to move" aria-hidden="true">${ico('grip')}</span><span class="pos" title=${`${ordinal(pos)} in line`}>${pos}</span>
     <div class="rmain"><div class="r1"><button class="card-open title split-title" data-open-card title=${name} @click=${() => { ui.card = { id: t.id }; draw(); }}>${splitTitle(state, t)}</button>${unreadDot(app, t)}</div>
-      <div class="sub-line"><div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.machine === UNASSIGNED && kindOf(t) ? html`<span class="kind-tag" data-kind=${kindOf(t)} title=${`Can only go to ${machinesFor(t).join(' or ')}`}>${KIND_LABEL[kindOf(t)]}</span>` : nothing}${t.parts} parts · ${reasonText(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div></div>
-    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED ? (hasSetups(t) ? 'Its setups added up' : 'The longest of its machine times: it has no machine yet') : nothing}>${t.machine === UNASSIGNED && !hasSetups(t) && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
+      <div class="sub-line"><div class="meta card-sub"><span class="flag-low">${lowFlag(state, t, risk)}</span>${t.machine === UNASSIGNED && kindOf(t) ? html`<span class="kind-tag" data-kind=${kindOf(t)} title=${`Can only go to ${machinesFor(t).join(' or ')}`}>${KIND_LABEL[kindOf(t)]}</span>` : nothing}${workWords(t)}${setupWords(t)}${requestWords(state, t)}${src === 'history' ? ' · from history' : src === 'override' ? ' · set by hand' : ''}${clipCount(t, ctx)}</div>${mrChip(state, t)}</div></div>
+    <div class="rside"><span class="flag-side">${oneFlag(state, t, risk)}</span><span class="est" data-est title=${t.machine === UNASSIGNED && !isOther(t) ? (hasSetups(t) ? 'Its setups added up' : 'The longest of its machine times: it has no machine yet') : nothing}>${t.machine === UNASSIGNED && !hasSetups(t) && !isOther(t) && est(t) != null ? '~' : ''}${fmtMinutes(est(t))}</span>${avatar(state, t.assignee)}${cardMenuButton(ctx, name, t)}</div>
     ${cardMenu(ctx, t, q, name)}
   </article>`;
 }
