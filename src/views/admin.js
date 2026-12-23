@@ -1,6 +1,7 @@
 import { html, nothing } from 'lit-html';
 import { connectionBanner } from './banner.js';
 import { updateNote } from './updates.js';
+import { jobFoldersNote, jobFoldersDialog, openJobFolders } from './jobFolders.js';
 import { boardView } from './board.js';
 import { addTaskDialog, openAddForm } from './addTask.js';
 import { ico } from './icons.js';
@@ -86,6 +87,7 @@ function adminMenu(ctx) {
     ctx.backup ? 'sep' : null,
     { heading: 'Lab setup' },
     ...MENU_TABS.map(([k, label, icon]) => ({ label, icon: ico(icon), attr: 'data-tab', value: k, checked: ui.tab === k, onSelect: () => goTab(ctx, k) })),
+    ctx.jobFolders ? { label: 'Job folders…', icon: ico('file'), attr: 'data-open-job-folders', onSelect: () => openJobFolders(ctx) } : null,
     { label: 'Machine owners…', icon: ico('users'), attr: 'data-open-owners', onSelect: () => { openOwners(ui); ctx.draw(); } },
     'sep',
     { label: 'Print MR tags…', icon: ico('file'), attr: 'data-open-mr-tags', onSelect: () => { openMrTags(ui, state); ctx.draw(); } },
@@ -109,7 +111,7 @@ export function adminView(ctx) {
   const state = app.state;
   const body = ui.tab === 'board' ? boardView(ctx) : tabs[ui.tab] ? tabs[ui.tab](ctx) : nothing;
   const menuTab = MENU_TABS.find(([k]) => k === ui.tab);
-  return html`<div class="page app-page ${ui.tab === 'board' ? 'on-board' : ''}">${connectionBanner(state, ui)}${updateNote(ctx)}
+  return html`<div class="page app-page ${ui.tab === 'board' ? 'on-board' : ''}">${connectionBanner(state, ui)}${updateNote(ctx)}${jobFoldersNote(ctx)}
     <header class="hdr top" data-admin-head>
       <div class="brand">Metrology queue</div>
       <nav class="tabs" aria-label="Admin sections">
@@ -133,6 +135,7 @@ export function adminView(ctx) {
     ${ui.card ? cardDetail(ctx) : nothing}
     ${ui.histCard && ui.tab !== 'history' ? historyDetail(ctx) : nothing}
     ${ui.owners ? ownersDialog(ctx) : nothing}
+    ${ui.jobFolders ? jobFoldersDialog(ctx) : nothing}
     ${ui.mrTags ? mrTagsDialog(ctx) : nothing}
     ${ui.tagPhotos ? tagPhotosDialog(ctx) : nothing}
   </div>`;

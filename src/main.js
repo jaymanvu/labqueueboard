@@ -5,6 +5,7 @@ import { createFolderStore } from './store/folder/folderStore.js';
 import { probeFolder } from './store/folder/probe.js';
 import { createApp } from './app/app.js';
 import { createSession } from './app/session.js';
+import { createJobFolderRunner } from './app/jobFolders.js';
 import { foldFinished, ensureNextRepeats } from './app/fold.js';
 import { runDailyBackup, saveBeforeRestore } from './app/dailyBackup.js';
 import { createPhotoImport } from './app/photoImport.js';
@@ -215,6 +216,11 @@ async function startBoard(probe) {
       read: async (rel) => { try { return { b64: await lab.fs.readBase64(rel), mime: /\.png$/i.test(rel) ? 'image/png' : /\.webp$/i.test(rel) ? 'image/webp' : 'image/jpeg' }; } catch { return null; } } },
     // MR tags: print the sheet or save it as a PDF (electron/main.mjs lays it out in a hidden window).
     tags: lab.tags || null,
+    // Job folders on M: (1.17.0): the rounds (set up below), and this PC's drive (electron/main.mjs checks every path).
+    jobFolders: lab.jobs && role !== 'tv' && !TV_WINDOW ? createJobFolderRunner({ app, store, holder: config.pcId, drive: {
+      status: () => lab.jobs.status(), pick: () => lab.jobs.pick(), open: (rel) => lab.jobs.open(rel),
+      sync: async (req) => { const r = await lab.jobs.sync(req); if (!r.ok) throw Object.assign(new Error(r.message || r.code), { code: r.code }); return r.value; },
+    } }) : null,
     // File links on cards: Browse, Open and Show in folder (electron/main.mjs checks every path).
     links: lab.links || null,
     listBackups: async () => {
@@ -383,6 +389,7 @@ async function startBoard(probe) {
     if (ui.bucketForm) return close(() => { ui.bucketForm = null; });
     if (ui.customize) return close(() => { ui.customize = false; });
     if (ui.owners) return close(() => { ui.owners = null; });
+    if (ui.jobFolders) return close(() => { ui.jobFolders = null; });
     if (ui.mrTags) return close(() => { ui.mrTags = null; });
     if (ui.tagPhotos) return close(() => { ui.tagPhotos = null; });
     if (ui.add) return close(() => { putAddAway(ui, app.state.me.userId); });
@@ -691,6 +698,13 @@ async function startBoard(probe) {
     };
     jobs();
     timers.push(setInterval(jobs, JOBS_EVERY_MS));
+  }
+
+  // Job folders on M: (1.17.0): one PC at a time makes them, keeps their names and counts the files.
+  if (ctx.jobFolders) {
+    const look = async () => { try { const s = await ctx.jobFolders.drive.status(); ctx.jobFolders.available = s.on && s.reachable; draw(); } catch { /* shown when the window is opened */ } };
+    look();
+    timers.push(setInterval(() => { if (!stopped && !ctx.importing) ctx.jobFolders.tick(); }, 5000));
   }
 
   // Tag photos (README, "Tag photos"): every Admin and Team PC counts the photos waiting in the inbox; an admin PC with

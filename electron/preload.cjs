@@ -56,6 +56,14 @@ contextBridge.exposeInMainWorld('lab', {
     toggleFullScreen: () => ipcRenderer.invoke('tvwin:fullscreen'),
     onChange: (fn) => { ipcRenderer.on('tvwin:changed', (_e, open) => fn(Boolean(open))); },
   },
+  // Job folders on M:: whether this PC reaches them, one round for one request, choosing a job's folder, opening one.
+  // The main process checks every path; nothing it can do there deletes, moves or writes a file.
+  jobs: {
+    status: () => ipcRenderer.invoke('jobs:status'),
+    sync: (req) => ipcRenderer.invoke('jobs:sync', req),
+    pick: () => ipcRenderer.invoke('jobs:pick'),
+    open: (rel) => ipcRenderer.invoke('jobs:open', rel),
+  },
   mirrorBackup: () => ipcRenderer.invoke('backup:mirror'),
   // This PC's own copies of the daily backups: {dir, files: [{name, mtimeMs}]}, and reading one ({ok, value}).
   localBackups: {

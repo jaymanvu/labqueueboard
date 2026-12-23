@@ -72,6 +72,7 @@ export function canEditField(field, task, { role, me }) {
   // A machine task's part count and reason can be corrected after it is added (pass 1, #6).
   if (field === 'parts') return Boolean(task) && !isTaskList(task) && !task.other;
   // Reason: any card (1.13.0; a Task List item's comes from its own list and may be blank).
+  if (field === 'folderReason') return Boolean(task) && !isTaskList(task);
   if (field === 'reason' || field === 'reasonOther') return Boolean(task) && !task.other;
   return true;
 }

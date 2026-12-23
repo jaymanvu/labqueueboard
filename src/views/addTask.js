@@ -4,6 +4,7 @@ import { fmtMinutes } from '../core/format.js';
 import { normalizeJobNumber, parseQuantity, groupFor, jobNeeds, timesFor, partsPerShotOf, cavitiesText, KIND_MACHINES, KIND_LABEL, jobHasSetups } from '../core/jobs.js';
 import { validDueDate, DUE_MIN, DUE_MAX } from '../core/cards.js';
 import { enteredMinutes, estimateFor, historyStats, setupsMinutes } from '../core/estimate.js';
+import { tagNumber } from '../core/mrTags.js';
 import { mscId, nextMsc } from '../core/other.js';
 import { closeIcon, ico } from './icons.js';
 import { activePeople, DUE_HINT, NEEDED_HINT, panelNotice, saveErrorWords, outsideClick } from './shared.js';
@@ -112,7 +113,7 @@ function moreDetails(f, set, draw, preview = null) {
 
 /** Something typed in Add task that would be lost (1.7.1). */
 export function addTyped(f) {
-  return Boolean(f) && ['job', 'qty', 'partName', 'cavities', 'tpp', 'setup', 'override', 'dueDate', 'description', 'neededBy', 'requestedBy', 'reasonOther', 'title', 'time'].some((k) => String(f[k] || '').trim());
+  return Boolean(f) && ['job', 'qty', 'partName', 'cavities', 'tpp', 'setup', 'override', 'dueDate', 'description', 'neededBy', 'requestedBy', 'reasonOther', 'tagNo', 'title', 'time'].some((k) => String(f[k] || '').trim());
 }
 
 /**
@@ -138,6 +139,7 @@ export function newAddForm(state) {
     machine: 'Atos Q', job: '', qty: '', unit: 'parts', reason: state.reasons[0] || OTHER_REASON, reasonOther: '',
     assignee: '', override: '', partName: '', cavities: '', tpp: '', setup: '', dueDate: '', description: '', more: undefined,
     neededBy: '', requestedBy: '',
+    tagNo: '', // the MR or PRD number on a tag, typed (1.17.0)
     kind: 'parts', title: '', time: '', timeUnit: 'min', // Other tasks (1.16.0)
     touched: {}, tried: false, busy: false,
   };
@@ -195,6 +197,7 @@ export function deriveAddForm(state, f) {
   if (q.error) errors.push(['qty', q.error]);
   if (f.override.trim() !== '' && !wholePositive(f.override)) errors.push(['override', 'The override must be whole minutes.']);
   if (f.reason === OTHER_REASON && !f.reasonOther.trim()) errors.push(['reasonOther', 'Describe the reason.']);
+  if ((f.tagNo || '').trim() && !tagNumber(f.tagNo)) errors.push(['tagNo', 'That is not a tag number: write it as on the tag, e.g. MR-000123, or leave it blank.']);
   if (!validDueDate(f.dueDate || null)) errors.push(['dueDate', 'That due date is not a real date: pick it again, or leave it blank.']);
   if (!validDueDate(f.neededBy || null)) errors.push(['neededBy', 'That Needed by date is not a real date: pick it again, or leave it blank.']);
 
@@ -380,7 +383,7 @@ export function addTaskDialog(ctx) {
         const common = {
           jobNumber: d.jobNumber, parts: d.parts, reason: f.reason, reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null,
           assignee: f.assignee || null, dueDate: f.dueDate || null, description: f.description, neededBy: f.neededBy || null, requestedBy: f.requestedBy,
-          mr: f.mr || null,
+          mr: f.mr || tagNumber(f.tagNo),
         };
         const cards = chosenGroups.map((g) => ({ machine: pick[g].machine, ...(pick[g].machine === UNASSIGNED ? { kind: g } : {}),
           ...(pick[g].list ? { setups: pick[g].list.filter((x) => pick[g].on.has(x.id)).map((x) => x.id) } : { plain: true }) }));
@@ -396,7 +399,7 @@ export function addTaskDialog(ctx) {
         reasonOther: f.reason === OTHER_REASON ? f.reasonOther.trim() : null, assignee: f.assignee || null,
         estimateOverrideMin: f.override.trim() ? Number(f.override) : null, job: d.job,
         dueDate: f.dueDate || null, description: f.description,
-        neededBy: f.neededBy || null, requestedBy: f.requestedBy, mr: f.mr || null,
+        neededBy: f.neededBy || null, requestedBy: f.requestedBy, mr: f.mr || tagNumber(f.tagNo),
       });
       if (f.fromMr) await app.markMrAdded(f.fromMr, [id]);
       ui.add = null;
@@ -419,7 +422,9 @@ export function addTaskDialog(ctx) {
           ${MACHINES.map((m) => html`<button type="button" data-pick-machine=${m} aria-pressed=${f.machine === m ? 'true' : 'false'} @click=${() => { f.machine = m; draw(); }}>${m}</button>`)}
           <button type="button" data-pick-machine=${UNASSIGNED} aria-pressed=${f.machine === UNASSIGNED ? 'true' : 'false'} title="Put it in Unassigned: choose its machine later" @click=${() => { f.machine = UNASSIGNED; draw(); }}>Decide later</button>
         </div></div>`}
-      <label class="big-field">Job number<input name="job" autocomplete="off" data-autofocus .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>
+      ${f.fromMr ? html`<label class="big-field">Job number<input name="job" autocomplete="off" data-autofocus .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>` : html`<div class="grid2 job-tag">
+        <label class="big-field">Job number<input name="job" autocomplete="off" data-autofocus .value=${f.job} @input=${set('job')} placeholder="e.g. 2238"></label>
+        <label class="big-field">MR tag (optional)<input name="tagNo" autocomplete="off" .value=${f.tagNo} @input=${set('tagNo')} placeholder="e.g. MR-000123"></label></div>`}
 
       ${d.needs === 'ok' ? html`<div class="note known" data-job-summary>
         <strong>${d.jobNumber} · ${d.existing.partName} · ${cavitiesText(d.existing)}</strong>

@@ -11,6 +11,9 @@ import { isoWeekId } from '../../src/core/time.js';
 // (esbuild bundles every lqb-*.json in the folder for this pattern.)
 const loadFixture = (v) => import(`../fixtures/compat/lqb-${v}.json`).then((m) => m.default);
 
+import { createJobFolders } from '../../src/node/jobFolders.js';
+import { drive, put } from './memDrive.js';
+
 const q = new URLSearchParams(location.search);
 // Kept in window.name: it survives reloads of this tab (storage for file:// pages doesn't, reliably).
 const KEY = 'lqb-fake:';
@@ -210,7 +213,7 @@ function backupSnapshot() {
     reasons: ['Tool change'], settings: {}, history: {}, comments: [],
   };
 }
-const persist = () => { window.name = KEY + JSON.stringify({ files: [...fs._files.entries()], config }); };
+const persist = () => { window.name = KEY + JSON.stringify({ files: [...fs._files.entries()], config, drive: [...drive.nodes] }); };
 
 const ready = seed().then(persist);
 const guardWrite = (rel, text) => {
@@ -227,6 +230,15 @@ const lfs = {
 };
 async function peek() { const s = createFolderStore({ fs, pc: 'peek', pollMs: 0 }); await s.start(); return s; }
 
+// ?drive=1: this PC reaches M:, with the mockup's jobs on it (one of them old, one there twice, one missing).
+const ROOT = 'M:\\Engineering';
+if (saved && saved.drive) { drive.nodes.clear(); for (const [k, v] of saved.drive) drive.nodes.set(k, v); } else if (q.has('drive')) {
+  const dims = ['1. In-process Measurements', '2. Development Dimensionals'];
+  for (const [y, j] of [['2026 Jobs 2261 -', '2265 - Poly Nova - FLVV Seal Carrier'], ['2025 Jobs 2225 -', '2238 - Gear Co - Gear']]) for (const d of dims) put(`${ROOT}/${y}/${j}/8 - Dimensionals/${d}`);
+  put(`${ROOT}/2238 Vari-Roll`);
+}
+const jobsDrive = createJobFolders({ root: ROOT });
+const jobPick = { path: null };
 const update = { on: q.has('update'), folder: 'U:\\Updates', state: q.get('update') === 'ready' ? 'ready' : 'current', next: q.get('update') === 'ready' ? '9.9.9' : null, folderOk: true, githubOk: true, checkedAt: null, failed: null, needsAdmin: false };
 let updateFn = null;
 window.lab = {
@@ -301,6 +313,12 @@ window.lab = {
     toggleFullScreen: async () => {},
     onChange: (fn) => { tv.onWindow = fn; },
   },
+  jobs: {
+    status: async () => ({ on: q.has('drive'), root: ROOT, reachable: q.has('drive') && await jobsDrive.reachable() }),
+    sync: async (req) => { try { const value = await jobsDrive.sync(req); persist(); return { ok: true, value }; } catch (e) { return { ok: false, code: e.code || 'error', message: String(e.message) }; } },
+    pick: async () => { jobsDrive.forget(); return jobPick.path && !jobPick.path.startsWith('..') ? { ok: true, value: jobPick.path } : jobPick.path ? { ok: false, code: 'outside' } : { ok: true, value: null }; },
+    open: async (rel) => { links.calls.push(['folder', rel]); return drive.nodes.has(`M:/Engineering/${rel}`) ? { ok: true } : { ok: false, code: 'not-found' }; },
+  },
   mirrorBackup: async () => ({ copied: null }),
   // ?localBackups=1: this PC holds its own copy of the 1 Dec backup.
   localBackups: {
@@ -334,5 +352,10 @@ window.__fake = {
   doc: async (p) => (await peek()).getDoc(p),
   count: async (col) => { const s = await peek(); return new Promise((r) => s.watchCollection(col, (d) => r(d.length), () => {})); },
   write: async (op, p, data) => { const s = await peek(); if (op === 'update') await s.updateDoc(p, data); else await s.setDoc(p, data); persist(); },
+  // The drive: every path under M:/Engineering; put a folder or a file; rename one as someone would in Explorer.
+  drive: { list: () => [...drive.nodes.keys()].filter((k) => k !== 'M:/Engineering').map((k) => k.slice(15)).sort(), state: drive,
+    put: (p, kind) => { put(`${ROOT}/${p}`, kind); persist(); },
+    rename: (a, b) => { for (const [k, v] of [...drive.nodes]) { const f = `M:/Engineering/${a}`; if (k === f || k.startsWith(`${f}/`)) { drive.nodes.delete(k); drive.nodes.set(`M:/Engineering/${b}${k.slice(f.length)}`, v); } } persist(); },
+    pick: (p) => { jobPick.path = p; } },
   get files() { return fs._files; },
 };

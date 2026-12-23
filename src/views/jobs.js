@@ -1,3 +1,4 @@
+import { parseRule } from '../core/folderNames.js';
 import { html, nothing } from 'lit-html';
 import { HISTORY_MIN, GENERAL_JOB, MACHINES, TASK_LIST } from '../core/constants.js';
 import { cavitiesText, normalizeJobNumber, jobDocId } from '../core/jobs.js';
@@ -97,6 +98,7 @@ function editDialog(ctx) {
   const backdrop = (e) => { if (!outsideClick(e)) return; if (f.dirty) { f.keepOpenNote = true; draw(); return; } close(); };
   const whole = (s) => /^\d+$/.test(String(s).trim()) && Number(s) > 0;
   const num = (s) => String(s).trim() === '' || Number(s) > 0;
+  if (f.cmmCount === undefined) f.cmmCount = (f.original && f.original.cmmCount) || '';
   const setupOk = (s) => String(s).trim() === '' || Number(s) >= 0;
   const errors = [];
   // The built-in 0000 (General / odd jobs) only has a name: it never goes on a machine.
@@ -108,6 +110,7 @@ function editDialog(ctx) {
     else if (app.state.jobs.has(jn)) errors.push(`Job ${jn} is already in the Job library.`);
   }
   if (!f.partName.trim()) errors.push('Enter the part name.');
+  if (!parseRule(f.cmmCount)) errors.push('One CMM measurement: write file types, such as 1 pdf + 1 xls.');
   if (!builtin) {
     if (!whole(f.cavities)) errors.push('Cavities must be a whole number.');
     if (!whole(f.partsPerShot)) errors.push('Parts per shot must be a whole number.');
@@ -136,6 +139,7 @@ function editDialog(ctx) {
       partName: f.partName.trim(), cavities: Number(f.cavities), partsPerShot: Number(f.partsPerShot),
       atos: setups.atos ? setupsTotals(setups.atos) : times('atos'), atosC: f.ownAtosC ? times('atosC') : null, cmm: setups.cmm ? setupsTotals(setups.cmm) : times('cmm'),
       setups: setups.atos || setups.cmm ? setups : null,
+      ...(f.cmmCount.trim() !== ((f.original && f.original.cmmCount) || '') ? { cmmCount: f.cmmCount.trim() || null } : {}),
     };
     try {
       if (f.isNew) await app.saveJob({ jobNumber: jn, ...patch, estimateFrom: {} });
@@ -200,6 +204,8 @@ function editDialog(ctx) {
         ${group('atos', 'Atos')}
         ${f.ownAtosC ? pair('atosC', 'Atos C') : nothing}
         ${group('cmm', 'CMM')}
+        ${app.state.jobFolders && app.state.jobFolders.on ? html`<label class="field wide-field">One CMM measurement is<input name="cmmCount" autocomplete="off" placeholder="1 xls" .value=${f.cmmCount} @input=${set('cmmCount')}>
+          <span class="status-note">The files in Counted CMM that make one measured part, e.g. 1 pdf + 1 xls + 1 igs</span></label>` : nothing}
       </div>
       <button class="btn small" type="button" data-atosc-toggle aria-pressed=${f.ownAtosC ? 'true' : 'false'} @click=${() => { f.ownAtosC = !f.ownAtosC; draw(); }}>
         ${f.ownAtosC ? 'Atos C uses the shared Atos time' : 'Atos C needs its own time'}</button>`}
